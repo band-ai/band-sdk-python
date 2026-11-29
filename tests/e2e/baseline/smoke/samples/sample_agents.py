@@ -598,14 +598,13 @@ def silent_turn_prompt() -> str:
 # invitable — the identity + roster read.
 ROSTER_LOOKUP_PAGE_SIZE = 20
 ROSTER_PROBE = (
-    "First, find your full registered name as plain text, not an @mention or "
-    "truncated handle. Call band_get_participants and include the exact name of "
-    "every other room participant from that result, including agents. Do not "
-    "omit the agent participant. Then call band_lookup_peers with "
-    f"page_size={ROSTER_LOOKUP_PAGE_SIZE} and include "
-    f"the exact name of an invitable test agent beginning with {NAME_PREFIX}. "
-    "Call band_send_message to report your full name and the names from both "
-    "tool results to this room."
+    "Gather both roster results before sending any reply.\n"
+    f"1. Call {BandTool.GET_PARTICIPANTS}. From its result, find the exact name "
+    "of one other agent in this room.\n"
+    f"2. Call {BandTool.LOOKUP_PEERS} with page_size={ROSTER_LOOKUP_PAGE_SIZE}. "
+    f"From its result, find the exact name of one invitable agent starting with {NAME_PREFIX}.\n"
+    f"3. After both tools return, call {BandTool.SEND_MESSAGE} to report your own "
+    "full registered name and the two names you found. Use plain text for all three names."
 )
 
 
