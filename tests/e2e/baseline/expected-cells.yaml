@@ -422,8 +422,6 @@ smoke/matrix/test_capability_matrix.py:
       adapters: [agno, anthropic, claude_sdk, codex, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, langgraph, letta, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
   test_list_contacts_across_contacts_adapters:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
-  test_memory_survives_adapter_rehydration:
-    pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
   test_recall_memory_across_memory_adapters:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
   test_reply_across_non_memory_adapters:
@@ -472,6 +470,9 @@ smoke/matrix/test_invoker_draining.py::TestInvokerDraining:
 smoke/matrix/test_loop_suppression.py:
   test_peer_message_drives_turn_without_loop:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, codex, copilot_acp, copilot_sdk, crewai, crewai_flow, cursor_acp, gemini, google_adk, langgraph, letta, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
+smoke/matrix/test_memory_rehydration.py::TestMemoryRehydration:
+  test_memory_survives_adapter_rehydration:
+    pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
 smoke/matrix/test_missing_reply_reported.py::TestMissingReplyReported:
   test_a_turn_that_did_nothing_is_reported_and_failed:
     pass: [agno, antigravity_acp, codex, copilot_acp, crewai, cursor_acp, langgraph, nooa, omp, omp_acp, pydantic_ai, strands]
@@ -506,20 +507,9 @@ smoke/matrix/test_rehydration_cross_framework.py::TestForeignPeerRehydration:
     na:
     - reason: the fixed foreign peer here, so it can't also be the fanned cell
       adapters: [langgraph]
-smoke/matrix/test_rehydration_idempotency.py:
+smoke/matrix/test_rehydration_idempotency.py::TestRehydrationIdempotency:
   test_handled_work_not_redrained_on_restart:
     pass: [agno, anthropic, claude_sdk, copilot_sdk, crewai, gemini, google_adk, langgraph, nooa, pydantic_ai, strands]
-  test_restart_usage_splits_replay_and_inference:
-    pass: [agno, anthropic, claude_sdk, copilot_sdk, gemini, google_adk, langgraph, nooa, pydantic_ai, strands]
-    na:
-    - reason: ACP adapter does not emit per-turn token usage
-      adapters: [antigravity_acp, copilot_acp, cursor_acp, omp_acp]
-    - reason: 'deferred: cumulative-lifetime counter, not per-turn'
-      adapters: [crewai]
-    - reason: native OMP adapter does not emit per-turn usage
-      adapters: [omp]
-    - reason: usage lives in user-supplied flow internals
-      adapters: [crewai_flow]
 smoke/matrix/test_rehydration_offline.py:
   test_recalls_offline_note_on_cold_boot:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, crewai_flow, cursor_acp, gemini, google_adk, langgraph, letta, nooa, omp, omp_acp, pydantic_ai, strands]
@@ -533,6 +523,18 @@ smoke/matrix/test_rehydration_partial.py:
     - reason: "recovers context by resuming its own backend session, not via platform /context \u2014 a pass would not validate this rehydration"
       adapters: [codex, opencode]
     - reason: "terminal echo flow with no memory \u2014 cannot rehydrate context across a reboot"
+      adapters: [crewai_flow]
+smoke/matrix/test_rehydration_usage.py::TestRehydrationUsage:
+  test_restart_usage_splits_replay_and_inference:
+    pass: [agno, anthropic, claude_sdk, copilot_sdk, gemini, google_adk, langgraph, nooa, pydantic_ai, strands]
+    na:
+    - reason: ACP adapter does not emit per-turn token usage
+      adapters: [antigravity_acp, copilot_acp, cursor_acp, omp_acp]
+    - reason: 'deferred: cumulative-lifetime counter, not per-turn'
+      adapters: [crewai]
+    - reason: native OMP adapter does not emit per-turn usage
+      adapters: [omp]
+    - reason: usage lives in user-supplied flow internals
       adapters: [crewai_flow]
 smoke/matrix/test_room_isolation.py:
   test_rooms_keep_isolated_context:
