@@ -31,7 +31,6 @@ from tests.e2e.baseline.smoke.samples.sample_agents import (
     ROSTER_PROBE,
     TOOL_AGENT,
     passive_roster_description_probe,
-    unique_marker,
 )
 from tests.e2e.baseline.smoke.samples.sample_tools import EXECUTION_REPORTING
 from tests.e2e.baseline.toolkit.capture import CaptureFactory
@@ -124,7 +123,7 @@ class TestIdentityAndRoster:
         prompt=PASSIVE_ROSTER_REPORTING_PROMPT,
         **EXECUTION_REPORTING,
     )
-    @flaky_model("small-model exact copying and roster-tool avoidance can vary")
+    @flaky_model("models may paraphrase descriptions or use roster tools")
     @pytest.mark.timeout(extra=120)
     @pytest.mark.asyncio(loop_scope="session")
     async def test_reports_peer_description_from_passive_roster(
@@ -138,11 +137,11 @@ class TestIdentityAndRoster:
         role, decoy = await asyncio.gather(
             resource_manager.provision_agent(
                 "role",
-                description=f"Handles exclusively {unique_marker('descrole')} inquiries",
+                description="Catalogs meteorites recovered from Antarctic glaciers",
             ),
             resource_manager.provision_agent(
                 "decoy",
-                description=f"Handles exclusively {unique_marker('descdecoy')} inquiries",
+                description="Restores antique clocks with damaged brass gears",
             ),
         )
         room_id = await resource_manager.provision_room(
