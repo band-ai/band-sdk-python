@@ -411,7 +411,7 @@ smoke/matrix/test_burst_recall.py:
     na:
     - reason: "terminal echo flow with no memory \u2014 cannot span-recall an early fact"
       adapters: [crewai_flow]
-smoke/matrix/test_capability_matrix.py::TestCapabilityMatrix:
+smoke/matrix/test_capability_matrix.py:
   test_file_round_trip_across_files_adapters:
     na:
     - reason: E2E_FILE_TRANSFER is not true (ff_file_transfer is on-prem-only)
@@ -421,8 +421,6 @@ smoke/matrix/test_capability_matrix.py::TestCapabilityMatrix:
     - reason: E2E_FILE_TRANSFER is not true (ff_file_transfer is on-prem-only)
       adapters: [agno, anthropic, claude_sdk, codex, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, langgraph, letta, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
   test_list_contacts_across_contacts_adapters:
-    pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
-  test_memory_survives_adapter_rehydration:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
   test_recall_memory_across_memory_adapters:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
@@ -472,6 +470,9 @@ smoke/matrix/test_invoker_draining.py::TestInvokerDraining:
 smoke/matrix/test_loop_suppression.py:
   test_peer_message_drives_turn_without_loop:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, codex, copilot_acp, copilot_sdk, crewai, crewai_flow, cursor_acp, gemini, google_adk, langgraph, letta, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
+smoke/matrix/test_memory_rehydration.py::TestMemoryRehydration:
+  test_memory_survives_adapter_rehydration:
+    pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
 smoke/matrix/test_missing_reply_reported.py::TestMissingReplyReported:
   test_a_turn_that_did_nothing_is_reported_and_failed:
     pass: [agno, antigravity_acp, codex, copilot_acp, crewai, cursor_acp, langgraph, nooa, omp, omp_acp, pydantic_ai, strands]

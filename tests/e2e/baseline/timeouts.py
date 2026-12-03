@@ -23,7 +23,7 @@ from tests.toolkit.timeouts import TIMEOUT_BACKSTOP_MARGIN_S
 # a turn that is still healthy "stuck" -- concurrent turns queue on one shared
 # backend serve, so they are slow, not dead. At it those adapters have already given
 # up, so no reply can still be coming.
-SLOW_TURN_DEADLINE_S = 300.0
+SLOW_TURN_DEADLINE_S = 300
 
 
 @dataclass(frozen=True)
@@ -38,16 +38,18 @@ class SlowTurnBudget:
     extra_s: int
 
 
-def slow_turn_budget(turn_budget_s: int, *, barriers: int) -> SlowTurnBudget:
+def slow_turn_budget(
+    turn_budget_s: int, *, barriers: int, deadline_s: int = SLOW_TURN_DEADLINE_S
+) -> SlowTurnBudget:
     """Budget a test that awaits ``barriers`` sequential slow-live-turn barriers.
 
-    Every barrier gets :data:`SLOW_TURN_DEADLINE_S`, and ``extra_s`` lifts the hard
+    Every barrier gets ``deadline_s``, and ``extra_s`` lifts the hard
     backstop above all of them plus the usual margin for provisioning and teardown —
     so a stall surfaces as the barrier's ``TimeoutError`` naming the phase, never as
     a bare pytest-timeout kill.
     """
-    total = SLOW_TURN_DEADLINE_S * barriers + TIMEOUT_BACKSTOP_MARGIN_S
+    total = deadline_s * barriers + TIMEOUT_BACKSTOP_MARGIN_S
     return SlowTurnBudget(
-        deadline_s=SLOW_TURN_DEADLINE_S,
-        extra_s=max(int(total) - turn_budget_s, TIMEOUT_BACKSTOP_MARGIN_S),
+        deadline_s=deadline_s,
+        extra_s=max(total - turn_budget_s, TIMEOUT_BACKSTOP_MARGIN_S),
     )

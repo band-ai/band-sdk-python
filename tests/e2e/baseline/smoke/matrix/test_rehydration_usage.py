@@ -19,6 +19,7 @@ from tests.e2e.baseline.toolkit.provisioning import AdapterCell, ResourceManager
 from tests.e2e.baseline.toolkit.user_ops import UserOps
 
 
+@pytest.mark.usefixtures("turn_diagnostics")
 class TestRehydrationUsage:
     @per_adapter(
         runs_tool_loop=True,

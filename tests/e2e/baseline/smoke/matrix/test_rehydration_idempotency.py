@@ -26,8 +26,6 @@ subscribed or the reply races past it (the boot-drain analogue of subscribe-befo
 
 from __future__ import annotations
 
-import logging
-
 import pytest
 
 from band.client.streaming import DeliveryStatus
@@ -48,13 +46,7 @@ from tests.e2e.baseline.toolkit.provisioning import AdapterCell, ResourceManager
 from tests.e2e.baseline.toolkit.user_ops import UserOps
 
 
-@pytest.fixture(autouse=True)
-def turn_diagnostics(caplog: pytest.LogCaptureFixture) -> None:
-    """Keep boundary observations in pytest's existing failure report."""
-    for name in ("band.runtime.execution", "band.adapters.pydantic_ai"):
-        caplog.set_level(logging.DEBUG, logger=name)
-
-
+@pytest.mark.usefixtures("turn_diagnostics")
 class TestRehydrationIdempotency:
     @per_adapter(runs_tool_loop=True, prompt=REPLY_PROMPT, **EXECUTION_REPORTING)
     @flaky_model("cold-boot recall is model-non-deterministic")
