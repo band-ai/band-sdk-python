@@ -1,94 +1,71 @@
-"""Foreign-framework context recall scenario shared across execution lanes."""
+"""Drive a real cold adapter with a settled note authored by another agent."""
 
 from __future__ import annotations
 
-from tests.e2e.baseline.settings import BaselineSettings
-from tests.e2e.baseline.smoke.samples.sample_agents import REPLY_PROMPT, unique_marker
+from unittest.mock import patch
+
+from band.core.types import AgentInput, MessageType
+from tests.e2e.baseline.smoke.samples.sample_agents import unique_marker
 from tests.e2e.baseline.toolkit.capture import CaptureFactory
 from tests.e2e.baseline.toolkit.provisioning import (
     AdapterCell,
-    ProvisionedAgent,
-    ResourceManager,
     agent_rest_client,
+    running_agent,
 )
 from tests.e2e.baseline.toolkit.user_ops import UserOps
 
-# Never names the token, so A can only answer from rehydrated context.
-RECALL_TOKEN_REQUEST = (
-    "Earlier the other participant sent you a short note with a token. "
-    "Call band_send_message to reply with exactly that complete token string "
-    "and nothing else."
-)
 
-
-def _relay_prompt(target: ProvisionedAgent, marker: str) -> str:
-    """A prompt that drives B to send one message mentioning A and carrying the marker."""
-    return (
-        REPLY_PROMPT + f" When asked, send exactly one message that mentions the "
-        f"participant '{target.name}' and contains this exact token: {marker}. Address "
-        "it to them and include nothing else of substance."
-    )
-
-
-async def rehydrate_foreign_peer(
+async def rehydrate_peer_note(
     cell: AdapterCell,
-    peer: AdapterCell,
-    resource_manager: ResourceManager,
     user_ops: UserOps,
     reply_capture: CaptureFactory,
-    baseline_settings: BaselineSettings,
 ) -> None:
-    """A recalls a marker a *different-framework* peer stated, via agent-scoped ``/context``.
-
-    Requests ``cell`` (A's lifecycle) and ``peer`` (B, a different framework). B authors a
-    message mentioning A that carries the marker (so it enters A's agent-scoped context),
-    then stops; A cold-boots and must recall the marker from bootstrap rehydration. The
-    per-cell ``@requires`` gate (folded with the peer's) rides on the parametrization.
-    """
-    marker = unique_marker("note")
-    recaller = await cell.provision(label=f"recaller-{cell.adapter_id}")
-    speaker = await peer.provision(label=f"speaker-{peer.adapter_id}")
-    room_id = await resource_manager.provision_room(
-        title=f"e2e-xframework-{cell.adapter_id}",
-        participants=[recaller.id, speaker.id],
+    """A settled peer note reaches the cold adapter through bootstrap history."""
+    recipient = await cell.provision()
+    peer = await cell.resources.provision_agent("history-peer")
+    room_id = await cell.resources.provision_room(participants=[recipient.id, peer.id])
+    note = unique_marker("note")
+    note_id = await cell.resources.peer(peer).send_message(
+        room_id, note, mention_id=recipient.id, mention_name=recipient.name
     )
 
-    # B (a different framework) authors one message that mentions A and carries the
-    # marker, then stops. Mentioning A is what lands it in A's agent-scoped /context.
-    async with (
-        peer.run_as(speaker, prompt=_relay_prompt(recaller, marker)),
-        reply_capture(room_id) as capture,
+    # Settle the fixture note before starting the recipient. This makes it
+    # history for the first turn instead of an original drained from /next.
+    messages = agent_rest_client(recipient, cell.settings).agent_api_messages
+    await messages.mark_agent_message_processing(chat_id=room_id, id=note_id)
+    await messages.mark_agent_message_processed(chat_id=room_id, id=note_id)
+
+    adapter = cell.build()
+    original = adapter.on_event
+    bootstrap_peer_text: dict[str, tuple[str, ...]] = {}
+
+    async def observe(inp: AgentInput) -> None:
+        if inp.is_session_bootstrap:
+            bootstrap_peer_text[inp.msg.id] = tuple(
+                entry["content"] or ""
+                for entry in inp.history.raw
+                if entry["role"] == "assistant"
+                and entry["message_type"] == MessageType.TEXT
+            )
+        await original(inp)
+
+    with (
+        patch.object(adapter, "on_event", observe),
+        cell.resources.track_running(recipient.id),
     ):
-        probe = capture.messages.snapshot()
-        mid = await user_ops.send_message(
-            room_id,
-            f"Please pass a note to {recaller.name}.",
-            mention_id=speaker.id,
-            mention_name=speaker.name,
-        )
-        replies = await capture.wait_for_reply(mid, speaker.id, since=probe)
-        # Setup precondition (fail loud): B's marker-bearing message must actually
-        # mention A — else it never reaches A's context and a later recall miss would
-        # look like a rehydration bug rather than a setup failure.
-        replies.mentioning(recaller.id).assert_contains_any([marker])
+        async with (
+            reply_capture(room_id) as capture,
+            running_agent(recipient, adapter, cell.settings),
+        ):
+            trigger_id = await user_ops.send_message(
+                room_id,
+                "Please say hello.",
+                mention_id=recipient.id,
+                mention_name=recipient.name,
+            )
+            await capture.wait_for_processed(trigger_id, recipient.id)
 
-    context = await agent_rest_client(
-        recaller, baseline_settings
-    ).agent_api_context.get_agent_chat_context(chat_id=room_id)
-    assert any(marker in (item.content or "") for item in context.data or []), (
-        f"agent-scoped bootstrap context lost the exact foreign token {marker!r}"
+    assert trigger_id in bootstrap_peer_text, "the trigger was not the bootstrap turn"
+    assert any(note in content for content in bootstrap_peer_text[trigger_id]), (
+        f"the bootstrap input was missing the peer note {note!r}"
     )
-
-    # A boots fresh under its own identity — no in-memory history — and is asked what the
-    # other participant told it. A correct recall can only come from the platform
-    # rehydrating B's (foreign-framework) message into A's context on bootstrap.
-    async with cell.run_as(recaller), reply_capture(room_id) as capture:
-        mark = capture.messages.snapshot()  # scope strictly to the recall turn
-        mid = await user_ops.send_message(
-            room_id,
-            RECALL_TOKEN_REQUEST,
-            mention_id=recaller.id,
-            mention_name=recaller.name,
-        )
-        replies = await capture.wait_for_reply(mid, recaller.id, since=mark)
-        replies.assert_contains_exact(marker)

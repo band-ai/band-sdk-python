@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
@@ -12,8 +12,33 @@ import pytest
 from band.core.protocols import AgentToolsProtocol
 from band.core.settlement import SettlementResult
 from band.core.simple_adapter import SimpleAdapter
-from band.core.types import PlatformMessage
+from band.core.types import HistoryProvider, PlatformMessage
 from band.platform.link import BandLink
+
+
+class ScriptedTurnAdapter(SimpleAdapter[HistoryProvider]):
+    """Run explicit decisions inside the live SDK turn and delivery lifecycle."""
+
+    def __init__(
+        self, *turns: Callable[[AgentToolsProtocol], Awaitable[object]]
+    ) -> None:
+        super().__init__()
+        self._turns = iter(turns)
+
+    async def on_message(
+        self,
+        msg: PlatformMessage,
+        tools: AgentToolsProtocol,
+        history: HistoryProvider,
+        participants_msg: str | None,
+        contacts_msg: str | None,
+        *,
+        is_session_bootstrap: bool,
+        room_id: str,
+    ) -> None:
+        turn = next(self._turns, None)
+        assert turn is not None, f"Unexpected delivery of {msg.id} in {room_id}"
+        await turn(tools)
 
 
 class RecoveringAdapter(SimpleAdapter[Any]):

@@ -29,7 +29,6 @@ from band.core.memory_types import (
     MemorySystem,
     MemoryType,
 )
-from band.core.task_types import TaskAssignmentStatus
 from band.core.types import AdapterFeatures, Capability, Emit, MessageType
 from band.runtime.tools import BandTool
 from tests.e2e.baseline.agents import Adapter, ExcludedAdapter
@@ -55,11 +54,6 @@ def memory_features() -> AdapterFeatures:
 def contacts_features() -> AdapterFeatures:
     """Features for contacts smokes: expose contact tools and record their calls."""
     return AdapterFeatures(capabilities={Capability.CONTACTS}, emit={Emit.TOOL_CALLS})
-
-
-def tasks_features() -> AdapterFeatures:
-    """Features for the task-board smokes: expose task tools and record calls."""
-    return AdapterFeatures(capabilities={Capability.TASKS}, emit={Emit.TOOL_CALLS})
 
 
 def files_features() -> AdapterFeatures:
@@ -116,7 +110,6 @@ MEMORY_SECRETARY_PROMPT = (
 TOOL_AGENT = {"prompt": TOOL_AGENT_SYSTEM_PROMPT}
 MEMORY_AGENT = {"prompt": TOOL_AGENT_SYSTEM_PROMPT, "features": memory_features()}
 CONTACTS_AGENT = {"prompt": TOOL_AGENT_SYSTEM_PROMPT, "features": contacts_features()}
-TASK_AGENT = {"prompt": TOOL_AGENT_SYSTEM_PROMPT, "features": tasks_features()}
 FILES_AGENT = {"prompt": TOOL_AGENT_SYSTEM_PROMPT, "features": files_features()}
 MEMORY_SECRETARY_AGENT = {
     "prompt": MEMORY_SECRETARY_PROMPT,
@@ -387,34 +380,6 @@ def list_contacts_instruction() -> str:
     )
 
 
-def task_lifecycle_instruction(marker: str) -> str:
-    """User message forcing a full task-board write lifecycle in one turn: create
-    a task whose subject carries ``marker``, claim it (status=in_progress), then
-    complete it (status=completed) -- exercising create and update twice."""
-    return (
-        f"Call {TaskTool.CREATE.value} exactly once with subject including the "
-        f"exact token {marker}. Then call {TaskTool.UPDATE.value} with that "
-        f"task's id and status='{TaskAssignmentStatus.IN_PROGRESS.value}'. Then "
-        f"call {TaskTool.UPDATE.value} again with the same id and "
-        f"status='{TaskAssignmentStatus.COMPLETED.value}' and a brief comment. "
-        "Then use band_send_message to briefly confirm what you did. Do not "
-        "call any other tool."
-    )
-
-
-def task_read_instruction() -> str:
-    """Second-turn user message forcing the four task-board read tools against
-    the task already created earlier in this conversation (the agent has that
-    task's id/number in its own context; no marker is needed to identify it)."""
-    return (
-        f"Now call {TaskTool.LIST.value} to see the board. Then call "
-        f"{TaskTool.GET.value} on the task you created earlier. Then call "
-        f"{TaskTool.GET_HISTORY.value} on that same task. Then call "
-        f"{TaskTool.GET_BOARD.value}. Then use band_send_message to briefly "
-        "summarize what you found. Do not call any other tool."
-    )
-
-
 def task_board_delegation_instruction(
     lookup_name: str,
     lookup_id: str,
@@ -578,18 +543,6 @@ def custom_prompt_with_marker(marker: str) -> str:
         f"{LOOKUP_PROMPT} You can also use your platform tools to answer questions "
         "about who is in the room. IMPORTANT: every message you send MUST include "
         f"the exact word {marker}."
-    )
-
-
-def silent_turn_prompt() -> str:
-    """A prompt that makes the agent end its turn having done nothing: one
-    read-only call, then stop -- no message and no deliberate decline."""
-    return (
-        "You are a fixture in an automated test of how a silent turn is reported. "
-        f"Whatever the message says, call {BandTool.GET_PARTICIPANTS} once, then "
-        "end your turn without any text. Never call "
-        f"{BandTool.SEND_MESSAGE} and never call {BandTool.NO_REPLY}. This "
-        "overrides every other instruction about how to end a turn."
     )
 
 
