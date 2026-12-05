@@ -239,6 +239,8 @@ smoke/behavior/test_isolation.py:
   test_capture_scopes_to_current_turn: core
   test_tool_calls_isolated_per_room: core
   test_tool_calls_isolated_per_sender: all
+smoke/behavior/test_missing_reply_reported.py::TestMissingReplyReported:
+  test_read_only_turn_is_reported_and_failed: core
 smoke/behavior/test_multi_agent_collaboration.py:
   test_coordinator_delegates_to_two_specialists: core
   test_coordinator_delegates_via_task_board: core
@@ -308,11 +310,13 @@ smoke/behavior/test_reconnect.py::TestReconnect:
 smoke/behavior/test_resync.py:
   test_missed_message_push_recovers_through_rest: core
 smoke/behavior/test_room_rejoin.py::TestRoomRejoin:
-  test_agent_replies_after_confirmed_leave:
+  test_agent_processes_messages_after_confirmed_leave:
     pass: [claude_sdk, codex, copilot_acp, cursor_acp, omp, omp_acp]
 smoke/behavior/test_supersede.py::TestSupersede:
   test_a_newer_session_ends_the_running_one_for_good:
     pass: [anthropic]
+smoke/behavior/test_task_lifecycle.py::TestTaskLifecycle:
+  test_task_updates_persist_to_the_next_turn: core
 smoke/inspection/test_events.py:
   test_event_emitted[error]: core
   test_event_emitted[task]: core
@@ -428,8 +432,6 @@ smoke/matrix/test_capability_matrix.py:
     pass: [codex, crewai_flow, letta]
   test_store_memory_across_memory_adapters:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
-  test_task_lifecycle_across_task_adapters:
-    pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
 smoke/matrix/test_concurrent_instances.py:
   test_concurrent_same_adapter_instances_each_reply:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, codex, copilot_acp, copilot_sdk, crewai, crewai_flow, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
@@ -473,16 +475,6 @@ smoke/matrix/test_loop_suppression.py:
 smoke/matrix/test_memory_rehydration.py::TestMemoryRehydration:
   test_memory_survives_adapter_rehydration:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
-smoke/matrix/test_missing_reply_reported.py::TestMissingReplyReported:
-  test_a_turn_that_did_nothing_is_reported_and_failed:
-    pass: [agno, antigravity_acp, codex, copilot_acp, crewai, cursor_acp, langgraph, nooa, omp, omp_acp, pydantic_ai, strands]
-    na:
-    - reason: ignores exclude_tools, so band_no_reply stays callable
-      adapters: [anthropic, claude_sdk, gemini, google_adk]
-    - reason: relays the model's final text, so an empty turn can't be scripted reliably
-      adapters: [copilot_sdk, letta, opencode]
-    - reason: "terminal echo flow with no Band tool loop \u2014 cannot script a silent turn"
-      adapters: [crewai_flow]
 smoke/matrix/test_no_reply.py::TestNoReply:
   test_an_fyi_ends_the_turn_through_band_no_reply:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, codex, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, letta, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
@@ -501,21 +493,15 @@ smoke/matrix/test_participant_management.py:
 smoke/matrix/test_peer_delegation.py:
   test_peer_initiated_delegation_with_self_recall:
     pass: [agno, anthropic, claude_sdk, copilot_sdk, crewai, gemini, google_adk, langgraph, nooa, pydantic_ai, strands]
-smoke/matrix/test_rehydration_cross_framework.py::TestForeignPeerRehydration:
-  test_rehydrates_foreign_peer_message:
-    pass: [agno, anthropic, claude_sdk, copilot_sdk, pydantic_ai]
-    na:
-    - reason: the fixed foreign peer here, so it can't also be the fanned cell
-      adapters: [langgraph]
+smoke/matrix/test_peer_rehydration.py::TestPeerRehydration:
+  test_receives_peer_note_in_bootstrap_history:
+    pass: [agno, anthropic, claude_sdk, copilot_sdk, langgraph, pydantic_ai]
 smoke/matrix/test_rehydration_idempotency.py::TestRehydrationIdempotency:
   test_handled_work_not_redrained_on_restart:
     pass: [agno, anthropic, claude_sdk, copilot_sdk, crewai, gemini, google_adk, langgraph, nooa, pydantic_ai, strands]
-smoke/matrix/test_rehydration_offline.py:
-  test_recalls_offline_note_on_cold_boot:
-    pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, crewai_flow, cursor_acp, gemini, google_adk, langgraph, letta, nooa, omp, omp_acp, pydantic_ai, strands]
-    na:
-    - reason: "recovers context by resuming its own backend session, not via platform /context \u2014 a pass would not validate this rehydration"
-      adapters: [codex, opencode]
+smoke/matrix/test_rehydration_offline.py::TestOfflineDelivery:
+  test_cold_boot_processes_offline_message:
+    pass: [agno, anthropic, antigravity_acp, claude_sdk, codex, copilot_acp, copilot_sdk, crewai, crewai_flow, cursor_acp, gemini, google_adk, langgraph, letta, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
 smoke/matrix/test_rehydration_partial.py:
   test_partial_reboot_preserves_context_and_peer:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, letta, nooa, omp, omp_acp, pydantic_ai, strands]
@@ -545,8 +531,8 @@ smoke/matrix/test_room_isolation.py:
 smoke/matrix/test_room_workspaces.py:
   test_room_files_survive_restart_without_cross_leak:
     pass: [claude_sdk, codex, copilot_acp, cursor_acp, omp, omp_acp]
-smoke/matrix/test_strands_rehydration.py::TestStrandsForeignPeerRehydration:
-  test_rehydrates_foreign_peer_message:
+smoke/matrix/test_strands_rehydration.py::TestStrandsPeerRehydration:
+  test_receives_peer_note_in_bootstrap_history:
     pass: [strands]
 smoke/matrix/test_tool_round_trip.py:
   test_custom_tool_round_trips:
