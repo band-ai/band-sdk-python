@@ -215,9 +215,6 @@ smoke/behavior/approvals/test_approvals.py::TestApprovals:
   test_the_room_reply_decides_whether_the_gated_command_runs[timeout-codex]: backends
   test_the_room_reply_decides_whether_the_gated_command_runs[timeout-cursor_acp]: backends
   test_the_room_reply_decides_whether_the_gated_command_runs[timeout-opencode]: opencode
-smoke/behavior/cursorworkflows/test_human_gate.py::TestCursorHumanGate:
-  test_repairs_a_failing_project_after_a_human_gate:
-    pass: [cursor_acp]
 smoke/behavior/cursorworkflows/test_restart_recovery.py::TestCursorRestartRecovery:
   test_sequential_rooms_keep_their_work_after_restart:
     pass: [cursor_acp]
@@ -246,6 +243,8 @@ smoke/behavior/test_multi_agent_collaboration.py:
   test_coordinator_delegates_via_task_board: core
   test_coordinator_recruits_specialist_mid_conversation: core
   test_heterogeneous_agents_triage_concurrent_mentions: core
+smoke/behavior/test_peer_delivery.py::TestPeerDelivery:
+  test_peer_message_reaches_the_agent: core
 smoke/behavior/test_processing_barrier.py:
   test_barrier_settles_message_burst:
     pass: [anthropic, langgraph, letta]
@@ -469,9 +468,6 @@ smoke/matrix/test_identity_and_roster.py::TestIdentityAndRoster:
 smoke/matrix/test_invoker_draining.py::TestInvokerDraining:
   test_shutdown_drains_tool_before_closing_its_resource:
     pass: [agno, anthropic, claude_sdk, copilot_sdk, crewai, gemini, google_adk, langgraph, nooa, pydantic_ai, strands]
-smoke/matrix/test_loop_suppression.py:
-  test_peer_message_drives_turn_without_loop:
-    pass: [agno, anthropic, antigravity_acp, claude_sdk, codex, copilot_acp, copilot_sdk, crewai, crewai_flow, cursor_acp, gemini, google_adk, langgraph, letta, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
 smoke/matrix/test_memory_rehydration.py::TestMemoryRehydration:
   test_memory_survives_adapter_rehydration:
     pass: [agno, anthropic, antigravity_acp, claude_sdk, copilot_acp, copilot_sdk, crewai, cursor_acp, gemini, google_adk, langgraph, nooa, omp, omp_acp, opencode, pydantic_ai, strands]
