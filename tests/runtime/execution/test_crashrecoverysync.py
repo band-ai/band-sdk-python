@@ -24,6 +24,7 @@ from tests.conftest import (
 from tests.runtime.batching.kit import Turns
 from tests.runtime.conftest import Waiting, wait_for_condition
 from tests.runtime.delivery.kit import (
+    OTHER_AGENT_ID,
     ObservedExecution,
     RestPeer,
     room_over,
@@ -226,20 +227,33 @@ class TestCrashRecoverySync:
         assert peer.without_reads() == []
 
     @pytest.mark.looptime
-    async def test_ws_skips_self_authored_message(self):
-        """The agent's own message, delivered live, neither runs nor writes."""
+    async def test_peer_and_user_messages_dispatch_but_the_agents_echo_does_not(
+        self,
+    ) -> None:
         peer = RestPeer()
         async with started_session(peer) as session:
             await session.quiesce()
             await session.deliver(
                 peer.post(
-                    "msg-self-echo", at=1, sender_id=AGENT_ID, sender_type="Agent"
+                    "peer-request", at=1, sender_id=OTHER_AGENT_ID, sender_type="Agent"
                 )
+            )
+            await session.settled("peer-request")
+
+            await session.deliver(
+                peer.post("self-echo", at=2, sender_id=AGENT_ID, sender_type="Agent"),
+                peer.post("user-follow-up", at=3),
             )
             await session.quiesce()
 
-        assert session.turns.ids == []
-        assert peer.without_reads() == []
+        assert peer.without_reads() == [
+            write(DeliveryStatus.PROCESSING, "peer-request"),
+            turn("peer-request"),
+            write(DeliveryStatus.PROCESSED, "peer-request"),
+            write(DeliveryStatus.PROCESSING, "user-follow-up"),
+            turn("user-follow-up"),
+            write(DeliveryStatus.PROCESSED, "user-follow-up"),
+        ]
 
     @pytest.mark.looptime
     async def test_backlog_skips_self_authored_message(self):
