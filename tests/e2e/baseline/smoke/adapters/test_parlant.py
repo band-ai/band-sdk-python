@@ -136,6 +136,27 @@ def showcase_adapter(**kwargs: Any) -> ParlantAdapter:
     )
 
 
+async def offer_tool_alone(
+    adapter: ParlantAdapter,
+    parlant_agent: p.Agent,
+    tool_name: str,
+    *,
+    condition: str,
+    action: str,
+) -> None:
+    """Create a guideline that offers only *tool_name*.
+
+    Parlant calls a tool only from a guideline that lists it. Offering the
+    Band tools on that same guideline lets the model settle the turn, by
+    sending or by declining, before the custom result is relayed. The adapter
+    then drops that text.
+    """
+    [entry] = [tool for tool in adapter.tools if tool.tool.name == tool_name]
+    await parlant_agent.create_guideline(
+        condition=condition, action=action, tools=[entry]
+    )
+
+
 @parlant_live_turn
 async def test_parlant_replies(
     resource_manager: ResourceManager,
@@ -184,9 +205,22 @@ async def test_parlant_executes_custom_tool(
 
     The reply carries an access code the model cannot guess, so it proves the
     whole live path: guideline match, tool call, room resolution, and reply.
+    The guideline offers that tool alone.
     """
-    adapter = showcase_adapter(additional_tools=[LOOKUP_TOOL.as_custom_tool_def()])
-    adapter.add_guideline(condition=_LOOKUP_CONDITION, action=_LOOKUP_ACTION)
+
+    async def offer_lookup_alone(_: p.Server, parlant_agent: p.Agent) -> None:
+        await offer_tool_alone(
+            adapter,
+            parlant_agent,
+            LOOKUP,
+            condition=_LOOKUP_CONDITION,
+            action=_LOOKUP_ACTION,
+        )
+
+    adapter = showcase_adapter(
+        additional_tools=[LOOKUP_TOOL.as_custom_tool_def()],
+        configure=offer_lookup_alone,
+    )
     async with running_provisioned_agent(
         adapter, resource_manager, label="parlant-tool"
     ) as agent:
@@ -221,15 +255,16 @@ async def test_parlant_delivers_typed_custom_tool_arguments(
 
     Parlant advertises the typed descriptors and delivers every value as text;
     only a parsed list of known projects and an int batch produce the code the
-    reply must carry. The guideline offers the custom tool alone, picked from
-    ``adapter.tools`` in ``configure=``: with ``band_send_message`` on offer the
-    model may post an interim note, which settles the turn before the code.
+    reply must carry. The guideline offers that tool alone.
     """
 
     async def offer_batch_code_alone(_: p.Server, parlant_agent: p.Agent) -> None:
-        [entry] = [tool for tool in adapter.tools if tool.tool.name == BATCH_CODE]
-        await parlant_agent.create_guideline(
-            condition=_BATCH_CONDITION, action=_BATCH_ACTION, tools=[entry]
+        await offer_tool_alone(
+            adapter,
+            parlant_agent,
+            BATCH_CODE,
+            condition=_BATCH_CONDITION,
+            action=_BATCH_ACTION,
         )
 
     adapter = showcase_adapter(
