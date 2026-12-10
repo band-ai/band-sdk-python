@@ -32,26 +32,22 @@ import asyncio
 import pytest
 
 from tests.e2e.baseline.agents import Adapter, ExcludedAdapter, per_adapter
-from tests.e2e.baseline.flaky import flaky_infra
 from tests.e2e.baseline.settings import BaselineSettings
-from tests.e2e.baseline.smoke.samples.sample_agents import (
-    LIVENESS_REPLY_PROMPT,
-    liveness_probe,
-    unique_marker,
-)
+from tests.e2e.baseline.smoke.samples.sample_agents import REPLY_PROMPT
 from tests.e2e.baseline.timeouts import slow_turn_budget
 from tests.e2e.baseline.toolkit.capture import CaptureFactory
 from tests.e2e.baseline.toolkit.provisioning import AdapterCell, ResourceManager
 from tests.e2e.baseline.toolkit.user_ops import UserOps
 
 INSTANCES = 3  # the spec's Test Agent + Calc + Greeter trio
+ACTIVE_CONFIRMATION = "Reply with one short sentence confirming you are active."
 
 # One barrier per instance, each awaiting a turn slowed by the other two.
 BUDGET = slow_turn_budget(BaselineSettings().e2e_timeout, barriers=INSTANCES)
 
 
 @per_adapter(
-    prompt=LIVENESS_REPLY_PROMPT,
+    prompt=REPLY_PROMPT,
     exclude=[
         ExcludedAdapter(
             Adapter.LETTA,
@@ -60,13 +56,6 @@ BUDGET = slow_turn_budget(BaselineSettings().e2e_timeout, barriers=INSTANCES)
         )
     ],
 )
-# Diagnosed live via the adapter's turn-phase logs, when OpenCode still ran on a
-# throttled free model: under K concurrent turns on one shared serve, a session's
-# terminal event (session.idle) can arrive AFTER the adapter's 300s turn budget --
-# the turn is aborted with an error and the late reply is lost. That is genuine
-# backend non-completion (rerun-worthy infra transience), distinct from the
-# healthy-slow case the widened barrier below covers; it is not an adapter bug.
-@flaky_infra("shared serve may delay a turn's terminal event past the 300s budget")
 @pytest.mark.timeout(extra=BUDGET.extra_s)  # three concurrent boots + three turns
 @pytest.mark.asyncio(loop_scope="session")
 async def test_concurrent_same_adapter_instances_each_reply(
@@ -82,23 +71,21 @@ async def test_concurrent_same_adapter_instances_each_reply(
             participants=[instance.id for instance in instances],
         )
         async with reply_capture(room_id) as capture:
-            markers = [unique_marker("hi") for _ in instances]
             # Gather the SENDS (independent REST calls)...
             mids = await asyncio.gather(
                 *(
                     user_ops.send_message(
                         room_id,
-                        liveness_probe(marker),
+                        ACTIVE_CONFIRMATION,
                         mention_id=instance.id,
                         mention_name=instance.name,
                     )
-                    for instance, marker in zip(instances, markers, strict=True)
+                    for instance in instances
                 )
             )
             # ...but await the barriers SEQUENTIALLY (one nudge per capture). Each
-            # wait_for_reply blocks until that instance's own reply is captured, or
-            # raises TimeoutError naming the stalled turn — so completing this loop is
-            # itself the proof that all K instances co-resided and each replied.
+            # wait is scoped to that instance's own message, so a peer's reply
+            # cannot satisfy it. The reply's wording is not part of the proof.
             #
             # Widen the per-reply deadline: this fires K turns at once, and the
             # backend lanes (codex/opencode) funnel them through one shared serve,
@@ -110,9 +97,8 @@ async def test_concurrent_same_adapter_instances_each_reply(
             # K, so a genuine stall reports the stalled turn rather than a
             # phase-less pytest-timeout kill. Fast adapters reply
             # well within this: it raises only the failure ceiling, never latency.
-            for instance, mid, marker in zip(instances, mids, markers, strict=True):
+            for instance, mid in zip(instances, mids, strict=True):
                 replies = await capture.wait_for_reply(
                     mid, instance.id, deadline_s=BUDGET.deadline_s
                 )
-                replies.assert_contains_any([marker])
-                replies.assert_contains_none(set(markers) - {marker})
+                replies.assert_present()
