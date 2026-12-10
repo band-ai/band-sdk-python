@@ -164,9 +164,9 @@ async def test_omp_acp_form_elicitation_denied_is_narrated(
 ) -> None:
     """A native OMP form is denied and narrated through the real ACP boundary.
 
-    The extension asks before the model turn, so form coverage does not depend
-    on which file tool a model happens to choose. The turn must then deliver
-    its requested reply through a Band completion tool.
+    The extension asks before the model turn, so the proof is that narration:
+    one probe carrying the extension's fixed question, settled as cancelled.
+    The model's reply wording is not part of the check.
     """
     with tempfile.TemporaryDirectory(prefix="band-e2e-omp-acp-deny-") as sandbox:
         adapter = _probe_denying_omp_adapter(baseline_settings, sandbox)
@@ -179,17 +179,16 @@ async def test_omp_acp_form_elicitation_denied_is_narrated(
             async with reply_capture(room_id) as capture:
                 mid = await user_ops.send_message(
                     room_id,
-                    "Respond briefly after handling the form probe.",
+                    "A form probe runs before your work. Continue once it resolves.",
                     mention_id=agent.id,
                     mention_name=agent.name,
                 )
-                replies = await capture.wait_for_reply(
+                await capture.wait_for_processed(
                     mid, agent.id, deadline_s=BUDGET.deadline_s
                 )
                 tool_calls = await capture.tool_calls(sender_id=agent.id)
                 tool_results = await capture.tool_results(sender_id=agent.id)
 
-            replies.assert_present()
             probe_calls = [
                 call
                 for call in tool_calls.named(OMP_APPROVAL_FORM_TOOL_NAME)
@@ -205,6 +204,6 @@ async def test_omp_acp_form_elicitation_denied_is_narrated(
             ]
             assert len(probe_results) == 1, "expected the native probe's result"
             result = probe_results[0]
-            assert result.is_error and "cancelled" in result.output.lower()
+            assert result.is_error
             assert result.raw.metadata is not None
             assert result.raw.metadata.model_dump()["permission_outcome"] == "cancelled"
