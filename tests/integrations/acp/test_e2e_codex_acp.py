@@ -54,6 +54,7 @@ from band.integrations.mcp.engine import (
 )
 from band.integrations.mcp.local_server import LocalMCPServer
 from band.runtime.tools import AgentTools
+from band.runtime.tools.registry import mcp_tool_spelling
 from band.runtime.tools.types import BandTool
 from tests.e2e.baseline.toolkit.workspaceroot import InheritedTemporaryDirectory
 from tests.integrations.mcp.localserver.kit import EchoInput, registration_named
@@ -71,13 +72,16 @@ def auth_http_headers(server: LocalMCPServer) -> list[HttpHeader]:
     ]
 
 
-def completed_tool_outputs(chunks: Sequence[CollectedChunk], name: str) -> list[str]:
+def completed_tool_outputs(
+    chunks: Sequence[CollectedChunk], *, server: str, name: str
+) -> list[str]:
     """Read completed ACP results correlated to the named MCP tool."""
+    qualified_name = mcp_tool_spelling(server, name)
     return [
         result.output
         for chunk in chunks
         if isinstance(result := chunk.tool, ACPToolResult)
-        and result.call.name == name
+        and result.call.name == qualified_name
         and result.status == ToolStatus.COMPLETED
     ]
 
@@ -338,6 +342,7 @@ class TestCodexAcpEndToEnd:
         assert acp_runtime.client is not None
 
         tool_name = "echo"
+        server_name = "smoke"
         message = "Meeting room booked"
 
         # execute() must return a wire-serialized string: the dynamic handler
@@ -369,7 +374,7 @@ class TestCodexAcpEndToEnd:
                     mcp_servers=[
                         HttpMcpServer(
                             type="http",
-                            name="smoke",
+                            name=server_name,
                             url=local_server.http_url,
                             headers=auth_http_headers(local_server),
                         )
@@ -390,7 +395,7 @@ class TestCodexAcpEndToEnd:
                 ),
                 timeout=_PROMPT_TIMEOUT,
             )
-            outputs = completed_tool_outputs(chunks, tool_name)
+            outputs = completed_tool_outputs(chunks, server=server_name, name=tool_name)
             assert any(message in output for output in outputs), chunks
         finally:
             await local_server.stop()
@@ -427,6 +432,7 @@ class TestCodexAcpEndToEnd:
         )
         agent_tools = AgentTools(room_id, rest)
         roster_tool = BandTool.GET_PARTICIPANTS
+        server_name = "band"
         local_server = LocalMCPServer(
             auth_token=AUTH_TOKEN,
             name="test-band-http-mcp",
@@ -447,7 +453,7 @@ class TestCodexAcpEndToEnd:
                     mcp_servers=[
                         HttpMcpServer(
                             type="http",
-                            name="band",
+                            name=server_name,
                             url=local_server.http_url,
                             headers=auth_http_headers(local_server),
                         )
@@ -469,7 +475,9 @@ class TestCodexAcpEndToEnd:
                 ),
                 timeout=_PROMPT_TIMEOUT,
             )
-            outputs = completed_tool_outputs(chunks, roster_tool)
+            outputs = completed_tool_outputs(
+                chunks, server=server_name, name=roster_tool
+            )
             assert any(
                 all(participant.name in output for participant in participants)
                 for output in outputs
