@@ -36,8 +36,9 @@ ACTIVE_PROMPT = f"Always call {TODO} to read the current todo; report its title.
 PROMPT = (
     f"Call {TODO} and {USER} afresh for each request about sample data. "
     "Their current values are only available from the tools, never earlier history. "
-    "Report the exact todo title and user name using band_send_message."
+    "Summarize the todo and its assignee in a short reply."
 )
+READ_SAMPLE_DATA = "Read the current todo 1 and user 1 using both tools."
 BUDGET = slow_turn_budget(BaselineSettings().e2e_timeout, barriers=2)
 
 

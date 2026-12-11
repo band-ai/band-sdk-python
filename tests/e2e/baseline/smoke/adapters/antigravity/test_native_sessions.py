@@ -12,8 +12,8 @@ from tests.e2e.baseline.agents import Adapter, per_adapter
 from tests.e2e.baseline.settings import BaselineSettings
 from tests.e2e.baseline.smoke.adapters.antigravity.sessions import (
     assert_private_homes,
-    room_session_id,
 )
+from tests.e2e.baseline.smoke.samples.acpsessions import room_session_id
 from tests.e2e.baseline.timeouts import slow_turn_budget
 from tests.e2e.baseline.toolkit.capture import CaptureFactory
 from tests.e2e.baseline.toolkit.provisioning import AdapterCell, running_agent
