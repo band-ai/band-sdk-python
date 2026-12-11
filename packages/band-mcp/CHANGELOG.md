@@ -1,5 +1,12 @@
 # Changelog
 
+## [9.3.2](https://github.com/band-ai/band-sdk-python/compare/band-mcp-v9.3.1...band-mcp-v9.3.2) (2026-12-11)
+
+
+### Miscellaneous Chores
+
+* **band-mcp:** Synchronize band versions
+
 ## [9.3.1](https://github.com/band-ai/band-sdk-python/compare/band-mcp-v9.3.0...band-mcp-v9.3.1) (2026-11-27)
 
 
