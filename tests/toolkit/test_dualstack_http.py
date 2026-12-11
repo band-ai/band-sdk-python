@@ -39,8 +39,9 @@ class TestDualstackHTTP:
             dualstack_http(ipv4=IPV4.encode(), ipv6=IPV6.encode()) as loopback,
             httpx.AsyncClient(trust_env=False) as client,
         ):
-            abandoned, live = ipv6_servers
-            assert not abandoned.sockets
+            assert len(ipv6_servers) >= 2
+            *abandoned, live = ipv6_servers
+            assert all(not server.sockets for server in abandoned)
             assert live.sockets
             assert (await client.get(f"http://127.0.0.1:{loopback.port}")).text == IPV4
             assert (await client.get(f"http://[::1]:{loopback.port}")).text == IPV6
