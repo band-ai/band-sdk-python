@@ -1,11 +1,9 @@
-"""Callback overload fails closed without blocking native control correlation."""
+"""Callback overload coalesces snapshots or fails closed without blocking control."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 
 import pytest
 
@@ -20,55 +18,20 @@ from band.integrations.ompwire import (
 )
 from tests.integrations.ompframes import UI_APPROVE
 from tests.integrations.omppeers.base import COMPLETE
-from tests.integrations.omppeers.callbacks import burst_message_id
+from tests.integrations.omppeers.callbacks import burst_call_id
 from tests.integrations.omprpc.events import EventRecorder, follow_up_texts
+from tests.integrations.omprpc.heldevents import (
+    HeldPrompt,
+    finish_held_prompt,
+    held_event_prompt,
+)
 from tests.integrations.omprpc.processes import owned_rpc_process
 from tests.integrations.omprpc.spawn import ClientFactory
 from tests.integrations.ompscenarios import PeerCommand, PeerScenario
 
 
-@asynccontextmanager
-async def held_event_prompt(
-    client: OmpRpcClient,
-) -> AsyncIterator[
-    tuple[asyncio.Task[None], asyncio.subprocess.Process, asyncio.Event]
-]:
-    observer = EventRecorder()
-    entered = asyncio.Event()
-    release = asyncio.Event()
-    stopped = asyncio.Event()
-
-    async def on_event(event: OmpEvent) -> None:
-        entered.set()
-        try:
-            await release.wait()
-        finally:
-            stopped.set()
-        await observer.on_event(event)
-
-    running = asyncio.create_task(
-        client.prompt(
-            "first",
-            on_event=on_event,
-            on_tool=observer.on_tool,
-            on_ui=observer.on_ui,
-        )
-    )
-    try:
-        await entered.wait()
-        yield running, owned_rpc_process(client), stopped
-    finally:
-        running.cancel()
-        release.set()
-        await asyncio.gather(running, return_exceptions=True)
-
-
 async def overflow_reaps_and_restarts(
-    client: OmpRpcClient,
-    running: asyncio.Task[None],
-    process: asyncio.subprocess.Process,
-    stopped: asyncio.Event,
-    caplog: pytest.LogCaptureFixture,
+    client: OmpRpcClient, held: HeldPrompt, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.clear()
     with caplog.at_level(logging.ERROR, logger="band.integrations.omprpc.client"):
@@ -77,7 +40,7 @@ async def overflow_reaps_and_restarts(
         )
         try:
             with pytest.raises(OmpProcessError, match=BACKLOG_EXCEEDED):
-                await running
+                await held.running
             with pytest.raises(OmpProcessError, match=BACKLOG_EXCEEDED):
                 await burst
         finally:
@@ -87,11 +50,11 @@ async def overflow_reaps_and_restarts(
         record.levelno == logging.ERROR and BACKLOG_EXCEEDED in record.getMessage()
         for record in caplog.records
     )
-    assert stopped.is_set()
-    assert process.returncode is not None
+    assert held.stopped.is_set()
+    assert held.process.returncode is not None
     await client.start()
     assert await follow_up_texts(client) == [COMPLETE]
-    assert owned_rpc_process(client) is not process
+    assert owned_rpc_process(client) is not held.process
 
 
 class TestEventBackpressure:
@@ -104,7 +67,7 @@ class TestEventBackpressure:
         entered = asyncio.Event()
         release = asyncio.Event()
         delivered = asyncio.Event()
-        burst_ids = [burst_message_id(number) for number in range(EVENT_BACKLOG_LIMIT)]
+        burst_ids = [burst_call_id(number) for number in range(EVENT_BACKLOG_LIMIT)]
         last_burst = burst_ids[-1]
 
         async def on_event(event: OmpEvent) -> None:
@@ -113,7 +76,7 @@ class TestEventBackpressure:
                     entered.set()
                     await release.wait()
             await observer.on_event(event)
-            if event.messageId == last_burst:
+            if event.toolCallId == last_burst:
                 delivered.set()
 
         async def on_ui(request: OmpUIRequest) -> OmpUIResponse:
@@ -146,11 +109,11 @@ class TestEventBackpressure:
 
             assert observer.outline == [
                 OmpEventType.AGENT_START,
-                *([OmpEventType.MESSAGE_UPDATE] * EVENT_BACKLOG_LIMIT),
+                *([OmpEventType.TOOL_UPDATE] * EVENT_BACKLOG_LIMIT),
                 OmpEventType.MESSAGE_END,
                 OmpEventType.AGENT_END,
             ]
-            assert observer.update_ids == burst_ids
+            assert observer.tool_update_ids == burst_ids
             assert observer.assistant_texts == [COMPLETE]
             assert await follow_up_texts(client) == [COMPLETE]
             assert owned_rpc_process(client) is process
@@ -160,31 +123,56 @@ class TestEventBackpressure:
             release.set()
             await asyncio.gather(running, return_exceptions=True)
 
+    async def test_streamed_message_overload_delivers_only_the_latest_snapshot(
+        self, client_factory: ClientFactory
+    ) -> None:
+        client = await client_factory(PeerScenario.EVENT_BACKPRESSURE)
+        snapshots = EVENT_BACKLOG_LIMIT * 2
+        async with asyncio.timeout(8), held_event_prompt(client) as held:
+            await client.request(PeerCommand.MESSAGE_BURST, count=snapshots)
+            await finish_held_prompt(client, held)
+
+        assert held.observer.outline == [
+            OmpEventType.AGENT_START,
+            OmpEventType.MESSAGE_UPDATE,
+            OmpEventType.MESSAGE_END,
+            OmpEventType.AGENT_END,
+        ]
+        assert held.observer.message_snapshots == [str(snapshots - 1)]
+        assert await follow_up_texts(client) == [COMPLETE]
+        assert owned_rpc_process(client) is held.process
+
+    async def test_snapshots_never_coalesce_across_another_event(
+        self, client_factory: ClientFactory
+    ) -> None:
+        client = await client_factory(PeerScenario.EVENT_BACKPRESSURE)
+        async with asyncio.timeout(8), held_event_prompt(client) as held:
+            await client.request(PeerCommand.MESSAGE_BURST, count=2)
+            await client.request(PeerCommand.EVENT_BURST, count=1)
+            await client.request(PeerCommand.MESSAGE_BURST, count=2)
+            await finish_held_prompt(client, held)
+
+        assert held.observer.outline == [
+            OmpEventType.AGENT_START,
+            OmpEventType.MESSAGE_UPDATE,
+            OmpEventType.TOOL_UPDATE,
+            OmpEventType.MESSAGE_UPDATE,
+            OmpEventType.MESSAGE_END,
+            OmpEventType.AGENT_END,
+        ]
+        assert held.observer.message_snapshots == ["1", "3"]
+
     async def test_overload_before_result_fails_closed_and_restarts(
         self, client_factory: ClientFactory, caplog: pytest.LogCaptureFixture
     ) -> None:
         client = await client_factory(PeerScenario.EVENT_BACKPRESSURE)
-        async with (
-            asyncio.timeout(8),
-            held_event_prompt(client) as (
-                running,
-                process,
-                stopped,
-            ),
-        ):
-            await overflow_reaps_and_restarts(client, running, process, stopped, caplog)
+        async with asyncio.timeout(8), held_event_prompt(client) as held:
+            await overflow_reaps_and_restarts(client, held, caplog)
 
     async def test_overload_after_settlement_fails_closed_and_restarts(
         self, client_factory: ClientFactory, caplog: pytest.LogCaptureFixture
     ) -> None:
         client = await client_factory(PeerScenario.EVENT_BACKPRESSURE)
-        async with (
-            asyncio.timeout(8),
-            held_event_prompt(client) as (
-                running,
-                process,
-                stopped,
-            ),
-        ):
+        async with asyncio.timeout(8), held_event_prompt(client) as held:
             await client.request(PeerCommand.EVENT_RESULT)
-            await overflow_reaps_and_restarts(client, running, process, stopped, caplog)
+            await overflow_reaps_and_restarts(client, held, caplog)
