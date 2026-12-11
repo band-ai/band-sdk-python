@@ -97,6 +97,7 @@ class PeerCommand(StrEnum):
     EVENT_UI = "event-ui"
     FIRST = "first"
     HOLD = "hold"
+    MESSAGE_BURST = "message-burst"
     ORPHAN_TOOL = "orphan-tool"
     ORPHAN_UI = "orphan-ui"
     ORPHAN_UI_CANCEL = "orphan-ui-cancel"

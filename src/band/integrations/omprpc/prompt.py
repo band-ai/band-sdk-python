@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
+from band.integrations.omprpc.backlog import EventBacklog
 from band.integrations.omprpc.decline import (
     compose_decline_refusals,
     decline_backlog_refusal,
@@ -64,9 +65,7 @@ class PromptRun:
         self.on_event = on_event
         self.on_tool = on_tool
         self.on_ui = on_ui
-        self.events: asyncio.Queue[OmpEvent] = asyncio.Queue(
-            maxsize=EVENT_BACKLOG_LIMIT
-        )
+        self.events = EventBacklog(EVENT_BACKLOG_LIMIT)
         self.failure: asyncio.Future[BaseException] = loop.create_future()
         self.result: asyncio.Future[OmpPromptResult] = loop.create_future()
         self.changed = asyncio.Event()
@@ -125,9 +124,7 @@ class PromptRun:
         if self.failure.done():
             return None
         # Waiting for space would block the reader that services reentrant commands.
-        try:
-            self.events.put_nowait(event)
-        except asyncio.QueueFull:
+        if not self.events.admit(event):
             error = OmpProcessError(BACKLOG_EXCEEDED)
             self.fail(error)
             return error
