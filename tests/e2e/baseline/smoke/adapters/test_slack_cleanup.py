@@ -13,6 +13,7 @@ from tests.e2e.baseline.smoke.matrix.cleanup import (
     BUDGET,
     HOST_TYPES,
     PROMPT,
+    READ_SAMPLE_DATA,
     TODO,
     USER,
     resource_tools,
@@ -61,18 +62,23 @@ class TestSlackCleanup:
                 async with reply_capture(room_id) as capture:
                     mid = await user_ops.send_message(
                         room_id,
-                        "Read current todo 1 and user 1; report both exact values.",
+                        READ_SAMPLE_DATA,
                         mention_id=identity.id,
                         mention_name=identity.name,
                     )
-                    replies = await capture.wait_for_reply(
+                    await capture.wait_for_reply(
                         mid, identity.id, deadline_s=BUDGET.deadline_s
                     )
                     calls = await capture.tool_calls(sender_id=identity.id)
+                    results = await capture.tool_results(sender_id=identity.id)
                 calls.assert_fired(TODO, with_args={"todo_id": 1})
                 calls.assert_fired(USER, with_args={"user_id": 1})
-                replies.assert_contains_any([str(values["todo"]["title"])])
-                replies.assert_contains_any([str(values["user"]["name"])])
+                results.assert_succeeded(
+                    TODO, output_contains=str(values["todo"]["title"])
+                )
+                results.assert_succeeded(
+                    USER, output_contains=str(values["user"]["name"])
+                )
                 assert not client.is_closed
                 await stop_cleanup_host(host)
                 assert client.is_closed

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -20,15 +19,9 @@ from tests.e2e.baseline.toolkit.capture import ReplyCapture
 from tests.e2e.baseline.toolkit.observations.memories import Memories
 from tests.e2e.baseline.toolkit.observations.tool_calls import MemoryTool
 from tests.e2e.baseline.toolkit.provisioning import ProvisionedAgent
-from tests.e2e.baseline.toolkit.user_ops import UserOps
 
 RECOVERY_BUDGET = slow_turn_budget(BaselineSettings().e2e_timeout, barriers=4)
 NOTE_FILE = "note.txt"
-
-
-async def room_now(user_ops: UserOps, room_id: str) -> datetime | None:
-    latest = await user_ops.list_messages(room_id, limit=1)
-    return latest[-1].inserted_at if latest else None
 
 
 def agent_setup(
@@ -45,7 +38,7 @@ def agent_setup(
 def store_completion_memory(marker: str) -> str:
     return (
         f"After the work succeeds, call {MemoryTool.STORE.value} exactly once with "
-        f"content including {marker}, system={MemorySystem.LONG_TERM.value}, "
+        f"content {marker!r}, system={MemorySystem.LONG_TERM.value}, "
         f"type={MemoryType.SEMANTIC.value}, segment={MemorySegment.USER.value}, "
         f"scope={MemoryStoreScope.AGENT.value}."
     )

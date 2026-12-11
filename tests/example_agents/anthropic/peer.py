@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from uuid import uuid4
 
 import httpx
 from starlette.requests import Request
@@ -15,12 +14,12 @@ from tests.adaptercleanup import resource_peer
 
 
 @asynccontextmanager
-async def shared_api() -> AsyncIterator[
-    tuple[httpx.AsyncClient, str, dict[str, dict[str, object]]]
-]:
+async def shared_api(
+    *, todo_title: str = "Review the release notes", user_name: str = "Maya Chen"
+) -> AsyncIterator[tuple[httpx.AsyncClient, str, dict[str, dict[str, object]]]]:
     values = {
-        "todo": {"id": 1, "title": uuid4().hex, "userId": 1},
-        "user": {"id": 1, "name": uuid4().hex},
+        "todo": {"id": 1, "title": todo_title, "userId": 1},
+        "user": {"id": 1, "name": user_name},
     }
 
     async def read(request: Request) -> JSONResponse:

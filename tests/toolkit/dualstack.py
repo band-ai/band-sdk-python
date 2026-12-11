@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import socket
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -29,6 +30,7 @@ DUALSTACK_HOST = "dualstack.test"
 
 IPV4 = "ipv4"
 IPV6 = "ipv6"
+DUALSTACK_BIND_ATTEMPTS = 10
 
 
 def only_these_proxies(monkeypatch: pytest.MonkeyPatch, **proxies: str) -> None:
@@ -123,19 +125,30 @@ async def dualstack_http(
     which is a proxy whose IPv6 listener dies after TCP connects.
     """
     requests: dict[str, list[bytes]] = {IPV4: [], IPV6: []}
-    ipv6_server = await asyncio.start_server(_peer(ipv6, requests[IPV6]), "::1", 0)
-    try:
-        sockets = ipv6_server.sockets
-        assert sockets is not None
-        port = int(sockets[0].getsockname()[1])
-        ipv4_server = await asyncio.start_server(
-            _peer(ipv4, requests[IPV4]), "127.0.0.1", port
-        )
+    for attempt in range(1, DUALSTACK_BIND_ATTEMPTS + 1):
+        ipv6_server = await asyncio.start_server(_peer(ipv6, requests[IPV6]), "::1", 0)
         try:
-            yield Loopback(port=port, requests=requests)
+            sockets = ipv6_server.sockets
+            assert sockets is not None
+            port = int(sockets[0].getsockname()[1])
+            try:
+                ipv4_server = await asyncio.start_server(
+                    _peer(ipv4, requests[IPV4]), "127.0.0.1", port
+                )
+            except OSError as error:
+                # The kernel allocated a port only in the IPv6 namespace.
+                if (
+                    error.errno != errno.EADDRINUSE
+                    or attempt == DUALSTACK_BIND_ATTEMPTS
+                ):
+                    raise
+                continue
+            try:
+                yield Loopback(port=port, requests=requests)
+            finally:
+                ipv4_server.close()
+                await ipv4_server.wait_closed()
+            return
         finally:
-            ipv4_server.close()
-            await ipv4_server.wait_closed()
-    finally:
-        ipv6_server.close()
-        await ipv6_server.wait_closed()
+            ipv6_server.close()
+            await ipv6_server.wait_closed()

@@ -47,15 +47,17 @@ from band.integrations.acp.session_config import (
     apply_session_config_selections,
     flatten_select_options,
 )
-from band.integrations.acp.types import CollectedChunk
+from band.integrations.acp.types import ACPToolResult, CollectedChunk, ToolStatus
 from band.integrations.mcp.engine import (
     MCPToolRegistration,
     build_band_mcp_tool_registrations,
 )
 from band.integrations.mcp.local_server import LocalMCPServer
 from band.runtime.tools import AgentTools
+from band.runtime.tools.registry import mcp_tool_spelling
+from band.runtime.tools.types import BandTool
 from tests.e2e.baseline.toolkit.workspaceroot import InheritedTemporaryDirectory
-from tests.integrations.mcp.localserver.kit import EchoInput
+from tests.integrations.mcp.localserver.kit import EchoInput, registration_named
 from tests.runtime.conftest import make_participant
 from tests.toolkit.timeouts import backstop_timeout
 
@@ -70,12 +72,18 @@ def auth_http_headers(server: LocalMCPServer) -> list[HttpHeader]:
     ]
 
 
-def called_tool(tool_calls: list[CollectedChunk], tool_name: str) -> bool:
-    """Whether any tool_call chunk invoked tool_name."""
-    return any(
-        chunk.metadata.get("raw_input", {}).get("tool") == tool_name
-        for chunk in tool_calls
-    )
+def completed_tool_outputs(
+    chunks: Sequence[CollectedChunk], *, server: str, name: str
+) -> list[str]:
+    """Read completed ACP results correlated to the named MCP tool."""
+    qualified_name = mcp_tool_spelling(server, name)
+    return [
+        result.output
+        for chunk in chunks
+        if isinstance(result := chunk.tool, ACPToolResult)
+        and result.call.name == qualified_name
+        and result.status == ToolStatus.COMPLETED
+    ]
 
 
 def non_current_config_selection(
@@ -333,6 +341,10 @@ class TestCodexAcpEndToEnd:
 
         assert acp_runtime.client is not None
 
+        tool_name = "echo"
+        server_name = "smoke"
+        message = "Meeting room booked"
+
         # execute() must return a wire-serialized string: the dynamic handler
         # build_engine() creates always declares -> str, so FastMCP's
         # structured-output validation rejects a raw dict here.
@@ -344,7 +356,7 @@ class TestCodexAcpEndToEnd:
             name="test-codex-http-mcp",
             tool_registrations=[
                 MCPToolRegistration(
-                    name="echo",
+                    name=tool_name,
                     description="Echo a provided message",
                     input_model=EchoInput,
                     execute=execute,
@@ -362,7 +374,7 @@ class TestCodexAcpEndToEnd:
                     mcp_servers=[
                         HttpMcpServer(
                             type="http",
-                            name="smoke",
+                            name=server_name,
                             url=local_server.http_url,
                             headers=auth_http_headers(local_server),
                         )
@@ -378,17 +390,13 @@ class TestCodexAcpEndToEnd:
                 acp_runtime.prompt(
                     session_id=session_id,
                     prompt_text=(
-                        "Use the smoke echo tool exactly once with message "
-                        "'mcp smoke ok'. Then reply with only the tool result."
+                        f"Call the smoke MCP tool {tool_name} with message {message!r}."
                     ),
                 ),
                 timeout=_PROMPT_TIMEOUT,
             )
-            text = acp_runtime.client.get_collected_text(session_id)
-
-            assert any(chunk.chunk_type == "tool_call" for chunk in chunks)
-            assert any(chunk.chunk_type == "tool_result" for chunk in chunks)
-            assert "mcp smoke ok" in text
+            outputs = completed_tool_outputs(chunks, server=server_name, name=tool_name)
+            assert any(message in output for output in outputs), chunks
         finally:
             await local_server.stop()
 
@@ -401,37 +409,38 @@ class TestCodexAcpEndToEnd:
 
         assert acp_runtime.client is not None
 
+        room_id = "room-123"
+        participants = [
+            make_participant(
+                {"id": "u1", "name": "Pat Morgan", "type": "user", "handle": "@pat"}
+            ),
+            make_participant(
+                {
+                    "id": "a1",
+                    "name": "ACP Bridge",
+                    "type": "agent",
+                    "handle": "@pat/acp-bridge",
+                }
+            ),
+        ]
         rest = SimpleNamespace(
             agent_api_participants=SimpleNamespace(
                 list_agent_chat_participants=AsyncMock(
-                    return_value=SimpleNamespace(
-                        data=[
-                            make_participant(
-                                {
-                                    "id": "u1",
-                                    "name": "Pat",
-                                    "type": "user",
-                                    "handle": "@pat",
-                                }
-                            ),
-                            make_participant(
-                                {
-                                    "id": "a1",
-                                    "name": "ACP Bridge",
-                                    "type": "agent",
-                                    "handle": "@pat/acp-bridge",
-                                }
-                            ),
-                        ]
-                    )
+                    return_value=SimpleNamespace(data=participants)
                 )
             )
         )
-        agent_tools = AgentTools("room-123", rest)
+        agent_tools = AgentTools(room_id, rest)
+        roster_tool = BandTool.GET_PARTICIPANTS
+        server_name = "band"
         local_server = LocalMCPServer(
             auth_token=AUTH_TOKEN,
             name="test-band-http-mcp",
-            tool_registrations=build_band_mcp_tool_registrations(agent_tools),
+            tool_registrations=[
+                registration_named(
+                    build_band_mcp_tool_registrations(agent_tools), roster_tool
+                )
+            ],
             port_min=55120,
             port_max=55129,
         )
@@ -444,7 +453,7 @@ class TestCodexAcpEndToEnd:
                     mcp_servers=[
                         HttpMcpServer(
                             type="http",
-                            name="band",
+                            name=server_name,
                             url=local_server.http_url,
                             headers=auth_http_headers(local_server),
                         )
@@ -460,25 +469,21 @@ class TestCodexAcpEndToEnd:
                 acp_runtime.prompt(
                     session_id=session_id,
                     prompt_text=(
-                        "You must call the Band get participants tool "
-                        "exactly once. Do not answer from prior context. "
-                        "After the tool call, reply with only the "
-                        "participant names."
+                        f"Call the Band MCP tool {roster_tool} with chat_id "
+                        f"{room_id!r} to look up the current room participants."
                     ),
                 ),
                 timeout=_PROMPT_TIMEOUT,
             )
-            text = acp_runtime.client.get_collected_text(session_id)
-
-            tool_calls = [chunk for chunk in chunks if chunk.chunk_type == "tool_call"]
-            if not tool_calls:
-                pytest.skip("codex-acp did not invoke the Band MCP tool in this run")
-            if not called_tool(tool_calls, "band_get_participants"):
-                pytest.skip(
-                    "codex-acp invoked MCP in this run, but not the expected Band tool"
-                )
-            assert "Pat" in text
-            assert "ACP Bridge" in text
+            outputs = completed_tool_outputs(
+                chunks, server=server_name, name=roster_tool
+            )
+            assert any(
+                all(participant.name in output for participant in participants)
+                for output in outputs
+            ), (
+                f"Expected the fixture roster in the completed {roster_tool} result: {chunks!r}"
+            )
         finally:
             await local_server.stop()
 

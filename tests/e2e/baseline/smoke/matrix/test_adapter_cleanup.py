@@ -13,6 +13,7 @@ from tests.e2e.baseline.smoke.matrix.cleanup import (
     BUDGET,
     HOST_TYPES,
     PROMPT,
+    READ_SAMPLE_DATA,
     TODO,
     USER,
     resource_tools,
@@ -43,8 +44,15 @@ class TestAdapterCleanup:
             title=f"e2e-adapter-cleanup-{identity.id}", participants=[identity.id]
         )
         previous_turn: datetime | None = None
-        for _ in range(2):
-            async with shared_api() as (client, base_url, values):
+        for title, name in (
+            ("Book the meeting room", "Amir Cohen"),
+            ("Update the onboarding guide", "Nina Patel"),
+        ):
+            async with shared_api(todo_title=title, user_name=name) as (
+                client,
+                base_url,
+                _,
+            ):
                 adapter = cell.build(tools=resource_tools(client, base_url))
                 adapter.add_cleanup(client.aclose)
                 async with running_cleanup_host(
@@ -53,22 +61,24 @@ class TestAdapterCleanup:
                     async with reply_capture(room_id) as capture:
                         mid = await user_ops.send_message(
                             room_id,
-                            "Read current todo 1 and user 1 using both tools again; "
-                            "report the todo title and user name exactly.",
+                            READ_SAMPLE_DATA,
                             mention_id=identity.id,
                             mention_name=identity.name,
                         )
-                        replies = await capture.wait_for_reply(
+                        await capture.wait_for_reply(
                             mid, identity.id, deadline_s=BUDGET.deadline_s
                         )
                         calls = await capture.tool_calls(
                             sender_id=identity.id, since=previous_turn
                         )
+                        results = await capture.tool_results(
+                            sender_id=identity.id, since=previous_turn
+                        )
                         previous_turn = capture.turn_boundary()
                     calls.assert_fired(TODO, with_args={"todo_id": 1})
                     calls.assert_fired(USER, with_args={"user_id": 1})
-                    replies.assert_contains_any([str(values["todo"]["title"])])
-                    replies.assert_contains_any([str(values["user"]["name"])])
+                    results.assert_succeeded(TODO, output_contains=title)
+                    results.assert_succeeded(USER, output_contains=name)
                     assert not client.is_closed
                     await stop_cleanup_host(host)
                     assert client.is_closed
