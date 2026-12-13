@@ -46,8 +46,20 @@ printf '%s\n' "$OPENCODE_CONFIG_JSON" > ~/.config/opencode/opencode.json
 # Windows runner reads its config from %APPDATA%, not ~/.config, but honours a
 # cwd-local opencode.json on every platform — so this is the portable placement.
 printf '%s\n' "$OPENCODE_CONFIG_JSON" > "$workdir/opencode.json"
-( cd "$workdir" && nohup opencode serve --hostname 127.0.0.1 --port 4096 \
-    --print-logs --log-level INFO >"$serve_log" 2>&1 & )
+serve_args=(serve --hostname 127.0.0.1 --port 4096 --print-logs --log-level INFO)
+if [[ "${RUNNER_OS:-}" == Windows || "$OSTYPE" == msys* ]]; then
+  # Start npm's .cmd shim outside Git Bash and let cmd own both log streams.
+  win_workdir="$(cygpath -w "$workdir")"
+  win_log="$(cygpath -w "$serve_log")"
+  # shellcheck disable=SC2016 # PowerShell expands its own environment variables.
+  OPENCODE_WORKDIR="$win_workdir" OPENCODE_LOG="$win_log" OPENCODE_ARGS="${serve_args[*]}" \
+    powershell -NoProfile -Command '
+      $cmd = "/d /c opencode.cmd $env:OPENCODE_ARGS > `"%OPENCODE_LOG%`" 2>&1"
+      Start-Process -FilePath $env:ComSpec -NoNewWindow -WorkingDirectory $env:OPENCODE_WORKDIR -ArgumentList $cmd
+  '
+else
+  ( cd "$workdir" && nohup opencode "${serve_args[@]}" >"$serve_log" 2>&1 & )
+fi
 ready=false
 for _ in $(seq 1 30); do
   # --max-time bounds each attempt: without it, a server that accepts the
