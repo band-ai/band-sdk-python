@@ -42,20 +42,21 @@ serve_log="$PWD/${OPENCODE_SERVE_LOG:?OPENCODE_SERVE_LOG is required}"
 mkdir -p "$(dirname "$serve_log")"
 mkdir -p ~/.config/opencode
 printf '%s\n' "$OPENCODE_CONFIG_JSON" > ~/.config/opencode/opencode.json
-# Also drop a project-local config in the serve cwd: the native opencode on the
-# Windows runner reads its config from %APPDATA%, not ~/.config, but honours a
-# cwd-local opencode.json on every platform — so this is the portable placement.
+# Keep a project-local copy so the serve cwd has the same config on every platform.
 printf '%s\n' "$OPENCODE_CONFIG_JSON" > "$workdir/opencode.json"
 serve_args=(serve --hostname 127.0.0.1 --port 4096 --print-logs --log-level INFO)
 if [[ "${RUNNER_OS:-}" == Windows || "$OSTYPE" == msys* ]]; then
+  # OpenCode installs its plugin in-process on first use. On a cold runner
+  # that can exhaust memory or block the event stream for over two minutes.
+  npm install --prefix "$(cygpath -w "$HOME/.config/opencode")" --ignore-scripts \
+    --no-audit --no-fund --save-exact "@opencode-ai/plugin@${OPENCODE_VERSION}"
+
   # Start npm's .cmd shim outside Git Bash and let cmd own both log streams.
   win_workdir="$(cygpath -w "$workdir")"
   win_log="$(cygpath -w "$serve_log")"
   # shellcheck disable=SC2016 # PowerShell expands its own environment variables.
   OPENCODE_WORKDIR="$win_workdir" OPENCODE_LOG="$win_log" OPENCODE_ARGS="${serve_args[*]}" \
     powershell -NoProfile -Command '
-      # Collect more frequently to limit heap growth in the bundled Bun runtime.
-      $env:BUN_OPTIONS = "--smol"
       $cmd = "/d /c opencode.cmd $env:OPENCODE_ARGS > `"%OPENCODE_LOG%`" 2>&1"
       Start-Process -FilePath $env:ComSpec -NoNewWindow -WorkingDirectory $env:OPENCODE_WORKDIR -ArgumentList $cmd
   '
