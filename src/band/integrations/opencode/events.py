@@ -175,6 +175,15 @@ class OpencodeMessageInfo(OpencodeModel):
 
     _lenient_nested = field_validator("tokens", "error", mode="wrap")(_lenient)
 
+    def answers(self, prompt_id: str) -> bool:
+        return (
+            self.role == "assistant"
+            and bool(self.id)
+            and self.parent_id == prompt_id
+            and not self.summary
+            and self.agent != "compaction"
+        )
+
 
 class OpencodeToolState(OpencodeModel):
     """A tool part's execution state."""
