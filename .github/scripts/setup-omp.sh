@@ -7,7 +7,12 @@ OMP_PACKAGE="${OMP_PACKAGE:-@oh-my-pi/pi-coding-agent@18.8.9}"
 OMP_MIN_BUN="${OMP_MIN_BUN:-1.3.14}"
 
 if ! command -v bun >/dev/null 2>&1; then
-  curl -fsSL https://bun.sh/install | bash
+  if [[ "${RUNNER_OS:-}" == Windows || "$OSTYPE" == msys* ]]; then
+    # The Windows runner lacks the unzip command required by Bun's Bash installer.
+    powershell -NoProfile -Command "irm https://bun.sh/install.ps1 | iex"
+  else
+    curl -fsSL https://bun.sh/install | bash
+  fi
   export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
   export PATH="$BUN_INSTALL/bin:$PATH"
   bun_bin="$BUN_INSTALL/bin"
