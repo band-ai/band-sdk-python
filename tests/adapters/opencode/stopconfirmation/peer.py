@@ -13,13 +13,18 @@ from band.adapters.opencode.adapter import MCP_REGISTRATION_CONNECTED_STATUS
 from band.core.types import AgentInput
 from band.testing import FakeAgentTools
 from tests.adapters.hold import Hold
-from tests.adapters.opencode.helpers import batch_input, make_platform_message
+from tests.adapters.opencode.helpers import (
+    batch_input,
+    event_message_updated,
+    event_text_part,
+    make_platform_message,
+)
 from tests.adapters.opencode.resume.kit import answer, room_tools
 
 
 class EventStream(httpx.AsyncByteStream):
     def __init__(self) -> None:
-        self.frames: asyncio.Queue[tuple[dict[str, Any], asyncio.Event]] = (
+        self.frames: asyncio.Queue[tuple[dict[str, Any] | None, asyncio.Event]] = (
             asyncio.Queue()
         )
         self.closed = asyncio.Event()
@@ -27,11 +32,17 @@ class EventStream(httpx.AsyncByteStream):
     async def __aiter__(self) -> AsyncIterator[bytes]:
         while True:
             event, handled = await self.frames.get()
+            if event is None:
+                raise httpx.ReadTimeout("injected event stream timeout")
             yield f"data: {json.dumps(event)}\n\n".encode()
             handled.set()
 
     async def aclose(self) -> None:
         self.closed.set()
+
+    def disconnect(self) -> asyncio.Event:
+        self.frames.put_nowait((None, asyncio.Event()))
+        return self.enqueue({"type": "server.connected", "properties": {}})
 
     def enqueue(self, event: dict[str, Any]) -> asyncio.Event:
         handled = asyncio.Event()
@@ -46,9 +57,34 @@ class OpencodePeer:
         self.events = EventStream()
         self.first_prompt = Hold()
         self.fail_first = False
+        self.prompt_ids: list[str] = []
+        self.status_read = asyncio.Event()
+        self.status = httpx.Response(200, json={})
+        self.history: list[dict[str, Any]] = []
+        self.older: list[dict[str, Any]] = []
+        self.history_gate: Hold | None = None
         self.sessions: list[str] = []
         self.prompts: list[str] = []
         self.aborted = asyncio.Event()
+
+    def prompt(self) -> dict[str, Any]:
+        return {
+            "info": {
+                "role": "user",
+                "sessionID": self.sessions[0],
+                "id": self.prompt_ids[0],
+            },
+            "parts": [],
+        }
+
+    def reply(self, parent: str, text: str, finish: str = "stop") -> dict[str, Any]:
+        session = self.sessions[0]
+        message = f"reply-{parent}"
+        info = event_message_updated(session, message, parent_id=parent)["properties"][
+            "info"
+        ]
+        part = event_text_part(session, message, text)["properties"]["part"]
+        return {"info": {**info, "finish": finish}, "parts": [part]}
 
     async def request(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -60,6 +96,18 @@ class OpencodePeer:
                     stream=self.events,
                     headers={"Content-Type": "text/event-stream"},
                 )
+            case "GET", "/session/status":
+                self.status_read.set()
+                return self.status
+            case "GET", _ if path.endswith("/message"):
+                assert path == f"/session/{self.sessions[0]}/message"
+                if self.history_gate:
+                    await self.history_gate.wait()
+                if "before" in request.url.params:
+                    assert request.url.params["before"] == "older" and self.older
+                    return httpx.Response(200, json=self.older)
+                headers = {"X-Next-Cursor": "older"} if self.older else {}
+                return httpx.Response(200, json=self.history, headers=headers)
             case "GET", _ if path.startswith("/session/"):
                 session = path.split("/")[2]
                 assert session in self.sessions
@@ -78,6 +126,7 @@ class OpencodePeer:
             case "POST", _ if path.endswith("/prompt_async"):
                 session = path.split("/")[2]
                 self.prompts.append(session)
+                self.prompt_ids.append(json.loads(request.content)["messageID"])
                 if len(self.prompts) == 1:
                     await self.first_prompt.wait()
                     if self.fail_first:

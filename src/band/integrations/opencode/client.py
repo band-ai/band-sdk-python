@@ -5,10 +5,13 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import AsyncIterator
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, runtime_checkable
 from urllib.parse import quote
 
 import httpx
+from pydantic import BaseModel, TypeAdapter
+
+from band.integrations.opencode.events import OpencodeMessageInfo, OpencodePart
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +19,26 @@ _EVENT_READ_TIMEOUT_S = 60.0
 
 
 ApprovalReply = Literal["once", "always", "reject"]
+
+
+class SessionMessage(BaseModel):
+    """A stored OpenCode message with its final parts."""
+
+    info: OpencodeMessageInfo
+    parts: list[OpencodePart]
+
+
+_MESSAGE_PAGE = TypeAdapter(list[dict[str, Any]])
+_MESSAGE_PAGE_SIZE = 50
+
+
+@runtime_checkable
+class SessionReader(Protocol):
+    """Optional recovery support for clients that can read session state."""
+
+    async def idle_replies(
+        self, session_id: str, prompt_id: str
+    ) -> list[SessionMessage]: ...
 
 
 class OpencodeClientProtocol(Protocol):
@@ -134,6 +157,50 @@ class HttpOpencodeClient(OpencodeClientProtocol):
         )
         response.raise_for_status()
         return response.json()
+
+    async def idle_replies(
+        self, session_id: str, prompt_id: str
+    ) -> list[SessionMessage]:
+        """Read persisted replies only when the session is idle.
+
+        OpenCode removes idle sessions from its status map. An absent entry
+        alone cannot prove that our prompt was accepted or completed.
+        """
+        params = self._query_params()
+        status = await self._client.get("/session/status", params=params)
+        status.raise_for_status()
+        sessions = status.json()
+        if not isinstance(sessions, dict):
+            raise ValueError("Invalid OpenCode status map")
+        if session_id in sessions and sessions[session_id] != {"type": "idle"}:
+            return []
+
+        # Pages are chronological, newest page first. Stop at this prompt so
+        # a reconnect does not download the entire history of a long-lived room.
+        params["limit"] = str(_MESSAGE_PAGE_SIZE)
+        replies: list[SessionMessage] = []
+        while True:
+            response = await self._client.get(
+                f"/session/{session_id}/message", params=params
+            )
+            response.raise_for_status()
+            page = _MESSAGE_PAGE.validate_json(response.content)
+            for entry in reversed(page):
+                info = entry.get("info")
+                if not isinstance(info, dict) or info.get("sessionID") != session_id:
+                    continue
+                if info.get("role") == "user":
+                    return (
+                        list(reversed(replies)) if info.get("id") == prompt_id else []
+                    )
+                if info.get("parentID") == prompt_id:
+                    message = SessionMessage.model_validate(entry)
+                    if message.info.answers(prompt_id):
+                        replies.append(message)
+            cursor = response.headers.get("X-Next-Cursor")
+            if not page or not cursor or cursor == params.get("before"):
+                return []
+            params["before"] = cursor
 
     async def prompt_async(
         self,

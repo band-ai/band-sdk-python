@@ -74,6 +74,7 @@ from band.integrations.opencode import (
     describe_error,
     parse_opencode_event,
 )
+from band.integrations.opencode.client import SessionReader
 from band.integrations.opencode.events import (
     OpencodePermissionRequest,
     OpencodeQuestionRequest,
@@ -133,6 +134,8 @@ class TurnState:
     usage_by_message: dict[str, TurnUsage] = field(default_factory=dict)
     # The task that waits out this turn and posts its result.
     watcher: asyncio.Task[None] | None = None
+    recovery: asyncio.Task[None] | None = None
+    retry_recovery: bool = False
     # Set while that watcher reports a timeout, so the stop it requested
     # aborts the session without cancelling the task that still posts the report.
     reports_timeout: bool = False
@@ -147,6 +150,12 @@ class TurnState:
     def running(self) -> bool:
         """The turn owns the room until its watcher has delivered the result."""
         return self.watcher is None or not self.watcher.done()
+
+    async def cancel_recovery(self) -> None:
+        if self.recovery is not None:
+            self.recovery.cancel()
+            await asyncio.gather(self.recovery, return_exceptions=True)
+            self.recovery = None
 
     def defer_native_part(self, part: OpencodePart) -> None:
         """Keep bounded updates awaiting attribution, preserving terminal state."""
@@ -870,7 +879,13 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     return
                 async for raw_event in client.iter_events():
                     retry_delay = 1.0  # reset on successful event
-                    await self._handle_event(parse_opencode_event(raw_event))
+                    event_type = raw_event.get("type")
+                    if event_type in ("server.connected", "server.heartbeat"):
+                        await self._recover_turns(
+                            client, retry=event_type == "server.heartbeat"
+                        )
+                    else:
+                        await self._handle_event(parse_opencode_event(raw_event))
                     if self._client is not client:
                         return
             except asyncio.CancelledError:
@@ -883,6 +898,58 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 retry_delay = min(retry_delay * 2, max_retry_delay)
             else:
                 await asyncio.sleep(0.25)
+
+    async def _recover_turns(
+        self, client: OpencodeClientProtocol, *, retry: bool
+    ) -> None:
+        # OpenCode subscribes before server.connected, but does not replay
+        # events missed while disconnected. Keep reading live events during REST.
+        if not isinstance(client, SessionReader):
+            return
+        for room in tuple(self._rooms.values()):
+            turn = room.turn
+            if turn is None or turn.client is not client or turn.turn_future.done():
+                continue
+            if retry and not turn.retry_recovery:
+                continue
+            await turn.cancel_recovery()
+            turn.retry_recovery = False
+            if room.turn is turn and not turn.turn_future.done():
+                turn.recovery = asyncio.create_task(
+                    self._recover_reply(room, turn, client)
+                )
+
+    async def _recover_reply(
+        self, room: RoomState, turn: TurnState, client: SessionReader
+    ) -> None:
+        try:
+            replies = await client.idle_replies(turn.session_id, turn.prompt_id)
+        except (httpx.HTTPError, ValueError) as exc:
+            # A transient REST failure must not require another SSE disconnect.
+            turn.retry_recovery = True
+            logger.warning(
+                "Could not recover OpenCode session %s (%s)",
+                turn.session_id,
+                type(exc).__name__,
+            )
+            return
+        if room.turn is not turn or turn.turn_future.done() or turn.reports_timeout:
+            return
+        if not replies or not replies[-1].info.terminal:
+            return
+        for message in replies:
+            self._apply_message_update(room, message.info)
+            for part in message.parts:
+                if part.type == "text" and part.message_id == message.info.id:
+                    room.track_assistant_part(part)
+        logger.info(
+            "Recovered OpenCode completion room=%s session=%s",
+            room.room_id,
+            turn.session_id,
+        )
+        self.backend_turns.confirm_stopped(room.room_id, turn)
+        await turn.approvals.abandon()
+        self._resolve_turn(turn)
 
     async def _handle_event(self, event: OpencodeEvent) -> None:
         room_state = await self._room_state_for_session(event.session_id)
@@ -1006,10 +1073,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
             turn is not None
             and info is not None
             and info.id
-            and info.role == "assistant"
-            and info.parent_id == turn.prompt_id
-            and not info.summary
-            and info.agent != "compaction"
+            and info.answers(turn.prompt_id)
         ):
             turn.attributed_messages.add(info.id)
 
@@ -1289,6 +1353,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
             if completed:
                 await self._record_session(room_state, turn)
         finally:
+            await turn.cancel_recovery()
             for token in turn.native_calls.values():
                 if token is not None:
                     await end_activity(turn.tools, token)
