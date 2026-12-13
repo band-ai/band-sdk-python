@@ -168,7 +168,6 @@ class OpencodeMessageInfo(OpencodeModel):
     session_id: str | None = Field(default=None, alias="sessionID")
     role: str | None = None
     parent_id: str | None = Field(default=None, alias="parentID")
-    finish: str | None = None
     summary: bool = False
     agent: str | None = None
     tokens: OpencodeTokens | None = None
@@ -184,13 +183,6 @@ class OpencodeMessageInfo(OpencodeModel):
             and not self.summary
             and self.agent != "compaction"
         )
-
-    @property
-    def terminal(self) -> bool:
-        """An intermediate tool step can finish while its prompt is still running."""
-        if self.error is not None and not self.error.is_empty:
-            return True
-        return bool(self.finish) and self.finish not in ("tool-calls", "unknown")
 
 
 class OpencodeToolState(OpencodeModel):

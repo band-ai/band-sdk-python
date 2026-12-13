@@ -879,13 +879,13 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     return
                 async for raw_event in client.iter_events():
                     retry_delay = 1.0  # reset on successful event
-                    event_type = raw_event.get("type")
-                    if event_type in ("server.connected", "server.heartbeat"):
-                        await self._recover_turns(
-                            client, retry=event_type == "server.heartbeat"
-                        )
-                    else:
-                        await self._handle_event(parse_opencode_event(raw_event))
+                    match raw_event.get("type"):
+                        case "server.connected":
+                            await self._recover_turns(client, retry=False)
+                        case "server.heartbeat":
+                            await self._recover_turns(client, retry=True)
+                        case _:
+                            await self._handle_event(parse_opencode_event(raw_event))
                     if self._client is not client:
                         return
             except asyncio.CancelledError:
@@ -924,29 +924,24 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
     ) -> None:
         try:
             replies = await client.idle_replies(turn.session_id, turn.prompt_id)
-        except (httpx.HTTPError, ValueError) as exc:
+        except Exception as exc:  # noqa: BLE001 -- injected readers may raise transport-specific errors
             # A transient REST failure must not require another SSE disconnect.
             turn.retry_recovery = True
             logger.warning(
-                "Could not recover OpenCode session %s (%s)",
-                turn.session_id,
+                "Could not recover OpenCode completion (%s)",
                 type(exc).__name__,
             )
             return
         if room.turn is not turn or turn.turn_future.done() or turn.reports_timeout:
             return
-        if not replies or not replies[-1].info.terminal:
+        if not replies:
             return
         for message in replies:
             self._apply_message_update(room, message.info)
             for part in message.parts:
                 if part.type == "text" and part.message_id == message.info.id:
                     room.track_assistant_part(part)
-        logger.info(
-            "Recovered OpenCode completion room=%s session=%s",
-            room.room_id,
-            turn.session_id,
-        )
+        logger.info("Recovered OpenCode completion after stream connection")
         self.backend_turns.confirm_stopped(room.room_id, turn)
         await turn.approvals.abandon()
         self._resolve_turn(turn)

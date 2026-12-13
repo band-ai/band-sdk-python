@@ -8,7 +8,7 @@ import pytest
 from band.runtime.tools.types import TurnEffect
 from band.testing import reported_failures
 from tests.adapters.hold import Hold
-from tests.adapters.opencode.helpers import ObservedOpencodeAdapter
+from tests.adapters.opencode.helpers import ObservedOpencodeAdapter, event_tool_part
 from tests.adapters.opencode.resume.kit import answer, room_tools
 from tests.adapters.opencode.stopconfirmation.peer import OpencodePeer, turn
 from tests.toolkit.tasks import background
@@ -79,10 +79,9 @@ class TestReconnect:
         tools = room_tools()
         async with background(adapter.on_event(turn(tools=tools))) as first:
             async with peer.first_prompt:
-                peer.history = [
-                    peer.prompt(),
-                    peer.reply(peer.prompt_ids[0], "partial", finish),
-                ]
+                partial = peer.reply(peer.prompt_ids[0], "partial", finish)
+                partial["info"]["time"] = {"created": 1}
+                peer.history = [peer.prompt(), partial]
             await peer.events.disconnect().wait()
             for event in answer(peer.sessions[0], "live"):
                 await peer.events.enqueue(event).wait()
@@ -140,13 +139,19 @@ class TestReconnect:
             "APIError: provider unavailable"
         ]
 
+    @pytest.mark.parametrize(
+        "failure", [httpx.Response(503), RuntimeError("transport failure")]
+    )
     async def test_heartbeat_retries_a_failed_snapshot_without_resubmitting(
-        self, adapter: ObservedOpencodeAdapter, peer: OpencodePeer
+        self,
+        adapter: ObservedOpencodeAdapter,
+        peer: OpencodePeer,
+        failure: httpx.Response | Exception,
     ) -> None:
         tools = room_tools()
         async with background(adapter.on_event(turn(tools=tools))) as first:
             async with peer.first_prompt:
-                peer.status = httpx.Response(503)
+                peer.status = failure
                 peer.history = [
                     peer.prompt(),
                     peer.reply(peer.prompt_ids[0], "recovered"),
@@ -160,3 +165,102 @@ class TestReconnect:
             await first
         assert [message["content"] for message in tools.messages_sent] == ["recovered"]
         assert peer.prompts == ["session-1"]
+
+    async def test_prompt_can_start_while_history_is_in_flight(
+        self, adapter: ObservedOpencodeAdapter, peer: OpencodePeer
+    ) -> None:
+        tools = room_tools()
+        async with background(adapter.on_event(turn(tools=tools))) as first:
+            async with peer.first_prompt:
+                peer.history_gate = Hold()
+                await peer.events.disconnect().wait()
+                await peer.history_gate.arrived()
+            async with peer.history_gate:
+                peer.status = httpx.Response(
+                    200, json={peer.sessions[0]: {"type": "busy"}}
+                )
+                peer.history = [
+                    peer.prompt(),
+                    peer.reply(peer.prompt_ids[0], "partial"),
+                ]
+            await peer.status_read.wait()
+            peer.status = httpx.Response(200, json={})
+            await peer.events.enqueue(
+                {"type": "server.heartbeat", "properties": {}}
+            ).wait()
+            for event in answer(peer.sessions[0], "live"):
+                await peer.events.enqueue(event).wait()
+            await first
+        assert [message["content"] for message in tools.messages_sent] == ["heron"]
+
+    @pytest.mark.parametrize("user_ids", [[], ["newer"]])
+    async def test_matching_parent_without_the_latest_user_anchor_is_ignored(
+        self, adapter: ObservedOpencodeAdapter, peer: OpencodePeer, user_ids: list[str]
+    ) -> None:
+        tools = room_tools()
+        async with background(adapter.on_event(turn(tools=tools))) as first:
+            async with peer.first_prompt:
+                peer.history = [peer.reply(peer.prompt_ids[0], "unanchored")]
+                for user_id in user_ids:
+                    newer = peer.prompt()
+                    newer["info"]["id"] = user_id
+                    peer.history.append(newer)
+            await peer.events.disconnect().wait()
+            for event in answer(peer.sessions[0], "live"):
+                await peer.events.enqueue(event).wait()
+            await first
+        assert [message["content"] for message in tools.messages_sent] == ["heron"]
+
+    async def test_rejected_tool_can_be_the_final_step_of_an_idle_session(
+        self, adapter: ObservedOpencodeAdapter, peer: OpencodePeer
+    ) -> None:
+        tools = room_tools()
+        async with background(adapter.on_event(turn(tools=tools))) as first:
+            async with peer.first_prompt:
+                reply = peer.reply(
+                    peer.prompt_ids[0], "permission declined", "tool-calls"
+                )
+                tool = event_tool_part(
+                    peer.sessions[0],
+                    reply["info"]["id"],
+                    tool="bash",
+                    call_id="call-1",
+                    status="error",
+                    input_data={},
+                    error="Permission rejected",
+                )
+                reply["parts"].append(tool["properties"]["part"])
+                peer.history = [peer.prompt(), reply]
+            await peer.events.disconnect().wait()
+            await first
+        assert [message["content"] for message in tools.messages_sent] == [
+            "permission declined"
+        ]
+
+    async def test_automatic_compaction_preserves_the_prompt_anchor(
+        self, adapter: ObservedOpencodeAdapter, peer: OpencodePeer
+    ) -> None:
+        tools = room_tools()
+        async with background(adapter.on_event(turn(tools=tools))) as first:
+            async with peer.first_prompt:
+                compact = peer.prompt()
+                compact["info"]["id"] = "compact"
+                compact["parts"] = [{"type": "compaction", "auto": True}]
+                continuation = peer.prompt()
+                continuation["info"]["id"] = "continue"
+                continuation["parts"] = [
+                    {
+                        "type": "text",
+                        "synthetic": True,
+                        "metadata": {"compaction_continue": True},
+                    }
+                ]
+                peer.history = [
+                    peer.prompt(),
+                    compact,
+                    continuation,
+                    peer.reply("continue", "resumed"),
+                ]
+            await peer.events.disconnect().wait()
+            await first
+        assert [message["content"] for message in tools.messages_sent] == ["resumed"]

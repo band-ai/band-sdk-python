@@ -9,7 +9,7 @@ from typing import Any, Literal, Protocol, runtime_checkable
 from urllib.parse import quote
 
 import httpx
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter
 
 from band.integrations.opencode.events import OpencodeMessageInfo, OpencodePart
 
@@ -21,15 +21,46 @@ _EVENT_READ_TIMEOUT_S = 60.0
 ApprovalReply = Literal["once", "always", "reject"]
 
 
+class StoredReplyInfo(OpencodeMessageInfo):
+    """OpenCode writes time.completed during step cleanup, after finish."""
+
+    time: dict[str, int] = Field(default_factory=dict)
+    finish: str | None = None
+
+    @property
+    def complete(self) -> bool:
+        if self.error is not None and not self.error.is_empty:
+            return True
+        # A content filter error is persisted separately after the step.
+        return "completed" in self.time and self.finish != "content-filter"
+
+
 class SessionMessage(BaseModel):
     """A stored OpenCode message with its final parts."""
 
-    info: OpencodeMessageInfo
+    info: StoredReplyInfo
     parts: list[OpencodePart]
 
 
 _MESSAGE_PAGE = TypeAdapter(list[dict[str, Any]])
 _MESSAGE_PAGE_SIZE = 50
+
+
+def _automatic_compaction(entry: dict[str, Any]) -> bool:
+    """Only OpenCode-marked continuations can bridge two user messages."""
+    parts = entry.get("parts")
+    if not isinstance(parts, list) or len(parts) != 1 or not isinstance(parts[0], dict):
+        return False
+    part = parts[0]
+    if part.get("type") == "compaction":
+        return part.get("auto") is True
+    metadata = part.get("metadata")
+    return (
+        part.get("type") == "text"
+        and part.get("synthetic") is True
+        and isinstance(metadata, dict)
+        and metadata.get("compaction_continue") is True
+    )
 
 
 @runtime_checkable
@@ -161,24 +192,49 @@ class HttpOpencodeClient(OpencodeClientProtocol):
     async def idle_replies(
         self, session_id: str, prompt_id: str
     ) -> list[SessionMessage]:
-        """Read persisted replies only when the session is idle.
-
-        OpenCode removes idle sessions from its status map. An absent entry
-        alone cannot prove that our prompt was accepted or completed.
-        """
-        params = self._query_params()
-        status = await self._client.get("/session/status", params=params)
+        """Verify idleness *after* reading the reply: a prompt can start mid-read."""
+        replies = await self._prompt_replies(session_id, prompt_id)
+        if not replies or not replies[-1].info.complete:
+            return []
+        status = await self._client.get("/session/status", params=self._query_params())
         status.raise_for_status()
         sessions = status.json()
         if not isinstance(sessions, dict):
             raise ValueError("Invalid OpenCode status map")
+        # OpenCode removes idle sessions from this map.
         if session_id in sessions and sessions[session_id] != {"type": "idle"}:
             return []
+        return replies
 
-        # Pages are chronological, newest page first. Stop at this prompt so
-        # a reconnect does not download the entire history of a long-lived room.
-        params["limit"] = str(_MESSAGE_PAGE_SIZE)
+    async def _prompt_replies(
+        self, session_id: str, prompt_id: str
+    ) -> list[SessionMessage]:
         replies: list[SessionMessage] = []
+        parent: str | None = None
+        async for entry in self._recent_messages(session_id):
+            info = entry.get("info")
+            if not isinstance(info, dict) or info.get("sessionID") != session_id:
+                continue
+            if info.get("role") == "assistant" and parent is None:
+                replies.append(SessionMessage.model_validate(entry))
+            if info.get("role") != "user":
+                continue
+            if not parent:
+                parent = info.get("id")
+                if not parent:
+                    return []
+            if info.get("id") == prompt_id:
+                return [
+                    reply for reply in reversed(replies) if reply.info.answers(parent)
+                ]
+            if not _automatic_compaction(entry):
+                return []
+        return []
+
+    async def _recent_messages(self, session_id: str) -> AsyncIterator[dict[str, Any]]:
+        """Walk backward only to the outstanding prompt, even in long-lived rooms."""
+        params = self._query_params()
+        params["limit"] = str(_MESSAGE_PAGE_SIZE)
         while True:
             response = await self._client.get(
                 f"/session/{session_id}/message", params=params
@@ -186,20 +242,10 @@ class HttpOpencodeClient(OpencodeClientProtocol):
             response.raise_for_status()
             page = _MESSAGE_PAGE.validate_json(response.content)
             for entry in reversed(page):
-                info = entry.get("info")
-                if not isinstance(info, dict) or info.get("sessionID") != session_id:
-                    continue
-                if info.get("role") == "user":
-                    return (
-                        list(reversed(replies)) if info.get("id") == prompt_id else []
-                    )
-                if info.get("parentID") == prompt_id:
-                    message = SessionMessage.model_validate(entry)
-                    if message.info.answers(prompt_id):
-                        replies.append(message)
+                yield entry
             cursor = response.headers.get("X-Next-Cursor")
             if not page or not cursor or cursor == params.get("before"):
-                return []
+                return
             params["before"] = cursor
 
     async def prompt_async(

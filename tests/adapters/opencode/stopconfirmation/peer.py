@@ -59,7 +59,7 @@ class OpencodePeer:
         self.fail_first = False
         self.prompt_ids: list[str] = []
         self.status_read = asyncio.Event()
-        self.status = httpx.Response(200, json={})
+        self.status: httpx.Response | Exception = httpx.Response(200, json={})
         self.history: list[dict[str, Any]] = []
         self.older: list[dict[str, Any]] = []
         self.history_gate: Hold | None = None
@@ -84,7 +84,10 @@ class OpencodePeer:
             "info"
         ]
         part = event_text_part(session, message, text)["properties"]["part"]
-        return {"info": {**info, "finish": finish}, "parts": [part]}
+        return {
+            "info": {**info, "finish": finish, "time": {"created": 1, "completed": 2}},
+            "parts": [part],
+        }
 
     async def request(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -98,6 +101,8 @@ class OpencodePeer:
                 )
             case "GET", "/session/status":
                 self.status_read.set()
+                if isinstance(self.status, Exception):
+                    raise self.status
                 return self.status
             case "GET", _ if path.endswith("/message"):
                 assert path == f"/session/{self.sessions[0]}/message"
