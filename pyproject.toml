@@ -36,6 +36,12 @@ dependencies = [
     "ruamel.yaml>=0.18",  # Comment-preserving round-trip write of band.yaml (band-kit provision)
 ]
 
+[project.urls]
+Homepage = "https://band.ai"
+Documentation = "https://docs.band.ai"
+Repository = "https://github.com/band-ai/band-sdk-python"
+Issues = "https://github.com/band-ai/band-sdk-python/issues"
+
 [project.optional-dependencies]
 logging = [
     # 3.1.0 moved pythonjsonlogger.jsonlogger to pythonjsonlogger.json, which is
