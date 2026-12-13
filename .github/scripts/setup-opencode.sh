@@ -54,6 +54,8 @@ if [[ "${RUNNER_OS:-}" == Windows || "$OSTYPE" == msys* ]]; then
   # shellcheck disable=SC2016 # PowerShell expands its own environment variables.
   OPENCODE_WORKDIR="$win_workdir" OPENCODE_LOG="$win_log" OPENCODE_ARGS="${serve_args[*]}" \
     powershell -NoProfile -Command '
+      # Collect more frequently to limit heap growth in the bundled Bun runtime.
+      $env:BUN_OPTIONS = "--smol"
       $cmd = "/d /c opencode.cmd $env:OPENCODE_ARGS > `"%OPENCODE_LOG%`" 2>&1"
       Start-Process -FilePath $env:ComSpec -NoNewWindow -WorkingDirectory $env:OPENCODE_WORKDIR -ArgumentList $cmd
   '
