@@ -8,7 +8,11 @@ import pytest
 from band.runtime.tools.types import TurnEffect
 from band.testing import reported_failures
 from tests.adapters.hold import Hold
-from tests.adapters.opencode.helpers import ObservedOpencodeAdapter, event_tool_part
+from tests.adapters.opencode.helpers import (
+    ObservedOpencodeAdapter,
+    event_session_error,
+    event_tool_part,
+)
 from tests.adapters.opencode.resume.kit import answer, room_tools
 from tests.adapters.opencode.stopconfirmation.peer import OpencodePeer, turn
 from tests.toolkit.tasks import background
@@ -127,7 +131,7 @@ class TestReconnect:
         tools = room_tools()
         async with background(adapter.on_event(turn(tools=tools))) as first:
             async with peer.first_prompt:
-                reply = peer.reply(peer.prompt_ids[0], "", "")
+                reply = peer.reply(peer.prompt_ids[0], "", "content-filter")
                 reply["info"]["error"] = {
                     "name": "APIError",
                     "data": {"message": "provider unavailable"},
@@ -264,3 +268,64 @@ class TestReconnect:
             await peer.events.disconnect().wait()
             await first
         assert [message["content"] for message in tools.messages_sent] == ["resumed"]
+
+    async def test_new_user_blocks_recovery_of_their_reply(
+        self, adapter: ObservedOpencodeAdapter, peer: OpencodePeer
+    ) -> None:
+        tools = room_tools()
+        async with background(adapter.on_event(turn(tools=tools))) as first:
+            async with peer.first_prompt:
+                newer = peer.prompt()
+                newer["info"]["id"] = "newer"
+                peer.history = [peer.prompt(), newer, peer.reply("newer", "not ours")]
+            await peer.events.disconnect().wait()
+            for event in answer(peer.sessions[0], "live"):
+                await peer.events.enqueue(event).wait()
+            await first
+        assert [message["content"] for message in tools.messages_sent] == ["heron"]
+
+    async def test_content_filter_step_waits_for_the_provider_error(
+        self, adapter: ObservedOpencodeAdapter, peer: OpencodePeer
+    ) -> None:
+        tools = room_tools()
+        async with background(adapter.on_event(turn(tools=tools))) as first:
+            async with peer.first_prompt:
+                peer.history = [
+                    peer.prompt(),
+                    peer.reply(peer.prompt_ids[0], "cut off", "content-filter"),
+                ]
+            await peer.events.disconnect().wait()
+            await peer.events.enqueue(
+                event_session_error(peer.sessions[0], "filtered")
+            ).wait()
+            await first
+        assert tools.messages_sent == []
+        assert [failure["message"] for failure in reported_failures(tools)] == [
+            "APIError: filtered"
+        ]
+
+    async def test_turn_finishing_during_status_read_uses_the_final_reply(
+        self, adapter: ObservedOpencodeAdapter, peer: OpencodePeer
+    ) -> None:
+        tools = room_tools()
+        async with background(adapter.on_event(turn(tools=tools))) as first:
+            async with peer.first_prompt:
+                peer.status_gate = Hold()
+                step = peer.reply(peer.prompt_ids[0], "", "tool-calls")
+                step["info"]["id"] = "tool-step"
+                step["parts"] = [
+                    event_tool_part(
+                        peer.sessions[0],
+                        "tool-step",
+                        tool="read",
+                        call_id="read-1",
+                        status="completed",
+                        input_data={},
+                    )["properties"]["part"]
+                ]
+                peer.history = [peer.prompt(), step]
+            await peer.events.disconnect().wait()
+            async with peer.status_gate:
+                peer.history.append(peer.reply(peer.prompt_ids[0], "final"))
+            await first
+        assert [message["content"] for message in tools.messages_sent] == ["final"]

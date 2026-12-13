@@ -193,8 +193,8 @@ class HttpOpencodeClient(OpencodeClientProtocol):
         self, session_id: str, prompt_id: str
     ) -> list[SessionMessage]:
         """Verify idleness *after* reading the reply: a prompt can start mid-read."""
-        replies = await self._prompt_replies(session_id, prompt_id)
-        if not replies or not replies[-1].info.complete:
+        replies = await self._completed_steps(session_id, prompt_id)
+        if not replies:
             return []
         status = await self._client.get("/session/status", params=self._query_params())
         status.raise_for_status()
@@ -204,9 +204,13 @@ class HttpOpencodeClient(OpencodeClientProtocol):
         # OpenCode removes idle sessions from this map.
         if session_id in sessions and sessions[session_id] != {"type": "idle"}:
             return []
+        # A tool step can be complete while the prompt is still running.
+        # The final assistant message may have landed during the status read.
+        if any(part.type == "tool" for part in replies[-1].parts):
+            return await self._completed_steps(session_id, prompt_id)
         return replies
 
-    async def _prompt_replies(
+    async def _completed_steps(
         self, session_id: str, prompt_id: str
     ) -> list[SessionMessage]:
         replies: list[SessionMessage] = []
@@ -224,9 +228,10 @@ class HttpOpencodeClient(OpencodeClientProtocol):
                 if not parent:
                     return []
             if info.get("id") == prompt_id:
-                return [
+                steps = [
                     reply for reply in reversed(replies) if reply.info.answers(parent)
                 ]
+                return steps if steps and steps[-1].info.complete else []
             if not _automatic_compaction(entry):
                 return []
         return []

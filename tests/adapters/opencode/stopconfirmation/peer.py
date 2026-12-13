@@ -59,6 +59,7 @@ class OpencodePeer:
         self.fail_first = False
         self.prompt_ids: list[str] = []
         self.status_read = asyncio.Event()
+        self.status_gate: Hold | None = None
         self.status: httpx.Response | Exception = httpx.Response(200, json={})
         self.history: list[dict[str, Any]] = []
         self.older: list[dict[str, Any]] = []
@@ -101,6 +102,8 @@ class OpencodePeer:
                 )
             case "GET", "/session/status":
                 self.status_read.set()
+                if self.status_gate:
+                    await self.status_gate.wait()
                 if isinstance(self.status, Exception):
                     raise self.status
                 return self.status
