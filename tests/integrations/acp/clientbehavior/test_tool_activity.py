@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from acp.helpers import start_tool_call, update_tool_call
+from acp.schema import ToolCallProgress, ToolCallStart
 
 from band.core.types import Emit
 from band.integrations.acp.types import ToolStatus
@@ -78,14 +78,22 @@ class TestToolActivity:
         @fake_agent.on_prompt
         async def turn(agent: FakeACPAgent, sid: str) -> None:
             await agent.emit(
-                sid, start_tool_call("tc-done", "write", status=ToolStatus.COMPLETED)
+                sid,
+                ToolCallStart(
+                    tool_call_id="tc-done", title="write", status=ToolStatus.COMPLETED
+                ),
             )
             await agent.emit(
                 sid,
-                start_tool_call("tc-read", "read_file", status=ToolStatus.IN_PROGRESS),
+                ToolCallStart(
+                    tool_call_id="tc-read",
+                    title="read_file",
+                    status=ToolStatus.IN_PROGRESS,
+                ),
             )
             await agent.emit(
-                sid, update_tool_call("tc-read", status=ToolStatus.COMPLETED)
+                sid,
+                ToolCallProgress(tool_call_id="tc-read", status=ToolStatus.COMPLETED),
             )
 
         recorder = ActivityRecorder()
@@ -125,16 +133,22 @@ class TestToolActivity:
             await agent.emit(sid, cursor_mcp_placeholder("tc-mcp"))
             await agent.emit(
                 sid,
-                start_tool_call("tc-read", "read_file", status=ToolStatus.IN_PROGRESS),
+                ToolCallStart(
+                    tool_call_id="tc-read",
+                    title="read_file",
+                    status=ToolStatus.IN_PROGRESS,
+                ),
             )
             await agent.emit(
                 sid, cursor_mcp_naming("tc-mcp", "band", "band_list_contacts", {})
             )
             await agent.emit(
-                sid, update_tool_call("tc-read", status=ToolStatus.COMPLETED)
+                sid,
+                ToolCallProgress(tool_call_id="tc-read", status=ToolStatus.COMPLETED),
             )
             await agent.emit(
-                sid, update_tool_call("tc-mcp", status=ToolStatus.COMPLETED)
+                sid,
+                ToolCallProgress(tool_call_id="tc-mcp", status=ToolStatus.COMPLETED),
             )
 
         recorder = ActivityRecorder()
@@ -185,7 +199,7 @@ class TestToolActivity:
                 "tc-second", BandTool.LOOKUP_PEERS, ToolStatus.IN_PROGRESS
             ),
             *(
-                update_tool_call(call_id, status=ToolStatus.COMPLETED)
+                ToolCallProgress(tool_call_id=call_id, status=ToolStatus.COMPLETED)
                 for call_id in end_order
             ),
         ]
@@ -204,7 +218,11 @@ class TestToolActivity:
         async def first_turn(agent: FakeACPAgent, sid: str) -> None:
             await agent.emit(
                 sid,
-                start_tool_call("tc-long", "long_job", status=ToolStatus.IN_PROGRESS),
+                ToolCallStart(
+                    tool_call_id="tc-long",
+                    title="long_job",
+                    status=ToolStatus.IN_PROGRESS,
+                ),
             )
 
         first = ActivityRecorder()
@@ -215,16 +233,24 @@ class TestToolActivity:
             @fake_agent.on_prompt
             async def second_turn(agent: FakeACPAgent, sid: str) -> None:
                 await agent.emit(
-                    sid, update_tool_call("tc-long", status=ToolStatus.COMPLETED)
-                )
-                await agent.emit(
                     sid,
-                    start_tool_call(
-                        "tc-next", "next_job", status=ToolStatus.IN_PROGRESS
+                    ToolCallProgress(
+                        tool_call_id="tc-long", status=ToolStatus.COMPLETED
                     ),
                 )
                 await agent.emit(
-                    sid, update_tool_call("tc-next", status=ToolStatus.COMPLETED)
+                    sid,
+                    ToolCallStart(
+                        tool_call_id="tc-next",
+                        title="next_job",
+                        status=ToolStatus.IN_PROGRESS,
+                    ),
+                )
+                await agent.emit(
+                    sid,
+                    ToolCallProgress(
+                        tool_call_id="tc-next", status=ToolStatus.COMPLETED
+                    ),
                 )
 
             await session.send("next", tools=observed_tools(second))

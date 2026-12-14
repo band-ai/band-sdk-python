@@ -4,7 +4,6 @@ import re
 from typing import Any
 
 from acp.exceptions import RequestError
-from acp.helpers import start_tool_call
 from acp.schema import ToolCallStart
 
 from band.converters.acp_client import ACP_CLIENT_RESUME_RECORD
@@ -192,9 +191,9 @@ def band_activity_call(
     call_id: str, tool: str, status: ToolStatus | None
 ) -> ToolCallStart:
     """Report structured Band identity independently of a private display title."""
-    return start_tool_call(
-        call_id,
-        "private invocation title",
+    return ToolCallStart(
+        tool_call_id=call_id,
+        title="private invocation title",
         status=status,
         raw_input={"server": BAND_MCP_SERVER_NAME, "tool": tool, "arguments": {}},
     )

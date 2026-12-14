@@ -30,6 +30,7 @@ from tests.integrations.acp.acp_toolkit.pipepeer import (
     PipeCommand,
     PipeRole,
     control_line,
+    disconnect_stdout,
 )
 
 INITIALIZE_PENDING_LINE = "initialization pending"
@@ -42,6 +43,7 @@ class ExitStage(StrEnum):
     INITIALIZE = "initialize"
     INITIALIZE_WAIT = "initialize-wait"
     PROMPT = "prompt"
+    INVALID_FRAME = "invalid-frame"
     PROTOCOL_ERROR = "protocol-error"
     NEW_SESSION_PROTOCOL_ERROR = "new-session-protocol-error"
     LOAD_SESSION_PROTOCOL_ERROR = "load-session-protocol-error"
@@ -148,10 +150,15 @@ class StdioPeer(FakeACPAgent):
                 raise RequestError.internal_error()
         return await super().initialize(protocol_version, client_capabilities, **kwargs)
 
-    async def fail_protocol(self) -> None:
+    @staticmethod
+    def send_invalid_frame() -> None:
         sys.stdout.write("[]\n")
         sys.stdout.flush()
-        await asyncio.Future[None]()
+
+    async def fail_protocol(self) -> None:
+        # ACP rejects an invalid frame but keeps reading until the peer disconnects.
+        self.send_invalid_frame()
+        await disconnect_stdout()
 
     async def new_session(
         self, cwd: str, mcp_servers: Any = None, **kwargs: Any
@@ -189,15 +196,14 @@ class StdioPeer(FakeACPAgent):
         match self.stage:
             case ExitStage.PROMPT:
                 self.exit_process()
-            case ExitStage.PROTOCOL_ERROR:
-                sys.stdout.write("[]\n")
-                sys.stdout.flush()
-            case ExitStage.STDOUT_EOF:
-                os.close(sys.stdout.fileno())
-            case _:
+            case ExitStage.INVALID_FRAME:
+                self.send_invalid_frame()
+                await self.say(session_id, RECOVERED_REPLY)
                 return
-        # Keep stderr alive until runtime cleanup closes the agent's stdin.
-        await asyncio.Future[None]()
+            case ExitStage.PROTOCOL_ERROR:
+                await self.fail_protocol()
+            case ExitStage.STDOUT_EOF:
+                await disconnect_stdout()
 
 
 async def main() -> None:

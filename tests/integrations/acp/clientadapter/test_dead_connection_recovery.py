@@ -7,8 +7,7 @@ import os
 from unittest.mock import AsyncMock
 
 import pytest
-from acp.helpers import update_agent_message_text
-from acp.schema import PromptResponse
+from acp.schema import AgentMessageChunk, PromptResponse, TextContentBlock
 
 from band.core.protocols import FAILURE_CODE_TIMEOUT
 from band.core.retention import Residency
@@ -70,7 +69,8 @@ class TestACPClientAdapterDeadConnectionRecovery:
         async def prompt_with_reply(**kwargs: object) -> PromptResponse:
             client = adapter._rooms["room-1"].runtime.client
             await client.session_update(
-                kwargs["session_id"], update_agent_message_text("Here's the answer")
+                kwargs["session_id"],
+                AgentMessageChunk(content=TextContentBlock(text="Here's the answer")),
             )
             return END_TURN
 

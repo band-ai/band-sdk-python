@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import pytest
-from acp.helpers import start_tool_call, update_tool_call
+from acp.schema import ToolCallProgress, ToolCallStart
 
 from band.integrations.acp.types import ToolStatus
 from band.platform.event import PlatformEvent
@@ -35,9 +35,9 @@ class TestACPActivity:
         async def turn(peer: FakeACPAgent, sid: str) -> None:
             await peer.emit(
                 sid,
-                start_tool_call(
-                    "native",
-                    "Read /private/sentinel-token.txt",
+                ToolCallStart(
+                    tool_call_id="native",
+                    title="Read /private/sentinel-token.txt",
                     status=ToolStatus.IN_PROGRESS,
                 ),
             )
@@ -46,9 +46,9 @@ class TestACPActivity:
             )
             await peer.emit(
                 sid,
-                start_tool_call(
-                    "pending",
-                    "private second title",
+                ToolCallStart(
+                    tool_call_id="pending",
+                    title="private second title",
                     status=ToolStatus.PENDING,
                     raw_input={
                         "server": "docs",
@@ -58,17 +58,20 @@ class TestACPActivity:
                 ),
             )
             await peer.emit(
-                sid, update_tool_call("native", status=ToolStatus.COMPLETED)
+                sid,
+                ToolCallProgress(tool_call_id="native", status=ToolStatus.COMPLETED),
             )
             assert await activity_platform.body_at(2) == REASONING_BODY
             await peer.emit(
-                sid, update_tool_call("pending", status=ToolStatus.IN_PROGRESS)
+                sid,
+                ToolCallProgress(tool_call_id="pending", status=ToolStatus.IN_PROGRESS),
             )
             assert await activity_platform.body_at(3) == tool_body(
                 UNKNOWN_ACTIVITY_TOOL_NAME
             )
             await peer.emit(
-                sid, update_tool_call("pending", status=ToolStatus.COMPLETED)
+                sid,
+                ToolCallProgress(tool_call_id="pending", status=ToolStatus.COMPLETED),
             )
             assert await activity_platform.body_at(4) == REASONING_BODY
 

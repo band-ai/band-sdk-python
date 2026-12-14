@@ -11,16 +11,16 @@ from band.client.streaming import ControlMode
 from band.core.exceptions import InputNotAccepted
 from band.core.model_catalog import ModelSelection
 from band.runtime.tools import BAND_MCP_SERVER_NAME, BandTool
-from tests.adapters.waiting import spin
+from tests.adapters.waiting import until
 from tests.integrations.acp.acp_toolkit import (
     DEFAULT_ROOM,
     FakeACPAgent,
     accepted_work_finished,
+    released,
 )
-from tests.integrations.acp.acp_toolkit.agent import MODEL_OPTION_ID, Gate
+from tests.integrations.acp.acp_toolkit.agent import MODEL_OPTION_ID
 from tests.integrations.acp.acp_toolkit.harness import SlowFailureReports
 from tests.integrations.acp.roomownership.kit import (
-    CANCELLED,
     TEST_GUARD_S,
     ask_mode,
     cursor,
@@ -71,16 +71,16 @@ class TestCursorRecoverySequences:
     ) -> None:
         agent = models("a", "a", "b")
         served_models: list[str | None] = []
-        native_finishing = Gate()
-        native_finished = asyncio.Event()
-        cancelled_outcomes: list[dict[str, object]] = []
+        native_cancelled = asyncio.Event()
 
         @agent.on_prompt
         async def ask_then_reply(peer: FakeACPAgent, session_id: str) -> None:
             if len(peer.prompts) == 1:
-                cancelled_outcomes.append(await ask_mode(peer, session_id))
-                await native_finishing.hold()
-                native_finished.set()
+                try:
+                    await ask_mode(peer, session_id)
+                except asyncio.CancelledError:
+                    native_cancelled.set()
+                    raise
                 return
             served_models.append(peer.current_value(MODEL_OPTION_ID))
             await peer.call_mcp_tool(
@@ -92,30 +92,39 @@ class TestCursorRecoverySequences:
 
         async with cursor(agent, inject_band_tools=True) as session:
             parked = await session.send_judged("ask")
-            switching = asyncio.create_task(
-                session.adapter.apply_model_selection(
-                    ModelSelection(model="b"), room_id=DEFAULT_ROOM
+            room = session.room()
+            accepted = room.retained.snapshot.accepted
+            queued = asyncio.Event()
+
+            async def hold_until_released() -> None:
+                # Take the next reservation so the switch sees the process gone.
+                queued.set()
+                async with room.reservation:
+                    await released(room)
+
+            async with asyncio.timeout(TEST_GUARD_S), asyncio.TaskGroup() as group:
+                group.create_task(hold_until_released())
+                await queued.wait()
+                switching = group.create_task(
+                    session.adapter.apply_model_selection(
+                        ModelSelection(model="b"), room_id=DEFAULT_ROOM
+                    )
                 )
-            )
-            try:
-                async with asyncio.timeout(TEST_GUARD_S):
-                    await spin()
-                    assert not switching.done()
-                    assert agent.config_selections() == []
-                    await session.adapter.on_interrupt(DEFAULT_ROOM, ControlMode.STOP)
-                    await switching
-                    await native_finishing.received.wait()
-                    native_finishing.release.set()
-                    await native_finished.wait()
-                    await accepted_work_finished(session.room())
-                    served = await session.send_judged("next turn")
-                    await accepted_work_finished(session.room())
-            finally:
-                native_finishing.release.set()
-                await asyncio.gather(switching, return_exceptions=True)
+                await until(
+                    lambda: room.retained.snapshot.accepted > accepted,
+                    failure="switch was not admitted",
+                )
+                assert not switching.done()
+                assert agent.config_selections() == []
+                await session.adapter.on_interrupt(DEFAULT_ROOM, ControlMode.STOP)
+                await switching
+                await native_cancelled.wait()
+                await accepted_work_finished(room)
+                assert room.runtime is None
+                served = await session.send_judged("next turn")
+                await accepted_work_finished(room)
 
             assert parked.errors == []
-            assert cancelled_outcomes == [CANCELLED]
             assert served_models == ["b"]
             assert served.texts == ["selected model served"]
             assert served.errors == []

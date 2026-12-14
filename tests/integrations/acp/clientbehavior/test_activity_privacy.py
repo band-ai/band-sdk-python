@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from acp.helpers import start_tool_call, update_tool_call
+from acp.schema import ToolCallProgress, ToolCallStart
 
 from band.integrations.acp.types import ToolStatus
 from band.runtime.activity import UNKNOWN_ACTIVITY_TOOL_NAME
@@ -43,15 +43,18 @@ class TestActivityPrivacy:
         async def turn(agent: FakeACPAgent, sid: str) -> None:
             await agent.emit(
                 sid,
-                start_tool_call(
-                    "call-1",
-                    f"Read {PRIVATE_PATH}",
+                ToolCallStart(
+                    tool_call_id="call-1",
+                    title=f"Read {PRIVATE_PATH}",
                     raw_input=raw_input,
                     status=ToolStatus.IN_PROGRESS.value,
                 ),
             )
             await agent.emit(
-                sid, update_tool_call("call-1", status=ToolStatus.COMPLETED.value)
+                sid,
+                ToolCallProgress(
+                    tool_call_id="call-1", status=ToolStatus.COMPLETED.value
+                ),
             )
 
         recorder = ActivityRecorder()
@@ -82,7 +85,10 @@ class TestActivityPrivacy:
             ).model_copy(update={"field_meta": metadata})
             await agent.emit(sid, call)
             await agent.emit(
-                sid, update_tool_call("call-1", status=ToolStatus.COMPLETED.value)
+                sid,
+                ToolCallProgress(
+                    tool_call_id="call-1", status=ToolStatus.COMPLETED.value
+                ),
             )
 
         recorder = ActivityRecorder()

@@ -25,12 +25,13 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from acp import spawn_agent_process, text_block
+from acp import spawn_agent_process
 from acp.schema import (
     HttpHeader,
     HttpMcpServer,
     SessionConfigOptionSelect,
     SetSessionConfigOptionResponse,
+    TextContentBlock,
 )
 
 from band.integrations.acp.client_profiles import NoopACPClientProfile
@@ -544,7 +545,7 @@ class TestCodexAcpEndToEnd:
                 await asyncio.wait_for(
                     conn.prompt(
                         session_id=session.session_id,
-                        prompt=[text_block("Say hello.")],
+                        prompt=[TextContentBlock(text="Say hello.")],
                     ),
                     timeout=_PROMPT_TIMEOUT,
                 )
