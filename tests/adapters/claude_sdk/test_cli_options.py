@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from argparse import ArgumentParser
 from pathlib import Path
 from typing import Any
 
@@ -52,8 +53,10 @@ class TestCliOptions:
         options = ClaudeAgentOptions(cli_path=sys.executable, can_use_tool=allow)
         transport = create_transport(options)
         assert isinstance(transport, SubprocessCLITransport)
-        command = transport._build_command()
-        assert command[command.index("--permission-prompt-tool") + 1] == "stdio"
+        parser = ArgumentParser(allow_abbrev=False)
+        parser.add_argument("--permission-prompt-tool")
+        routing, _ = parser.parse_known_args(transport._build_command()[1:])
+        assert routing.permission_prompt_tool == "stdio"
         assert options.permission_prompt_tool_name is None
         assert options.can_use_tool is allow
 
