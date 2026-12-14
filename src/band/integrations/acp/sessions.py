@@ -8,13 +8,13 @@ from abc import ABC, abstractmethod
 from collections.abc import Awaitable
 from typing import TypeVar, cast
 
-from acp import text_block
 from acp.exceptions import RequestError
 from acp.schema import (
     LoadSessionResponse,
     NewSessionResponse,
     SetSessionConfigOptionResponse,
     StopReason,
+    TextContentBlock,
 )
 
 from band.integrations.acp.collecting import ACPCollectingClient
@@ -246,7 +246,9 @@ class ACPSessionOperations(ABC):
             self._client.set_sink(session_id, sink)
         try:
             response = await self._request(
-                conn.prompt(session_id=session_id, prompt=[text_block(prompt_text)])
+                conn.prompt(
+                    session_id=session_id, prompt=[TextContentBlock(text=prompt_text)]
+                )
             )
             if self._client is not None:
                 await self._client.flush(session_id)

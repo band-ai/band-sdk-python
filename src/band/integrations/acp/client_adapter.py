@@ -547,7 +547,15 @@ class ACPClientAdapter(
         # Owned by the room, so its disposal settles and joins the switch
         # instead of closing the process under it. A closing room refuses the
         # switch here, before it ever runs.
-        switch = room.retained.start_owned(partial(self._switch_room, room, selection))
+        session = room.live_record
+        switch = room.retained.start_owned(
+            partial(
+                self._switch_room,
+                room,
+                selection,
+                queued_during_seed=session is not None and session.seed.replay_due,
+            )
+        )
         try:
             await switch
         except (asyncio.CancelledError, RuntimeError) as error:
@@ -558,20 +566,31 @@ class ACPClientAdapter(
                 raise
             raise _session_ended_mid_switch(room_id) from error
 
-    async def _switch_room(self, room: ACPRoom, selection: ModelSelection) -> None:
-        async def require_switchable() -> None:
-            # Runs before acquisition: a switch never starts a process.
-            if room.live_session is None and not room.awaits_session:
-                raise _no_live_session(room.room_id)
-
-        # Settings take the room in turn with its prompts.
-        async with room.reservation, room.retained.use(prepare=require_switchable):
-            session = room.live_session
-            if session is None:
-                if not room.awaits_session:
-                    raise _no_live_session(room.room_id)
+    async def _switch_room(
+        self, room: ACPRoom, selection: ModelSelection, *, queued_during_seed: bool
+    ) -> None:
+        async with room.reservation:
+            room.retained.require_admission()
+            # A stopped seed can lose both session and process before an
+            # already accepted switch gets the room. Never restart it here.
+            if room.awaits_session or (
+                queued_during_seed and room.session is None and room.runtime is None
+            ):
                 self._queue_room_selection(room.room_id, selection)
                 return
+            await self._switch_live_session(room, selection)
+
+    async def _switch_live_session(
+        self, room: ACPRoom, selection: ModelSelection
+    ) -> None:
+        async def require_live_session() -> None:
+            if room.live_session is None:
+                raise _no_live_session(room.room_id)
+
+        async with room.retained.use(prepare=require_live_session):
+            session = room.live_session
+            if session is None:
+                raise _no_live_session(room.room_id)
             session_id, runtime = session
             async with runtime.config_lock:
                 try:

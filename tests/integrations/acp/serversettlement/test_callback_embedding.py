@@ -6,7 +6,7 @@ import asyncio
 from unittest.mock import MagicMock
 
 import pytest
-from acp import text_block
+from acp.schema import TextContentBlock
 
 from band.integrations.acp.server_adapter import BandACPServerAdapter
 from tests.adaptercleanup import HostKind, host_for, resource_peer
@@ -33,7 +33,7 @@ class TestCallbackEmbedding:
                     prompt = asyncio.create_task(
                         connection.prompt(
                             session_id=session.session_id,
-                            prompt=[text_block("Pending")],
+                            prompt=[TextContentBlock(text="Pending")],
                         )
                     )
                     await send.entered.wait()

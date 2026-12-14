@@ -19,7 +19,10 @@ class TestEventConverterConvert:
         chunk = EventConverter.convert(msg)
 
         assert chunk is not None
-        assert getattr(chunk, "session_update", None) == "agent_message_chunk"
+        assert chunk.model_dump(by_alias=True, exclude_none=True) == {
+            "sessionUpdate": "agent_message_chunk",
+            "content": {"type": "text", "text": msg.content},
+        }
 
     def test_convert_thought(self) -> None:
         """Should convert thought message to agent_thought_chunk."""
@@ -27,7 +30,10 @@ class TestEventConverterConvert:
         chunk = EventConverter.convert(msg)
 
         assert chunk is not None
-        assert getattr(chunk, "session_update", None) == "agent_thought_chunk"
+        assert chunk.model_dump(by_alias=True, exclude_none=True) == {
+            "sessionUpdate": "agent_thought_chunk",
+            "content": {"type": "text", "text": msg.content},
+        }
 
     def test_convert_tool_call(self) -> None:
         """Should convert tool_call message to ToolCallStart."""
@@ -39,10 +45,14 @@ class TestEventConverterConvert:
         chunk = EventConverter.convert(msg)
 
         assert chunk is not None
-        assert getattr(chunk, "session_update", None) == "tool_call"
-        assert getattr(chunk, "tool_call_id", None) == "tc-abc"
-        assert getattr(chunk, "title", None) == "get_weather"
-        assert getattr(chunk, "status", None) == "in_progress"
+        assert chunk.model_dump(by_alias=True, exclude_none=True) == {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "tc-abc",
+            "title": "get_weather",
+            "kind": "other",
+            "status": "in_progress",
+            "rawInput": {"city": "NYC"},
+        }
 
     def test_convert_tool_result(self) -> None:
         """Should convert tool_result message to ToolCallProgress."""
@@ -54,9 +64,15 @@ class TestEventConverterConvert:
         chunk = EventConverter.convert(msg)
 
         assert chunk is not None
-        assert getattr(chunk, "session_update", None) == "tool_call_update"
-        assert getattr(chunk, "tool_call_id", None) == "tc-abc"
-        assert getattr(chunk, "status", None) == "completed"
+        assert chunk.model_dump(by_alias=True, exclude_none=True) == {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "tc-abc",
+            "status": "completed",
+            "rawOutput": "72F sunny",
+            "content": [
+                {"type": "content", "content": {"type": "text", "text": "72F sunny"}}
+            ],
+        }
 
     def test_convert_tool_result_error(self) -> None:
         """Should set status=failed for error tool results."""
@@ -78,11 +94,7 @@ class TestEventConverterConvert:
 
         assert chunk is not None
         assert getattr(chunk, "session_update", None) == "agent_message_chunk"
-        # Content should include [Error] prefix
-        content = getattr(chunk, "content", None)
-        if content:
-            text = getattr(content, "text", "")
-            assert "[Error]" in text
+        assert chunk.content.text == f"[Error] {msg.content}"
 
     def test_convert_task(self) -> None:
         """Should convert task message to plan update."""
@@ -90,7 +102,12 @@ class TestEventConverterConvert:
         chunk = EventConverter.convert(msg)
 
         assert chunk is not None
-        assert getattr(chunk, "session_update", None) == "plan"
+        assert chunk.model_dump(by_alias=True, exclude_none=True) == {
+            "sessionUpdate": "plan",
+            "entries": [
+                {"content": msg.content, "priority": "medium", "status": "in_progress"}
+            ],
+        }
 
     def test_convert_unknown(self) -> None:
         """Should return None for unknown message types."""

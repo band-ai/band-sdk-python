@@ -161,9 +161,7 @@ async def next_turn_waits_for_the_previous_stop() -> list[str]:
     ``settled`` waits on, so the probe holds that call after the real
     notification has been sent.
     """
-    from acp.helpers import (  # noqa: PLC0415 -- acp extra
-        update_agent_thought_text,
-    )
+    from acp.schema import AgentThoughtChunk, TextContentBlock  # noqa: PLC0415 -- acp extra
 
     from tests.integrations.acp.acp_toolkit import (  # noqa: PLC0415 -- acp extra
         started_acp_adapter,
@@ -204,7 +202,10 @@ async def next_turn_waits_for_the_previous_stop() -> list[str]:
         try:
             await wait_until(lambda: held_for_the_previous_stop(nxt))
             rebound = rebound_before_stop(nxt)
-            await agent.emit(session_id, update_agent_thought_text(OLD_THOUGHT))
+            await agent.emit(
+                session_id,
+                AgentThoughtChunk(content=TextContentBlock(text=OLD_THOUGHT)),
+            )
             release.set()
             with suppress(TurnResultAlreadyReported):
                 await nxt

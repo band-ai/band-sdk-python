@@ -136,11 +136,8 @@ a2a_gateway_demo = [
     "click>=8.0.0",         # CLI for demo orchestrator
 ]
 acp = [
-    # ACP Python SDK. 0.x minors remove protocol methods (0.11.0 removed
-    # session/set_model). Left uncapped: tests/integrations/acp/
-    # test_server_routing.py dispatches every method through the SDK router,
-    # so a bump that removes a method or changes a handler signature fails CI.
-    "agent-client-protocol>=0.11.0",
+    # Use stable v1 schema models directly. test_server_routing.py checks SDK dispatch.
+    "agent-client-protocol>=1.1.0",
     # Floor pinned to crewai's own transitive pin (mcp~=1.28.1) -- see `desktop` above.
     "mcp>=1.28.1,<2",
     "starlette>=0.40.0",
@@ -248,7 +245,7 @@ dev = [
     # Include a2a_gateway_demo deps for testing
     "click>=8.0.0",
     # Include ACP deps for testing
-    "agent-client-protocol>=0.11.0",
+    "agent-client-protocol>=1.1.0",
     # Floor pinned to crewai's own transitive pin (mcp~=1.28.1) -- see `desktop` above.
     "mcp>=1.28.1,<2",
     # Include Slack deps for testing

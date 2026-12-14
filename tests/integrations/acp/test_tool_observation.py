@@ -5,8 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from acp.helpers import start_tool_call
-from acp.schema import ToolCallUpdate
+from acp.schema import ToolCallStart, ToolCallUpdate
 
 from band.integrations.acp.collecting import ACPCollectingClient
 from band.integrations.acp.permissions import cancel_permission
@@ -98,6 +97,8 @@ class TestACPToolObservation:
         observed: list[ACPToolCall] = []
         client = ACPCollectingClient(observe_tool_call=observed.append)
 
-        await client.session_update("session", start_tool_call("call", "native"))
+        await client.session_update(
+            "session", ToolCallStart(tool_call_id="call", title="native")
+        )
 
         assert observed == [ACPToolCall("call", "native", {}, title="native")]

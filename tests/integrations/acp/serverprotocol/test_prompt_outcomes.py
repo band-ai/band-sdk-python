@@ -6,8 +6,8 @@ import asyncio
 from unittest.mock import MagicMock
 
 import pytest
-from acp import text_block
 from acp.exceptions import RequestError
+from acp.schema import TextContentBlock
 from band_sdk_core import AgentFailure
 
 from band.core.types import MessageType
@@ -36,12 +36,16 @@ class TestPromptOutcomes:
 
         async with protocol_pair(adapter) as (conn, client, _server):
             first = asyncio.create_task(
-                conn.prompt(session_id="session-1", prompt=[text_block("First")])
+                conn.prompt(
+                    session_id="session-1", prompt=[TextContentBlock(text="First")]
+                )
             )
             await wait_for_pending_prompt(adapter, "room-123")
 
             with pytest.raises(RequestError) as concurrent:
-                await conn.prompt(session_id="session-1", prompt=[text_block("Second")])
+                await conn.prompt(
+                    session_id="session-1", prompt=[TextContentBlock(text="Second")]
+                )
             assert concurrent.value.code == -32602
 
             await deliver_server_message(
@@ -70,14 +74,18 @@ class TestPromptOutcomes:
             assert received.notification_fields == {}
 
             cancelled = asyncio.create_task(
-                conn.prompt(session_id="session-1", prompt=[text_block("Cancel")])
+                conn.prompt(
+                    session_id="session-1", prompt=[TextContentBlock(text="Cancel")]
+                )
             )
             await wait_for_pending_prompt(adapter, "room-123")
             await conn.cancel(session_id="session-1")
             assert (await cancelled).stop_reason == "cancelled"
 
             completed = asyncio.create_task(
-                conn.prompt(session_id="session-1", prompt=[text_block("Done")])
+                conn.prompt(
+                    session_id="session-1", prompt=[TextContentBlock(text="Done")]
+                )
             )
             await wait_for_pending_prompt(adapter, "room-123")
             await deliver_server_message(
@@ -120,10 +128,14 @@ class TestPromptOutcomes:
             first_room = adapter._session_to_room[first_session]
             second_room = adapter._session_to_room[second_session]
             first = asyncio.create_task(
-                conn.prompt(session_id=first_session, prompt=[text_block("First")])
+                conn.prompt(
+                    session_id=first_session, prompt=[TextContentBlock(text="First")]
+                )
             )
             second = asyncio.create_task(
-                conn.prompt(session_id=second_session, prompt=[text_block("Second")])
+                conn.prompt(
+                    session_id=second_session, prompt=[TextContentBlock(text="Second")]
+                )
             )
             await wait_for_pending_prompt(adapter, first_room)
             await wait_for_pending_prompt(adapter, second_room)

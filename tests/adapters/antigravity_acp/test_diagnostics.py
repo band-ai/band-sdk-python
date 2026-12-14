@@ -6,8 +6,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 import pytest
-from acp.helpers import start_tool_call
-from acp.schema import ToolCallUpdate
+from acp.schema import ToolCallStart, ToolCallUpdate
 
 from band.adapters.antigravity_acp import TESTED_ANTIGRAVITY_VERSION
 from band.core.types import ApprovalMode
@@ -109,8 +108,10 @@ class TestAntigravityDiagnostics:
                     raw_input={"arguments": {"token": secret}},
                     field_meta=malformed,
                 ),
-                narration=start_tool_call(
-                    "narration", "A tool", raw_input={"arguments": {"token": secret}}
+                narration=ToolCallStart(
+                    tool_call_id="narration",
+                    title="A tool",
+                    raw_input={"arguments": {"token": secret}},
                 ).model_copy(update={"field_meta": malformed}),
             )
         )
