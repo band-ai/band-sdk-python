@@ -22,6 +22,9 @@ from band.integrations.acp.server import ACPServer
 from band.integrations.acp.server_adapter import BandACPServerAdapter
 from tests.integrations.acp.conftest import wait_for_prompt_post
 from tests.integrations.acp.serverkit import wait_for_pending_prompt
+from tests.paths import host_absolute_path
+
+WORKSPACE = host_absolute_path("workspace")
 
 # Substituted with the live session id at dispatch time.
 SESSION = "<session>"
@@ -39,9 +42,9 @@ SESSION = "<session>"
 REQUESTS: dict[str, tuple[dict[str, Any], Any]] = {
     "initialize": ({"protocolVersion": 1}, InitializeResponse),
     "authenticate": ({"methodId": "api_key"}, {}),
-    "session/new": ({"cwd": "/workspace", "mcpServers": []}, NewSessionResponse),
+    "session/new": ({"cwd": WORKSPACE, "mcpServers": []}, NewSessionResponse),
     "session/load": (
-        {"cwd": "/workspace", "sessionId": SESSION, "mcpServers": []},
+        {"cwd": WORKSPACE, "sessionId": SESSION, "mcpServers": []},
         {},
     ),
     "session/list": ({}, ListSessionsResponse),
@@ -51,11 +54,11 @@ REQUESTS: dict[str, tuple[dict[str, Any], Any]] = {
         {},
     ),
     "session/fork": (
-        {"sessionId": SESSION, "cwd": "/workspace"},
+        {"sessionId": SESSION, "cwd": WORKSPACE},
         ForkSessionResponse,
     ),
     "session/resume": (
-        {"sessionId": SESSION, "cwd": "/workspace"},
+        {"sessionId": SESSION, "cwd": WORKSPACE},
         ResumeSessionResponse,
     ),
     "session/close": ({"sessionId": SESSION}, {}),

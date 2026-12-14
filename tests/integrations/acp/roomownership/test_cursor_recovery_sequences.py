@@ -16,6 +16,7 @@ from tests.integrations.acp.acp_toolkit import (
     DEFAULT_ROOM,
     FakeACPAgent,
     accepted_work_finished,
+    released,
 )
 from tests.integrations.acp.acp_toolkit.agent import MODEL_OPTION_ID
 from tests.integrations.acp.acp_toolkit.harness import SlowFailureReports
@@ -93,27 +94,35 @@ class TestCursorRecoverySequences:
             parked = await session.send_judged("ask")
             room = session.room()
             accepted = room.retained.snapshot.accepted
-            switching = asyncio.create_task(
-                session.adapter.apply_model_selection(
-                    ModelSelection(model="b"), room_id=DEFAULT_ROOM
-                )
-            )
-            try:
-                async with asyncio.timeout(TEST_GUARD_S):
-                    await until(
-                        lambda: room.retained.snapshot.accepted > accepted,
-                        failure="switch was not admitted",
+            queued = asyncio.Event()
+
+            async def hold_until_released() -> None:
+                # Take the next reservation so the switch sees the process gone.
+                queued.set()
+                async with room.reservation:
+                    await released(room)
+
+            async with asyncio.timeout(TEST_GUARD_S), asyncio.TaskGroup() as group:
+                group.create_task(hold_until_released())
+                await queued.wait()
+                switching = group.create_task(
+                    session.adapter.apply_model_selection(
+                        ModelSelection(model="b"), room_id=DEFAULT_ROOM
                     )
-                    assert not switching.done()
-                    assert agent.config_selections() == []
-                    await session.adapter.on_interrupt(DEFAULT_ROOM, ControlMode.STOP)
-                    await switching
-                    await native_cancelled.wait()
-                    await accepted_work_finished(session.room())
-                    served = await session.send_judged("next turn")
-                    await accepted_work_finished(session.room())
-            finally:
-                await asyncio.gather(switching, return_exceptions=True)
+                )
+                await until(
+                    lambda: room.retained.snapshot.accepted > accepted,
+                    failure="switch was not admitted",
+                )
+                assert not switching.done()
+                assert agent.config_selections() == []
+                await session.adapter.on_interrupt(DEFAULT_ROOM, ControlMode.STOP)
+                await switching
+                await native_cancelled.wait()
+                await accepted_work_finished(room)
+                assert room.runtime is None
+                served = await session.send_judged("next turn")
+                await accepted_work_finished(room)
 
             assert parked.errors == []
             assert served_models == ["b"]

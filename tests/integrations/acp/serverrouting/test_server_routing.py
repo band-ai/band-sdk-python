@@ -20,10 +20,12 @@ from tests.integrations.acp.serverrouting.editor import (
     BLOCKING_METHODS,
     NOTIFICATION_METHODS,
     REQUESTS,
+    WORKSPACE,
     WireEditor,
     payload_for,
     routed_methods,
 )
+from tests.paths import host_absolute_path
 
 
 class TestServerRouting:
@@ -69,12 +71,12 @@ class TestServerRouting:
     ) -> None:
         """session/new maps a new ACP session onto a freshly created Band room."""
         result = await editor.request(
-            "session/new", {"cwd": "/workspace", "mcpServers": []}
+            "session/new", {"cwd": WORKSPACE, "mcpServers": []}
         )
 
         mock_rest_client.agent_api_chats.create_agent_chat.assert_awaited_once()
         assert adapter.has_session(result.session_id)
-        assert adapter.get_session_cwd(result.session_id) == "/workspace"
+        assert adapter.get_session_cwd(result.session_id) == WORKSPACE
 
     async def test_close_session_removes_the_session(
         self, editor: WireEditor, adapter: BandACPServerAdapter, session_id: str
@@ -92,7 +94,7 @@ class TestServerRouting:
         """session/load returns an empty result and creates nothing."""
         result = await editor.request(
             "session/load",
-            {"cwd": "/workspace", "sessionId": "never-created", "mcpServers": []},
+            {"cwd": WORKSPACE, "sessionId": "never-created", "mcpServers": []},
         )
 
         assert result == {}
@@ -103,7 +105,7 @@ class TestServerRouting:
     ) -> None:
         """session/fork adds a session without disturbing the original."""
         result = await editor.request(
-            "session/fork", {"sessionId": session_id, "cwd": "/workspace"}
+            "session/fork", {"sessionId": session_id, "cwd": WORKSPACE}
         )
 
         assert result.session_id != session_id
@@ -142,11 +144,12 @@ class TestServerRouting:
         self, server: ACPServer, adapter: BandACPServerAdapter, session_id: str
     ) -> None:
         router = build_agent_router(cast(Agent, server))
+        cwd = host_absolute_path("resumed")
         resumed = await router(
-            "session/resume", {"sessionId": session_id, "cwd": "/resumed"}, False
+            "session/resume", {"sessionId": session_id, "cwd": cwd}, False
         )
         assert isinstance(resumed, ResumeSessionResponse)
-        assert adapter.get_session_cwd(session_id) == "/resumed"
+        assert adapter.get_session_cwd(session_id) == cwd
         assert await router("session/close", {"sessionId": session_id}, False) == {}
         assert not adapter.has_session(session_id)
 

@@ -8,7 +8,7 @@ import pytest
 
 from band.integrations.acp.server import ACPServer
 from band.integrations.acp.server_adapter import BandACPServerAdapter
-from tests.integrations.acp.serverrouting.editor import WireEditor
+from tests.integrations.acp.serverrouting.editor import WORKSPACE, WireEditor
 
 
 @pytest.fixture
@@ -34,4 +34,4 @@ def editor(
 @pytest.fixture
 async def session_id(adapter: BandACPServerAdapter) -> str:
     """A session created through the adapter's real create_session()."""
-    return await adapter.create_session(cwd="/workspace")
+    return await adapter.create_session(cwd=WORKSPACE)
