@@ -83,12 +83,6 @@ class TestPortableDecline:
         await adapter.on_event(turn_input(tools))
         assert model.requests == expected_requests
         assert calls == [REASON]
-        expected_result = ToolMessage(
-            content=expected_content,
-            name=CUSTOM,
-            tool_call_id="decline",
-            status=expected_status,
-        )
         next_tools = FakeAgentTools(room_id=ROOM_ID)
         await adapter.on_event(
             replace(turn_input(next_tools), is_session_bootstrap=False)
@@ -96,9 +90,16 @@ class TestPortableDecline:
         assert tool_results(model.inputs[1]) == [
             (CUSTOM, "decline", expected_content, expected_status)
         ]
-        assert json.loads(events_of_type(tools, "tool_result")[0]["content"]) == {
+        (result,) = [m for m in model.inputs[1] if isinstance(m, ToolMessage)]
+        event = json.loads(events_of_type(tools, "tool_result")[0]["content"])
+        # Older LangChain versions assign the message ID after the tool event.
+        assert event[ToolEventKey.OUTPUT] in {
+            str(result),
+            str(result.model_copy(update={"id": None})),
+        }
+        assert event == {
             ToolEventKey.NAME: CUSTOM,
-            ToolEventKey.OUTPUT: str(expected_result),
+            ToolEventKey.OUTPUT: ANY,
             ToolEventKey.TOOL_CALL_ID: ANY,
             ToolEventKey.IS_ERROR: expected_error,
         }
