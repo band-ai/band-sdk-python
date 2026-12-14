@@ -136,7 +136,7 @@ jobs:
           version: 1.3.0
 
       - name: Install uv for source eligibility
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Require a v3 release source and completed floating rollout
         id: eligibility
