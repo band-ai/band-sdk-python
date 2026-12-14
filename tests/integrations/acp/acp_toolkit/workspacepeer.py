@@ -7,7 +7,6 @@ import argparse
 import asyncio
 import os
 import re
-import sys
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -39,6 +38,7 @@ from tests.adapters.roompeer import (
     startup_refused,
 )
 from tests.integrations.acp.acp_toolkit.agent import FakeACPAgent, allow_or_reject
+from tests.integrations.acp.acp_toolkit.pipepeer import disconnect_stdout
 
 CURSOR_WORKFLOW_PREFIX = "CURSOR_WORKFLOW="
 CURSOR_WORKFLOW_PATTERN = re.compile(
@@ -120,11 +120,7 @@ class WorkspacePeer(FakeACPAgent):
         if PeerCommand.EXIT_PROCESS in content:
             os._exit(0)
         if PeerCommand.LOSE_TRANSPORT in content:
-            # A frame that is not JSON-RPC faults the client's reader while
-            # this process stays alive.
-            sys.stdout.write("[]\n")
-            sys.stdout.flush()
-            await asyncio.Future[None]()
+            await disconnect_stdout()
         if workflow := CURSOR_WORKFLOW_PATTERN.search(content):
             await self.cursor_workflow(session_id, workflow.group(1))
             return

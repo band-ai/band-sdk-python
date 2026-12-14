@@ -30,6 +30,7 @@ from tests.integrations.acp.acp_toolkit.pipepeer import (
     PipeCommand,
     PipeRole,
     control_line,
+    disconnect_stdout,
 )
 
 INITIALIZE_PENDING_LINE = "initialization pending"
@@ -157,8 +158,7 @@ class StdioPeer(FakeACPAgent):
     async def fail_protocol(self) -> None:
         # ACP rejects an invalid frame but keeps reading until the peer disconnects.
         self.send_invalid_frame()
-        os.close(sys.stdout.fileno())
-        await asyncio.Future[None]()
+        await disconnect_stdout()
 
     async def new_session(
         self, cwd: str, mcp_servers: Any = None, **kwargs: Any
@@ -203,11 +203,7 @@ class StdioPeer(FakeACPAgent):
             case ExitStage.PROTOCOL_ERROR:
                 await self.fail_protocol()
             case ExitStage.STDOUT_EOF:
-                os.close(sys.stdout.fileno())
-            case _:
-                return
-        # Keep stderr alive until runtime cleanup closes the agent's stdin.
-        await asyncio.Future[None]()
+                await disconnect_stdout()
 
 
 async def main() -> None:

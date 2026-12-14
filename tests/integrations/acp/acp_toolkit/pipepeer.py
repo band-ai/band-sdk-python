@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import socket
 import sys
@@ -9,6 +10,12 @@ from enum import StrEnum
 
 CONTROL_PORT_ARG = "--control-port"
 CONTROL_HOST = "127.0.0.1"
+
+
+async def disconnect_stdout() -> None:
+    """Drop the transport while keeping the child alive until runtime cleanup."""
+    os.close(sys.stdout.fileno())
+    await asyncio.Future[None]()
 
 
 class PipeRole(StrEnum):
