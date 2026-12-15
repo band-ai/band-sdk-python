@@ -270,6 +270,10 @@ class OmpRpcClient:
     ) -> None:
         """Deliver a turn through its correlated result and native settlement.
 
+        ``on_event`` receives events in order; while it is still handling an
+        earlier event, consecutive ``message_update`` snapshots collapse to the
+        newest one.
+
         ``schedule_admission`` serializes only the initial frame write; waiting
         for acceptance and callbacks never holds that scheduler. It must await
         the supplied writer exactly once, or raise to reject admission.
