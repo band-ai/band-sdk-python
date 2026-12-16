@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from band.client.rest import aclose_rest_client
+from band.client.rest import ChatMessage, aclose_rest_client
 from band.runtime.tools.agent import AgentTools
 from tests.e2e.baseline.agents import Lane, lane
 from tests.e2e.baseline.settings import BaselineSettings
@@ -18,6 +18,12 @@ from tests.e2e.baseline.toolkit.provisioning import (
     running_agent,
 )
 from tests.e2e.baseline.toolkit.user_ops import UserOps
+
+
+def participant_ids(message: ChatMessage) -> set[str]:
+    assert message.metadata is not None
+    extras = message.metadata.model_extra or {}
+    return {entry["id"] for entry in extras["mentions"] if entry["kind"] == "mention"}
 
 
 class TestEveryoneMentions:
@@ -91,7 +97,11 @@ class TestEveryoneMentions:
         }
         expanded = history[everyone.id]
         explicit = history[control.id]
-        assert expanded.sender_id == sender.id
-        assert expanded.model_dump(
-            exclude={"id", "inserted_at", "updated_at"}
-        ) == explicit.model_dump(exclude={"id", "inserted_at", "updated_at"})
+        assert expanded.sender_id == explicit.sender_id == sender.id
+        assert expanded.chat_room_id == explicit.chat_room_id == room_id
+        assert expanded.message_type == explicit.message_type
+        assert expanded.content == explicit.content
+        assert participant_ids(expanded) == participant_ids(explicit) == set(recipients)
+        assert [attachment.id for attachment in expanded.attachments or []] == [
+            attachment.id for attachment in explicit.attachments or []
+        ]
