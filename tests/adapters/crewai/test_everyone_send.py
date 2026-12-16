@@ -90,8 +90,13 @@ class TestEveryoneSend:
         post.assert_awaited_once()
 
     @pytest.mark.parametrize("flag", [{}, {"everyone": False}, {"everyone": None}])
+    @pytest.mark.parametrize("mentions", [["@everyone"], '["@everyone"]'])
     async def test_named_mode_preserves_its_report_and_payload(
-        self, crewai_mocks: MagicMock, mock_rest_client: MagicMock, flag: dict[str, Any]
+        self,
+        crewai_mocks: MagicMock,
+        mock_rest_client: MagicMock,
+        flag: dict[str, Any],
+        mentions: list[str] | str,
     ) -> None:
         reporter = AsyncMock(spec=CrewAIToolReporter)
         history = ReplyTracker()
@@ -104,7 +109,7 @@ class TestEveryoneSend:
         send = send_tool(tools, reporter, history)
 
         result = await asyncio.to_thread(
-            send._run, content="hi", mentions=["@everyone"], **flag
+            send._run, content="hi", mentions=mentions, **flag
         )
 
         assert json.loads(result) == {"status": "success", "message": "Message sent"}

@@ -40,6 +40,7 @@ from band.integrations.crewai.catalog import (
     PLATFORM_TOOLS,
     Invocation,
     ToolSpec,
+    normalize_mentions_lenient,
     serialize_success_result,
     vision_sentinel,
 )
@@ -165,7 +166,7 @@ def _describe_post(arguments: Mapping[str, Any]) -> str:
     content = arguments.get("content", "")
     if arguments.get("everyone") is True:
         return f"(to everyone) {content}"
-    if mentions := " ".join(arguments.get("mentions") or []):
+    if mentions := " ".join(normalize_mentions_lenient(arguments.get("mentions"))):
         return f"(to {mentions}) {content}"
     return content
 

@@ -2,6 +2,18 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+import pytest
+
+from band.adapters.crewai_flow import CrewAIFlowSubCrewReporter, SideEffectExecutor
+from band.converters.crewai_flow import (
+    CrewAIFlowJoinPolicy,
+    CrewAIFlowSessionState,
+    CrewAIFlowTextOnlyBehavior,
+)
+from band.core.exceptions import BandToolError
+from band.runtime.participants import BOTH_AUDIENCES_ERROR
 from band.runtime.tools.types import BandTool
 from band.testing.fake_tools import FakeAgentTools
 from tests.adapters.crewaiturnend.kit import run_flow_turn, scripted_model
@@ -10,6 +22,44 @@ from tests.testing.support import seeded_participant
 
 
 class TestEveryoneSubCrew:
+    @pytest.mark.parametrize(
+        ("flag", "mentions", "reason"),
+        [
+            ("false", [], "everyone must be a boolean"),
+            (True, ["alice"], BOTH_AUDIENCES_ERROR),
+        ],
+    )
+    async def test_reporter_refuses_invalid_audiences_before_reservation(
+        self, flag: Any, mentions: list[str], reason: str
+    ) -> None:
+        tools = FakeAgentTools(
+            room_id="room",
+            agent_id="me",
+            participants=[
+                seeded_participant(who, handle=who) for who in ("me", "alice")
+            ],
+        )
+        executor = SideEffectExecutor(
+            tools=tools,
+            room_id="room",
+            run_id="run",
+            parent_message_id="parent",
+            metadata_namespace="flow",
+            join_policy=CrewAIFlowJoinPolicy.ALL,
+            text_only_behavior=CrewAIFlowTextOnlyBehavior.ERROR_EVENT,
+        )
+        reporter = CrewAIFlowSubCrewReporter(
+            executor=executor, run_id="run", state=CrewAIFlowSessionState()
+        )
+
+        with pytest.raises(BandToolError, match=reason):
+            await reporter.execute_send_message(
+                tools, "briefing", mentions, everyone=flag
+            )
+
+        assert tools.events_sent == []
+        assert tools.messages_sent == []
+
     async def test_subcrew_sends_once_and_confirms_its_message(self) -> None:
         tools = FakeAgentTools(
             agent_id="me",

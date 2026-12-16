@@ -78,6 +78,7 @@ from band.runtime.custom_tools import (
     execute_custom_tool,
     get_custom_tool_name,
 )
+from band.runtime.participants import refuse_mixed_audience
 
 logger = logging.getLogger(__name__)
 
@@ -1395,6 +1396,7 @@ class CrewAIFlowSubCrewReporter:
         *,
         everyone: bool = False,
     ) -> Any:
+        refuse_mixed_audience(mentions, everyone)
         key = self._executor.next_subcrew_key()
         existing = self._existing_side_effect(key)
         if existing is not None:
