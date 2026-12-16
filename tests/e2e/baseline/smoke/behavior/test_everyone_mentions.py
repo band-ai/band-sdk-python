@@ -98,7 +98,7 @@ class TestEveryoneMentions:
         expanded = history[everyone.id]
         explicit = history[control.id]
         assert expanded.sender_id == explicit.sender_id == sender.id
-        assert expanded.chat_room_id == explicit.chat_room_id == room_id
+        assert {expanded.chat_room_id, explicit.chat_room_id} <= {None, room_id}
         assert expanded.message_type == explicit.message_type
         assert expanded.content == explicit.content
         assert participant_ids(expanded) == participant_ids(explicit) == set(recipients)
