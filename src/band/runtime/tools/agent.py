@@ -369,6 +369,10 @@ class AgentTools(AgentToolsProtocol):
         """This agent's own ID, used to exclude itself from mention lists."""
         return self._agent_id
 
+    async def _get_sender_id(self) -> str | None:
+        """Resolve identity for operations that require verified self-exclusion."""
+        return self.agent_id
+
     @property
     def participants(self) -> list[dict[str, Any]]:
         """Return a shallow copy of the cached participant list."""

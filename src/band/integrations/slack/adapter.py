@@ -151,12 +151,14 @@ class SlackTeeingTools(AgentTools):
         binding: SlackRoomBinding,
         write_tool_names: frozenset[str] | set[str] | None = None,
         show_tool_progress: bool = True,
+        resolve_sender_from_rest: bool = False,
     ) -> None:
         super().__init__(
             room_id=wrap.room_id,
             rest=wrap.rest,
             participants=list(wrap.participants),
             hub_room_id=wrap._hub_room_id,
+            agent_id=wrap.agent_id,
         )
         # Carry ExecutionContext over so any tool methods that lean on
         # it (e.g. lookup_peers) keep working, and share the turn so the
@@ -173,7 +175,20 @@ class SlackTeeingTools(AgentTools):
             else DEFAULT_WRITE_TOOL_NAMES
         )
         self._show_tool_progress = show_tool_progress
+        self._resolve_sender_from_rest = resolve_sender_from_rest
         self._plan = PlanState()
+
+    async def _get_sender_id(self) -> str | None:
+        if not self._resolve_sender_from_rest:
+            return await super()._get_sender_id()
+        # Slack ingress can use an injected REST credential independent of platform.
+        self._check_post_scope()
+        response = await self.rest.agent_api_identity.get_agent_me(
+            request_options=DEFAULT_REQUEST_OPTIONS,
+        )
+        self._check_post_scope()
+        agent_id = response.data.id if response.data is not None else None
+        return agent_id if agent_id and agent_id.strip() else None
 
     async def _upsert_plan_message(self) -> None:
         blocks = render_plan_blocks(self._plan)
@@ -947,6 +962,7 @@ class SlackAdapter(SimpleAdapter[Any]):
             binding=binding,
             write_tool_names=self.config.write_tool_names,
             show_tool_progress=self.config.show_tool_progress,
+            resolve_sender_from_rest=True,
         )
 
         if await self.try_handle_control(synthesized, tools):
