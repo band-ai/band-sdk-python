@@ -6,8 +6,9 @@ every input model in this package.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
+from band.runtime.tools.inputs.chat import EVERYONE_DESCRIPTION
 from band.runtime.tools.inputs.identifiers import ResourceId
 
 
@@ -43,7 +44,7 @@ class ReadRoomFileInput(BaseModel):
     )
 
 
-class SendRoomFileInput(BaseModel):
+class NamedSendRoomFileInput(BaseModel):
     """Upload text content as a file and share it in the current room.
 
     Use this to hand participants a file you composed (e.g. a report, a code
@@ -71,3 +72,18 @@ class SendRoomFileInput(BaseModel):
             "band_send_message."
         ),
     )
+
+
+class SendRoomFileInput(NamedSendRoomFileInput):
+    __doc__ = NamedSendRoomFileInput.__doc__
+
+    mentions: list[str] = Field(
+        default_factory=list,
+        description=(
+            "List of participant handles to @mention. Required unless everyone is set -- "
+            "sharing a file still posts a message, and the platform requires "
+            "every message to mention at least one recipient. Same format as "
+            "band_send_message."
+        ),
+    )
+    everyone: StrictBool | None = Field(default=None, description=EVERYONE_DESCRIPTION)

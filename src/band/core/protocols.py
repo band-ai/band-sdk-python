@@ -295,6 +295,8 @@ class AgentToolsProtocol(Protocol):
         filename: str,
         caption: str = "",
         mentions: list[str] | None = None,
+        *,
+        everyone: bool = False,
     ) -> dict[str, Any]:
         """Upload text content as a file and share it in the current room."""
         ...

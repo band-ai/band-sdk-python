@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from band_rest import ListAgentChatParticipantsResponse, MessageSentResponse
 
+from band.core.types import Capability
 from band.integrations.crewai.reporting import (
     CrewAIToolContext,
     CrewAIToolReporter,
@@ -21,7 +22,9 @@ from band.runtime.participants import (
     NO_ONE_ELSE_ERROR,
     UNKNOWN_SENDER_ERROR,
 )
+from band.runtime.tools import DEFAULT_FILE_CAPTION, BandTool, file_content_placeholder
 from band.runtime.tools.agent import AgentTools
+from band.testing.fake_tools import FakeAgentTools
 from tests.runtime.conftest import make_participant
 from tests.testing.support import seeded_participant
 
@@ -37,7 +40,124 @@ def send_tool(tools: AgentTools, reporter: Any, history: ReplyTracker) -> Any:
     )
 
 
+def send_file_tool(tools: FakeAgentTools, reporter: CrewAIToolReporter) -> Any:
+    context = CrewAIToolContext("room", tools)
+    return next(
+        tool
+        for tool in build_band_crewai_tools(
+            get_context=lambda: context,
+            reporter=reporter,
+            capabilities=frozenset({Capability.FILES}),
+        )
+        if tool.name == BandTool.SEND_ROOM_FILE
+    )
+
+
 class TestEveryoneSend:
+    async def test_send_room_file_forwards_everyone(
+        self, crewai_mocks: MagicMock
+    ) -> None:
+        tools = FakeAgentTools(
+            agent_id="me",
+            participants=[
+                seeded_participant(identity, handle=identity)
+                for identity in ("alice", "me", "bob")
+            ],
+        )
+        reporter = AsyncMock(spec=CrewAIToolReporter)
+        send = send_file_tool(tools, reporter)
+
+        result = await asyncio.to_thread(
+            send._run, content="hi", filename="f.txt", everyone=True
+        )
+
+        (attachment,) = tools.files
+        assert json.loads(result) == {
+            "status": "success",
+            "attachment": attachment,
+            "message_id": "msg-0",
+        }
+        assert tools.messages_sent == [
+            {
+                "id": "msg-0",
+                "content": DEFAULT_FILE_CAPTION.format(filename="f.txt"),
+                "mentions": [
+                    {"id": "alice", "handle": "alice"},
+                    {"id": "bob", "handle": "bob"},
+                ],
+            }
+        ]
+        reporter.report_call.assert_awaited_once_with(
+            tools,
+            BandTool.SEND_ROOM_FILE,
+            {
+                "content": file_content_placeholder(2),
+                "filename": "f.txt",
+                "caption": "",
+                "mentions": [],
+                "everyone": True,
+            },
+        )
+
+    @pytest.mark.parametrize("flag", ["true", "false", 1, 0])
+    async def test_send_room_file_refuses_coercible_flags(
+        self, crewai_mocks: MagicMock, flag: str | int
+    ) -> None:
+        tools = FakeAgentTools(
+            agent_id="me", participants=[seeded_participant("alice")]
+        )
+        reporter = AsyncMock(spec=CrewAIToolReporter)
+        send = send_file_tool(tools, reporter)
+
+        result = await asyncio.to_thread(
+            send._run, content="hi", filename="f.txt", mentions=["alice"], everyone=flag
+        )
+
+        assert (
+            "everyone: Input should be a valid boolean"
+            in json.loads(result.message)["message"]
+        )
+        assert tools.files == []
+        assert tools.messages_sent == []
+
+    @pytest.mark.parametrize("flag", [{}, {"everyone": False}, {"everyone": None}])
+    async def test_send_room_file_preserves_named_control(
+        self, crewai_mocks: MagicMock, flag: dict[str, bool | None]
+    ) -> None:
+        tools = FakeAgentTools(
+            agent_id="me", participants=[seeded_participant("alice", handle="everyone")]
+        )
+        reporter = AsyncMock(spec=CrewAIToolReporter)
+        send = send_file_tool(tools, reporter)
+
+        result = await asyncio.to_thread(
+            send._run, content="hi", filename="f.txt", mentions='["everyone"]', **flag
+        )
+
+        (attachment,) = tools.files
+        assert json.loads(result) == {
+            "status": "success",
+            "attachment": attachment,
+            "message_id": "msg-0",
+        }
+        assert tools.messages_sent == [
+            {
+                "id": "msg-0",
+                "content": DEFAULT_FILE_CAPTION.format(filename="f.txt"),
+                "mentions": ["everyone"],
+            }
+        ]
+        reporter.report_call.assert_awaited_once_with(
+            tools,
+            BandTool.SEND_ROOM_FILE,
+            {
+                "content": file_content_placeholder(2),
+                "filename": "f.txt",
+                "caption": "",
+                "mentions": ["everyone"],
+            },
+        )
+
     async def test_true_mode_reports_the_actual_recipients(
         self, crewai_mocks: MagicMock, mock_rest_client: MagicMock
     ) -> None:

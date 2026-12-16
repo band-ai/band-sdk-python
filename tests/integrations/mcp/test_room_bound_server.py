@@ -12,14 +12,15 @@ import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import TextContent
 
-from band.core.types import ALL_CAPABILITIES
+from band.core.types import ALL_CAPABILITIES, Capability
 from band.integrations.mcp import BandMCPTransport
 from band.integrations.mcp.engine import (
     EngineSpec,
+    build_band_mcp_tool_registrations,
     build_engine,
     build_resolved_band_mcp_tool_registrations,
 )
-from band.runtime.tools import BandTool, iter_tool_definitions
+from band.runtime.tools import DEFAULT_FILE_CAPTION, BandTool, iter_tool_definitions
 from band.testing import FakeAgentTools
 from tests.integrations.mcp.roomboundkit import LookupInput, lookup
 from tests.mcpclient import (
@@ -30,6 +31,7 @@ from tests.mcpclient import (
     tool_arguments,
 )
 from tests.paths import SRC_ROOT
+from tests.testing.support import seeded_participant
 
 ROOM_A = "room-a"
 ROOM_B = "room-b"
@@ -54,6 +56,58 @@ def room_backend(rooms: dict[str, FakeAgentTools], *, room_bound: bool):
 
 
 class TestRoomBoundServer:
+    @pytest.mark.asyncio
+    async def test_embedded_file_send_validates_audience_before_upload(self) -> None:
+        tools = FakeAgentTools(
+            agent_id="me",
+            participants=[
+                seeded_participant("me"),
+                seeded_participant("peer", handle="everyone"),
+                seeded_participant("other", handle="other"),
+            ],
+        )
+        registrations = build_band_mcp_tool_registrations(
+            tools, capabilities=frozenset({Capability.FILES})
+        )
+        mcp = build_engine(EngineSpec(name="band", tools=tuple(registrations)))
+        file_args = {"chat_id": ROOM_A, "content": "hi", "filename": "f.txt"}
+
+        async with create_connected_server_and_client_session(mcp) as session:
+            assert await advertised_arguments(session, BandTool.SEND_ROOM_FILE) == {
+                "chat_id",
+                "content",
+                "filename",
+                "caption",
+                "mentions",
+                "everyone",
+            }
+            refused = await session.call_tool(
+                BandTool.SEND_ROOM_FILE,
+                {**file_args, "mentions": ["everyone"], "everyone": "false"},
+            )
+
+            assert refused.isError
+            assert tools.files == []
+            assert tools.messages_sent == []
+
+            result = await session.call_tool(
+                BandTool.SEND_ROOM_FILE, {**file_args, "everyone": True}
+            )
+
+        assert not result.isError
+        (attachment,) = tools.files
+        assert attachment["name"] == "f.txt"
+        assert tools.messages_sent == [
+            {
+                "id": "msg-0",
+                "content": DEFAULT_FILE_CAPTION.format(filename="f.txt"),
+                "mentions": [
+                    {"id": "peer", "handle": "everyone"},
+                    {"id": "other", "handle": "other"},
+                ],
+            }
+        ]
+
     @pytest.mark.timeout(90)
     @pytest.mark.asyncio
     @pytest.mark.parametrize("transport", TRANSPORTS)

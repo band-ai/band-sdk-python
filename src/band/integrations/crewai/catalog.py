@@ -99,7 +99,6 @@ class Invocation:
 
 ToolBody = Callable[..., Awaitable[Any]]
 Renderer = Callable[[Any], str]
-ArgNormalizer = Callable[[dict[str, Any]], dict[str, Any]]
 
 
 @dataclass(frozen=True)
@@ -112,15 +111,13 @@ class ToolSpec:
     declared: dict[str, Any] | None
     render: Renderer
     reports: bool
-    normalize: ArgNormalizer | None
 
     def arguments(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         """The call's arguments: declared defaults filled in, unknown keys dropped."""
         if self.declared is None:
             return kwargs
         known = {key: kwargs[key] for key in kwargs.keys() & self.declared.keys()}
-        args = {**self.declared, **known}
-        return self.normalize(args) if self.normalize else args
+        return {**self.declared, **known}
 
     async def invoke(self, call: Invocation, kwargs: dict[str, Any]) -> str:
         args = self.arguments(kwargs)
@@ -149,7 +146,6 @@ def band_tool(
     args_schema: type[BaseModel] | None = None,
     render: Renderer = serialize_success_result,
     reports: bool = True,
-    normalize: ArgNormalizer | None = None,
 ) -> Callable[[ToolBody], ToolSpec]:
     """Register an async body as the platform tool ``name``.
 
@@ -167,7 +163,6 @@ def band_tool(
             declared=_declared_arguments(body),
             render=render,
             reports=reports,
-            normalize=normalize,
         )
         PLATFORM_TOOLS.append(spec)
         return spec
@@ -240,15 +235,6 @@ SEND_ROOM_FILE_ARGS_SCHEMA: type[BaseModel] = platform_args_schema(
 )
 
 SEND_EVENT_ARGS_SCHEMA: type[BaseModel] = platform_args_schema(BandTool.SEND_EVENT)
-
-
-def _posted_file_args(args: dict[str, Any]) -> dict[str, Any]:
-    """Apply the schema's mention/caption leniency to a directly-called ``_run``."""
-    return {
-        **args,
-        "caption": args["caption"] or "",
-        "mentions": normalize_mentions_lenient(args["mentions"]),
-    }
 
 
 # --- Chat tools ---
@@ -511,7 +497,6 @@ async def _read_room_file(call: Invocation, *, file_id: str = "") -> Any:
 @band_tool(
     BandTool.SEND_ROOM_FILE,
     args_schema=SEND_ROOM_FILE_ARGS_SCHEMA,
-    normalize=_posted_file_args,
     reports=False,
 )
 async def _send_room_file(
@@ -521,7 +506,19 @@ async def _send_room_file(
     filename: str = "",
     caption: str = "",
     mentions: Any = None,
+    everyone: bool | None = None,
 ) -> Any:
+    args = validate_tool_arguments(
+        BandTool.SEND_ROOM_FILE,
+        SEND_ROOM_FILE_ARGS_SCHEMA,
+        {
+            "content": content,
+            "filename": filename,
+            "caption": caption or "",
+            "mentions": mentions,
+            "everyone": everyone,
+        },
+    )
     # reports=False: report_call's default behavior would json.dumps the raw
     # file content into a tool_call event -- report a bounded placeholder for
     # content instead, mirroring how _read_room_file bounds its own result.
@@ -529,13 +526,11 @@ async def _send_room_file(
         call.tools,
         BandTool.SEND_ROOM_FILE,
         {
+            **args,
             "content": file_content_placeholder(len(content.encode("utf-8"))),
-            "filename": filename,
-            "caption": caption,
-            "mentions": mentions,
         },
     )
-    result = await call.tools.send_room_file(content, filename, caption, mentions)
+    result = await call.tools.send_room_file(**args)
     await call.reporter.report_result(call.tools, BandTool.SEND_ROOM_FILE, result)
     return result
 
