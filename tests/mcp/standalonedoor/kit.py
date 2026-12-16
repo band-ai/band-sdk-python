@@ -22,13 +22,13 @@ from tests.mcp.standalonedoor.peer import AGENT_KEY, USER_KEY
 
 
 @asynccontextmanager
-async def standalone_door() -> AsyncIterator[ClientSession]:
+async def standalone_door(config: Config | None = None) -> AsyncIterator[ClientSession]:
     """The CLI door serving both scopes, as ``band-mcp`` builds it at startup.
 
     A context manager rather than a fixture: the in-memory session's task
     group must open and close in the test's own task.
     """
-    config = Config(
+    config = config or Config(
         agent_key=AGENT_KEY,
         user_key=USER_KEY,
         scope=[Scope.AGENT, Scope.HUMAN],

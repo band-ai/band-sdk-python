@@ -17,8 +17,10 @@ from typing import Any
 from band_rest import AsyncRestClient
 
 from band.config.logs import LogSettings
+from band.core.exceptions import BandToolError
 from band.integrations.mcp.engine import dispatch_tool
 from band.logging_config import LogStream
+from band.runtime.participants import is_room_identity
 from band.runtime.tools import (
     TOOL_DEFINITIONS,
     AgentTools,
@@ -27,6 +29,7 @@ from band.runtime.tools import (
     Surface,
     ToolDefinition,
 )
+from band.runtime.tools.human import UNKNOWN_CONTEXT_ERROR
 from band_mcp.config import Config, Scope, resolve_credential_for_scope, settings
 
 SEND_MESSAGE_METHOD_NAME = TOOL_DEFINITIONS[BandTool.SEND_MESSAGE].method_name
@@ -72,7 +75,6 @@ class StandaloneResolver:
         self._human_tools = human_tools
         self._agent_rest = agent_rest
         self._agent_id: str | None = None
-        self._agent_id_resolved = False
         self._agent_id_lock = asyncio.Lock()
         self._agent_tools_cache: OrderedDict[str | None, Any] = OrderedDict()
         # One stripe per possible cache entry -- a coarser stripe count lets
@@ -131,7 +133,7 @@ class StandaloneResolver:
 
             return await dispatch_tool(tools, definition, arguments)
 
-    async def _resolve_agent_id(self) -> str | None:
+    async def _resolve_agent_id(self) -> str:
         """This agent's own id, resolved once and cached for the resolver's lifetime.
 
         Threaded into every :class:`AgentTools` instance below so
@@ -140,12 +142,12 @@ class StandaloneResolver:
         the same exclusion the embedded door gets for free via
         ``AgentTools.from_context(ctx)``.
         """
-        if self._agent_id_resolved:
+        if self._agent_id is not None:
             return self._agent_id
         async with self._agent_id_lock:
             # Re-check: a concurrent caller (different chat_id stripe) may
             # have already resolved it while this one waited for the lock.
-            if self._agent_id_resolved:
+            if self._agent_id is not None:
                 return self._agent_id
             if self._agent_rest is None:
                 raise RuntimeError(
@@ -153,9 +155,11 @@ class StandaloneResolver:
                     "(no agent credential configured)"
                 )
             identity = await self._agent_rest.agent_api_identity.get_agent_me()
-            self._agent_id = identity.data.id
-            self._agent_id_resolved = True
-            return self._agent_id
+            agent_id = getattr(getattr(identity, "data", None), "id", None)
+            if not is_room_identity(agent_id):
+                raise BandToolError(UNKNOWN_CONTEXT_ERROR)
+            self._agent_id = agent_id
+            return agent_id
 
     async def _get_or_create_agent_tools(
         self, chat_id: str | None, tool_name: str
@@ -205,17 +209,20 @@ def build_standalone_resolver(config: Config) -> StandaloneResolver:
     """
     base_url = settings.band_base_url
 
-    human_tools: Any = None
-    if Scope.HUMAN in config.scope:
-        human_cred = resolve_credential_for_scope(config, Scope.HUMAN)
-        if human_cred is not None:
-            human_rest = AsyncRestClient(api_key=human_cred, base_url=base_url)
-            human_tools = HumanTools(rest=human_rest)
-
     agent_rest: AsyncRestClient | None = None
     if Scope.AGENT in config.scope:
         agent_cred = resolve_credential_for_scope(config, Scope.AGENT)
         if agent_cred is not None:
             agent_rest = AsyncRestClient(api_key=agent_cred, base_url=base_url)
 
-    return StandaloneResolver(human_tools=human_tools, agent_rest=agent_rest)
+    resolver = StandaloneResolver(agent_rest=agent_rest)
+    if Scope.HUMAN in config.scope:
+        human_cred = resolve_credential_for_scope(config, Scope.HUMAN)
+        if human_cred is not None:
+            resolver._human_tools = HumanTools(
+                rest=AsyncRestClient(api_key=human_cred, base_url=base_url),
+                acting_agent_id=resolver._resolve_agent_id
+                if Scope.AGENT in config.scope
+                else None,
+            )
+    return resolver

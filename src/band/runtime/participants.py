@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
-from typing import Any, Protocol, TypeVar
+from typing import Any, Protocol, TypeGuard, TypeVar
 
 from band.client.rest import ChatParticipant
 from band.core.exceptions import BandToolError
@@ -80,19 +80,32 @@ def participant_snapshot(participant: Mapping[str, Any]) -> dict[str, Any]:
     return {name: participant.get(name) for name in _PARTICIPANT_FIELDS}
 
 
+def is_room_identity(value: object) -> TypeGuard[str]:
+    """Accept an opaque room ID only if it is nonempty and contains no whitespace."""
+    return (
+        isinstance(value, str) and bool(value) and not any(ch.isspace() for ch in value)
+    )
+
+
+def require_roster(rows: Sequence[P] | None) -> list[P]:
+    """Require a nonempty roster with distinct, nonempty identities."""
+    if not rows:
+        raise ValueError("Participant snapshot is missing or empty")
+    ids = [getattr(row, "id", None) for row in rows]
+    if any(not is_room_identity(identity) for identity in ids):
+        raise ValueError("Participant snapshot contains an empty identity")
+    if len(set(ids)) != len(ids):
+        raise ValueError("Participant snapshot contains duplicate identities")
+    return list(rows)
+
+
 def validate_participants_snapshot(
     participants: list[ChatParticipant] | None,
 ) -> list[ChatParticipant]:
     """Require an authoritative roster with distinct, nonempty identities."""
-    if not participants:
-        raise ValueError("Participant snapshot is missing or empty")
-    validated = [ChatParticipant.model_validate(p) for p in participants]
-    ids = [p.id for p in validated]
-    if any(not participant_id.strip() for participant_id in ids):
-        raise ValueError("Participant snapshot contains an empty identity")
-    if len(set(ids)) != len(ids):
-        raise ValueError("Participant snapshot contains duplicate identities")
-    return validated
+    return require_roster(
+        [ChatParticipant.model_validate(p) for p in participants or []]
+    )
 
 
 def log_roster_error(

@@ -6,10 +6,12 @@ applies to every human-tool input model.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from band.runtime.tools.inputs.chat import require_visible_content
 from band.runtime.tools.inputs.identifiers import ResourceId
+
+SEND_MY_CHAT_MESSAGE_TOOL_NAME = "band_send_my_chat_message"
 
 
 class ListMyChatMessagesInput(BaseModel):
@@ -34,10 +36,14 @@ class SendMyChatMessageInput(BaseModel):
     chat_id: ResourceId = Field(..., description="The chat room ID (required).")
     content: str = Field(..., description="Message text (required).")
     recipients: str = Field(
-        ...,
+        "",
+        description="Comma-separated participant names to @mention. Required unless everyone is set.",
+    )
+    everyone: StrictBool | None = Field(
+        None,
         description=(
-            "Non-empty comma-separated participant names to @mention (required). "
-            "Must contain at least one name; empty string is not accepted."
+            "Address every member of this room except you and the agent sending for you. "
+            "Recipients are fixed when you send. Do not combine with recipients."
         ),
     )
 

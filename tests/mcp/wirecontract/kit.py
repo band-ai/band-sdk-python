@@ -52,6 +52,7 @@ from band.runtime.tools import (
     ListSentContactRequestsInput,
     RespondContactRequestInput,
 )
+from band.runtime.tools.inputs.human_messages import SEND_MY_CHAT_MESSAGE_TOOL_NAME
 from tests.mcp.conftest import advertised_schemas
 
 # The JSON Schema keys that decide whether a real call is accepted or
@@ -111,7 +112,9 @@ _PROFILES: dict[str, Config] = {
         tools=[ToolGroup.CONTACTS, ToolGroup.MEMORY, ToolGroup.TASKS],
     ),
     "pinned": Config(
-        scope=[Scope.AGENT], tools=[ToolGroup.TASKS], room_id="r_pinned_snapshot"
+        scope=[Scope.AGENT, Scope.HUMAN],
+        tools=[ToolGroup.TASKS],
+        room_id="r_pinned_snapshot",
     ),
 }
 
@@ -120,7 +123,9 @@ _PROFILES: dict[str, Config] = {
 # these room-bound tools are never reachable through it even on the "full"
 # profile -- excluded from both room-binding checks below rather than
 # asserted unreachable.
-_ROOM_BOUND_TOOL_NAMES_IN_BAND_MCP = AGENT_ROOM_BOUND_TOOL_NAMES - FILE_TOOL_NAMES
+_ROOM_BOUND_TOOL_NAMES_IN_BAND_MCP = (AGENT_ROOM_BOUND_TOOL_NAMES - FILE_TOOL_NAMES) | {
+    SEND_MY_CHAT_MESSAGE_TOOL_NAME
+}
 
 
 def _build_mcp(config: Config) -> FastMCP:
@@ -177,6 +182,13 @@ CONTRACTS: dict[str, ToolContract] = {
         required=frozenset({"content"}),
         fields={
             "mentions": FieldContract(type="array", item_type="string"),
+            "everyone": FieldContract(type="boolean", nullable=True),
+        },
+    ),
+    SEND_MY_CHAT_MESSAGE_TOOL_NAME: ToolContract(
+        required=frozenset({"content"}),
+        fields={
+            "recipients": FieldContract(type="string"),
             "everyone": FieldContract(type="boolean", nullable=True),
         },
     ),

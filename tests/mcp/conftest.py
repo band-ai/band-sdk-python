@@ -208,8 +208,15 @@ class FakeHumanTools:
         return {"data": []}
 
     async def send_my_chat_message(
-        self, chat_id: str, content: str, recipients: str
+        self,
+        chat_id: str,
+        content: str,
+        recipients: str = "",
+        *,
+        everyone: bool = False,
     ) -> dict[str, Any] | str:
+        if everyone:
+            return "Error: FakeHumanTools does not support everyone"
         recipient_names = [
             name.strip().lower() for name in recipients.split(",") if name.strip()
         ]

@@ -273,6 +273,30 @@ band-mcp
 npx @modelcontextprotocol/inspector band-mcp
 ```
 
+## Address everyone as the owner
+
+Call `band_send_my_chat_message` with `everyone: true` to address the current
+room roster. Use the comma-separated `recipients` argument to address selected
+members.
+
+```json
+{"chat_id": "daca00d0-eb6b-4db1-8201-c46015c93d04", "content": "The briefing is ready.", "everyone": true}
+```
+
+With `--scope human`, the server declares human-only context and excludes the
+owner. With `--scope agent,human`, it verifies the caller using the agent
+credential and excludes both identities. Everyone requires a complete roster
+containing the owner and, in dual scope, a verified acting agent ID. The acting
+agent may be outside the room.
+
+Install the first paired `band-mcp` and `band-sdk` release supporting owner
+Everyone sends or a later compatible pair. The `band-mcp` wheel declares the
+minimum SDK version. Upgrade both packages together to enable the option. An
+older server paired with a newer SDK can still send to named recipients.
+For a direct SDK integration, explicitly declare human-only context with
+`HumanTools(rest, acting_agent_id=None)` or supply an async acting identity
+resolver.
+
 ## 🔨 Available Tools
 
 Tool definitions live in [`band-sdk`](https://github.com/band-ai/band-sdk-python) (see `band.runtime.tools.iter_tool_definitions`). The MCP server enumerates them at startup based on `--scope` and `--tools`. Everything below was generated from `iter_tool_definitions` — don't hand-edit.

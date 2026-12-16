@@ -7,6 +7,7 @@ Stateless per credential; not bound to a room like ``AgentTools`` is.
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast
 
@@ -14,17 +15,62 @@ from band_rest import (
     AgentRegisterRequest,
     ChatMessageRequest,
     ChatMessageRequestMentionsItem,
+    ChatParticipantDetails,
     CreateContactRequestRequestContactRequest,
     CreateMyChatRoomRequestChat,
     ParticipantRequest,
 )
 
 from band.client.rest import DEFAULT_REQUEST_OPTIONS
+from band.core.exceptions import BandToolError
+from band.runtime.participants import (
+    everyone_except,
+    is_room_identity,
+    refuse_mixed_audience,
+    require_roster,
+)
 
 if TYPE_CHECKING:
+    from band_rest.human_api_participants import ListMyChatParticipantsResponse
+
     from band.client.rest import AsyncRestClient
 
 logger = logging.getLogger(__name__)
+HUMAN_BOTH_AUDIENCES_ERROR = "Give recipients or everyone, not both."
+HUMAN_UNKNOWN_SENDER_ERROR = "Can't address everyone because your own ID is unknown."
+UNKNOWN_CONTEXT_ERROR = "Can't verify who's sending for you. Update band-mcp or declare the acting identity."
+
+
+class _UndeclaredContext:
+    """The constructor omitted the caller's identity context."""
+
+
+_UNDECLARED_CONTEXT = _UndeclaredContext()
+
+
+def _display_name(participant: ChatParticipantDetails) -> str:
+    return getattr(participant, "name", None) or getattr(
+        participant, "username", "Unknown"
+    )
+
+
+def _complete_roster(
+    response: ListMyChatParticipantsResponse,
+) -> list[ChatParticipantDetails]:
+    """Reject explicit partial results from the unpaginated human roster API."""
+    rows = getattr(response, "data", None)
+    metadata = getattr(response, "metadata", None)
+    if (
+        getattr(response, "complete", None) is False
+        or getattr(metadata, "complete", None) is False
+        or getattr(metadata, "has_more", None) is True
+        or getattr(metadata, "next_cursor", None)
+        or getattr(metadata, "page", None) not in (None, 1)
+        or getattr(metadata, "total_pages", None) not in (None, 1)
+        or getattr(metadata, "total_count", None) not in (None, len(rows or []))
+    ):
+        raise ValueError("Participant snapshot is incomplete")
+    return require_roster(rows)
 
 
 class HumanTools:
@@ -40,9 +86,21 @@ class HumanTools:
     verbatim; widening to full Fern parity is explicitly out of scope.
     """
 
-    def __init__(self, rest: AsyncRestClient) -> None:
-        """Bind this HumanTools instance to a user-scoped REST client."""
+    def __init__(
+        self,
+        rest: AsyncRestClient,
+        *,
+        acting_agent_id: Callable[[], Awaitable[str | None]]
+        | None
+        | _UndeclaredContext = _UNDECLARED_CONTEXT,
+    ) -> None:
+        """Bind a user credential and declare the caller context for Everyone.
+
+        Pass ``None`` for a human-only caller, or an async resolver for the acting
+        agent ID. Omitting the context allows ordinary named sends only.
+        """
         self.rest = rest
+        self._acting_agent_id = acting_agent_id
 
     # --- human_agents.py ---
 
@@ -247,21 +305,70 @@ class HumanTools:
         self,
         chat_id: str,
         content: str,
-        recipients: str,
+        recipients: str = "",
+        *,
+        everyone: bool = False,
     ) -> Any:
-        """Send a message in a chat room.
-
-        ``recipients`` is a comma-separated list of participant names; the
-        SDK resolves them against the chat participants. Empty input and
-        unknown names return an ``"Error: ..."`` string matching today's
-        MCP handler output verbatim (no exception raised) so the
-        observable tool-surface error shape is preserved.
-        """
+        """Send to named participants or address everyone except the sender and acting agent."""
         recipient_names = [
             name.strip().lower() for name in recipients.split(",") if name.strip()
         ]
+        try:
+            refuse_mixed_audience(
+                recipient_names, everyone, message=HUMAN_BOTH_AUDIENCES_ERROR
+            )
+            if everyone:
+                audience = await self._everyone_audience(chat_id)
+            else:
+                audience = await self._named_audience(chat_id, recipient_names)
+        except BandToolError as error:
+            return f"Error: {error}"
+
+        mentions = [
+            ChatMessageRequestMentionsItem(id=p.id, name=_display_name(p))
+            for p in audience
+        ]
+        return await self.rest.human_api_messages.send_my_chat_message(
+            chat_id=chat_id,
+            message=ChatMessageRequest(content=content, mentions=mentions),
+            request_options=DEFAULT_REQUEST_OPTIONS,
+        )
+
+    async def _everyone_audience(self, chat_id: str) -> list[ChatParticipantDetails]:
+        context = self._acting_agent_id
+        if isinstance(context, _UndeclaredContext):
+            raise BandToolError(UNKNOWN_CONTEXT_ERROR)
+
+        profile = await self.get_my_profile()
+        owner_id = getattr(getattr(profile, "data", None), "id", None)
+        if not is_room_identity(owner_id):
+            raise BandToolError(HUMAN_UNKNOWN_SENDER_ERROR)
+
+        excluded: set[str] = set()
+        if context is not None:
+            agent_id = await context()
+            if not is_room_identity(agent_id) or agent_id == owner_id:
+                raise BandToolError(UNKNOWN_CONTEXT_ERROR)
+            excluded.add(agent_id)
+
+        response = await self.rest.human_api_participants.list_my_chat_participants(
+            chat_id=chat_id
+        )
+        try:
+            return everyone_except(
+                _complete_roster(response),
+                excluded,
+                sender_id=owner_id,
+                unknown_sender_message=HUMAN_UNKNOWN_SENDER_ERROR,
+            )
+        except ValueError as error:
+            raise BandToolError(str(error)) from error
+
+    async def _named_audience(
+        self, chat_id: str, recipient_names: list[str]
+    ) -> list[ChatParticipantDetails]:
         if not recipient_names:
-            return "Error: recipients cannot be empty"
+            raise BandToolError("recipients cannot be empty")
 
         logger.debug(
             "Sending chat message: chat_id=%s, recipients=%s", chat_id, recipient_names
@@ -274,7 +381,7 @@ class HumanTools:
         )
         participants = participants_response.data or []
 
-        name_to_participant: dict[str, Any] = {}
+        name_to_participant: dict[str, ChatParticipantDetails] = {}
         for p in participants:
             if getattr(p, "name", None):
                 name_to_participant[p.name.lower()] = p
@@ -283,33 +390,22 @@ class HumanTools:
             if getattr(p, "first_name", None):
                 name_to_participant[p.first_name.lower()] = p
 
-        mentions_list: list[ChatMessageRequestMentionsItem] = []
+        audience: list[ChatParticipantDetails] = []
         not_found: list[str] = []
         for name in recipient_names:
             participant = name_to_participant.get(name)
             if participant:
-                display_name = getattr(participant, "name", None) or getattr(
-                    participant, "username", "Unknown"
-                )
-                mentions_list.append(
-                    ChatMessageRequestMentionsItem(id=participant.id, name=display_name)
-                )
+                audience.append(participant)
             else:
                 not_found.append(name)
 
         if not_found:
             available = list(name_to_participant.keys())
-            return (
-                f"Error: Not found: {', '.join(not_found)}. "
-                f"Available: {', '.join(available)}"
+            raise BandToolError(
+                f"Not found: {', '.join(not_found)}. Available: {', '.join(available)}"
             )
 
-        message_request = ChatMessageRequest(content=content, mentions=mentions_list)
-        return await self.rest.human_api_messages.send_my_chat_message(
-            chat_id=chat_id,
-            message=message_request,
-            request_options=DEFAULT_REQUEST_OPTIONS,
-        )
+        return audience
 
     # --- human_participants.py ---
 

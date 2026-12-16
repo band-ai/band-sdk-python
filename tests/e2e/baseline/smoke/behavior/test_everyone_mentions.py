@@ -6,9 +6,10 @@ import asyncio
 
 import pytest
 
-from band.client.rest import ChatMessage, aclose_rest_client
+from band.client.rest import AsyncRestClient, ChatMessage, aclose_rest_client
 from band.runtime.capabilities import FeatureFlag
 from band.runtime.tools.agent import AgentTools
+from band.runtime.tools.human import HumanTools
 from tests.e2e.baseline.agents import Lane, lane
 from tests.e2e.baseline.scorecard import env_gated_skip
 from tests.e2e.baseline.settings import BaselineSettings
@@ -204,3 +205,101 @@ class TestEveryoneMentions:
                 assert received[0]["text"] == content
             finally:
                 await aclose_rest_client(rest)
+
+    @lane(Lane.CORE)
+    @pytest.mark.asyncio(loop_scope="session")
+    @pytest.mark.parametrize("acting", [False, True], ids=["human-only", "dual-scope"])
+    async def test_my_chat_message_leaves_out_owner_and_acting_agent(
+        self,
+        resource_manager: ResourceManager,
+        baseline_settings: BaselineSettings,
+        baseline_user_client: AsyncRestClient,
+        user_ops: UserOps,
+        reply_capture: CaptureFactory,
+        acting: bool,
+    ) -> None:
+        first = await resource_manager.provision_agent("owner-everyone-first")
+        second = await resource_manager.provision_agent("owner-everyone-second")
+        room_id = await resource_manager.provision_room(
+            participants=[first.id, second.id]
+        )
+        owner_id = await user_ops.whoami()
+        assert set(await user_ops.list_participant_ids(room_id)) == {
+            owner_id,
+            first.id,
+            second.id,
+        }
+
+        room = (
+            await baseline_user_client.human_api_participants.list_my_chat_participants(
+                room_id
+            )
+        )
+        recipients = {second.id} if acting else {first.id, second.id}
+        named = ",".join(
+            participant.name
+            for participant in room.data
+            if participant.id in recipients
+        )
+        content = "The owner briefing is ready."
+        first_adapter = ScriptedTurnAdapter(
+            lambda tools: tools.no_reply(), lambda tools: tools.no_reply()
+        )
+        second_adapter = ScriptedTurnAdapter(
+            lambda tools: tools.no_reply(), lambda tools: tools.no_reply()
+        )
+
+        rest = agent_rest_client(first, baseline_settings)
+
+        async def caller_id() -> str:
+            return (await rest.agent_api_identity.get_agent_me()).data.id
+
+        try:
+            tools = HumanTools(
+                baseline_user_client, acting_agent_id=caller_id if acting else None
+            )
+            async with (
+                reply_capture(room_id) as capture,
+                running_agent(first, first_adapter, baseline_settings),
+                running_agent(second, second_adapter, baseline_settings),
+            ):
+                expanded = (
+                    await tools.send_my_chat_message(room_id, content, everyone=True)
+                ).data
+                explicit = (
+                    await tools.send_my_chat_message(room_id, content, named)
+                ).data
+                await asyncio.gather(
+                    *(
+                        capture.wait_for_processed(message.id, recipient)
+                        for message in (expanded, explicit)
+                        for recipient in recipients
+                    )
+                )
+        finally:
+            await aclose_rest_client(rest)
+
+        assert expanded.id != explicit.id
+        assert {recipient.id for recipient in expanded.recipients} == recipients
+        assert expanded.recipients == explicit.recipients
+        history = {
+            message.id: message
+            for message in await user_ops.find_messages(
+                room_id, [expanded.id, explicit.id]
+            )
+        }
+        everyone_message = history[expanded.id]
+        named_message = history[explicit.id]
+        assert everyone_message.sender_id == named_message.sender_id == owner_id
+        assert {everyone_message.chat_room_id, named_message.chat_room_id} <= {
+            None,
+            room_id,
+        }
+        assert everyone_message.message_type == named_message.message_type
+        assert everyone_message.content == named_message.content
+        assert (
+            participant_ids(everyone_message)
+            == participant_ids(named_message)
+            == recipients
+        )
+        assert everyone_message.attachments == named_message.attachments
