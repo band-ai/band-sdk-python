@@ -78,6 +78,7 @@ from band.runtime.custom_tools import (
     execute_custom_tool,
     get_custom_tool_name,
 )
+from band.runtime.participants import refuse_mixed_audience
 
 logger = logging.getLogger(__name__)
 
@@ -1392,7 +1393,10 @@ class CrewAIFlowSubCrewReporter:
         tools: AgentToolsProtocol,
         content: str,
         mentions: list[str],
-    ) -> None:
+        *,
+        everyone: bool = False,
+    ) -> Any:
+        refuse_mixed_audience(mentions, everyone)
         key = self._executor.next_subcrew_key()
         existing = self._existing_side_effect(key)
         if existing is not None:
@@ -1414,10 +1418,12 @@ class CrewAIFlowSubCrewReporter:
             ),
             retry_attempts=2,
         )
+        audience = {"everyone": True} if everyone else {}
         try:
             message_response = await self._executor._tools.send_message(
                 content=content,
                 mentions=mentions or None,
+                **audience,
             )
         except Exception:
             logger.warning(
@@ -1453,6 +1459,7 @@ class CrewAIFlowSubCrewReporter:
             raise BandToolError(
                 f"confirmation failed for sub-Crew side effect {key}"
             ) from exc
+        return message_response
 
     def _subcrew_envelope(
         self,

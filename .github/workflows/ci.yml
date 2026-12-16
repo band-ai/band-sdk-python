@@ -208,6 +208,7 @@ jobs:
           tests/adapters/crewaiturnend/test_turn_ending.py \
           tests/adapters/crewaiturnend/test_custom_batch.py \
           tests/adapters/crewaiturnend/test_custom_decline.py \
+          tests/adapters/crewaiturnend/test_everyone_subcrew.py \
           tests/adapters/crewaiturnend/test_flow_continuation.py \
           tests/adapters/crewaiturnend/test_native_failure_policy.py \
           tests/adapters/crewaiturnend/test_retained_adapter.py \
@@ -358,6 +359,7 @@ jobs:
           tests/integrations/parlant/test_chattools.py \
           tests/integrations/parlant/test_contacttools.py \
           tests/integrations/parlant/test_customtools.py \
+          tests/integrations/parlant/test_everyone_schema.py \
           tests/integrations/parlant/test_filetools.py \
           tests/integrations/parlant/test_guard.py \
           tests/integrations/parlant/activity/test_execution.py \

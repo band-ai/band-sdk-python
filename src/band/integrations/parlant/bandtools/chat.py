@@ -36,6 +36,7 @@ LOOKUP_PEERS_RETURN_NOTE = (
     extra_doc=SEND_MESSAGE_MENTIONS_NOTE,
     param_notes={"mentions": SEND_MESSAGE_MENTIONS_PARAM_NOTE},
     mention_hints=True,
+    # Parlant normalizes Boolean tool arguments before invoking the handler.
     input_model=NamedSendMessageInput,
 )
 async def band_send_message(

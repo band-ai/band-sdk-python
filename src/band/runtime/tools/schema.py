@@ -151,7 +151,6 @@ def platform_args_schema(
     name: str,
     *,
     validators: dict[str, Any] | None = None,
-    input_model: type[BaseModel] | None = None,
 ) -> type[BaseModel]:
     """Return the master input model for ``name`` as a framework args schema.
 
@@ -161,7 +160,7 @@ def platform_args_schema(
     an adapter needing different *text* has a modeling problem to fix on the
     master, not a formatting one to patch locally.
     """
-    model = input_model or resolve_tool_model(name)
+    model = resolve_tool_model(name)
     if model is None:
         raise KeyError(name)
     if validators:

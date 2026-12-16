@@ -74,6 +74,7 @@ class TestCrewAIJobCoverage:
             Path("tests/adapters/crewaiturnend/test_turn_ending.py"),
             Path("tests/adapters/crewaiturnend/test_custom_batch.py"),
             Path("tests/adapters/crewaiturnend/test_custom_decline.py"),
+            Path("tests/adapters/crewaiturnend/test_everyone_subcrew.py"),
             Path("tests/adapters/crewaiturnend/test_flow_continuation.py"),
             Path("tests/adapters/crewaiturnend/test_native_failure_policy.py"),
             Path("tests/adapters/crewaiturnend/test_retained_adapter.py"),
