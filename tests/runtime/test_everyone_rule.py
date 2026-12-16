@@ -14,6 +14,7 @@ from band.runtime.participants import (
     NO_ONE_ELSE_ERROR,
     UNKNOWN_SENDER_ERROR,
     everyone_except,
+    require_roster,
 )
 
 _CASES = json.loads(
@@ -57,3 +58,7 @@ class TestEveryoneRule:
 
         with pytest.raises(error, match=message):
             everyone_except(roster, excluded, sender_id=case["sender"])
+
+    def test_require_roster_checks_rows_by_id(self) -> None:
+        rows = [SimpleNamespace(id="one"), SimpleNamespace(id="two")]
+        assert require_roster(rows) == rows

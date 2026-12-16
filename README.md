@@ -1097,6 +1097,39 @@ CrewAI and CrewAI Flow sub-crews accept `everyone` on the message tool. Parlant'
 
 ---
 
+## Sending as a room member with a user credential
+
+Use `HumanTools` with a user-scoped REST client to address every other room
+member. Pass `acting_agent_id=None` when the caller is the human owner. For an
+agent acting on the user's behalf, pass an async resolver that reads the agent
+ID using that agent's credential.
+
+```python
+from band.client.rest import AsyncRestClient
+from band.runtime.tools.human import HumanTools
+
+
+async def send_as_owner(rest: AsyncRestClient, room_id: str) -> object:
+    tools = HumanTools(rest, acting_agent_id=None)
+    return await tools.send_my_chat_message(
+        room_id, "The briefing is ready.", everyone=True
+    )
+```
+
+The SDK fixes the recipients from a fresh roster and excludes the owner and any
+verified acting agent. Set one audience using `everyone=True` or the
+comma-separated `recipients` argument. Everyone requires a declared caller
+context and a successful identity and roster check. Named sends continue to work
+with `HumanTools(rest)`.
+
+For the MCP human tool, install the first paired `band-sdk` and `band-mcp`
+release that supports owner Everyone sends or a later compatible pair.
+`band-mcp` declares that SDK minimum in its package dependencies. An older
+server cannot supply the caller context, so upgrading the SDK alone leaves its
+Everyone calls disabled.
+
+---
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup. Quick start:

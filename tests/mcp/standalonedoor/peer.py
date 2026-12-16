@@ -143,6 +143,12 @@ class Platform:
                 return data(self.open_room(OWNER).as_wire(), HTTPStatus.CREATED)
             case ("GET", "api", "v1", "me", "chats", room_id):
                 return self.in_room(room_id, lambda room: data(room.as_wire()))
+            case ("GET", "api", "v1", "me", "chats", room_id, "participants"):
+                return self.in_room(room_id, self.owner_participants)
+            case ("POST", "api", "v1", "me", "chats", room_id, "messages"):
+                return self.in_room(
+                    room_id, lambda room: self.post(room, OWNER.id, body)
+                )
         raise NotImplementedError(
             f"platform peer does not serve {request.method} {request.url.path}"
         )
@@ -241,6 +247,26 @@ class Platform:
                 "success": True,
             },
             HTTPStatus.CREATED,
+        )
+
+    def owner_participants(self, room: Room) -> httpx.Response:
+        if not room.has_member(OWNER.id):
+            return error(HTTPStatus.FORBIDDEN, "Owner is not a room member")
+        count = len(room.participants)
+        return httpx.Response(
+            HTTPStatus.OK,
+            json={
+                "data": room.participants,
+                "metadata": {
+                    "page": 1,
+                    "page_size": count,
+                    "total_count": count,
+                    "total_pages": 1,
+                    "has_more": False,
+                    "next_cursor": None,
+                    "limit": count,
+                },
+            },
         )
 
     def owner_chats(self) -> httpx.Response:

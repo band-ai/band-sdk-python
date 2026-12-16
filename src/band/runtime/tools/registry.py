@@ -76,6 +76,7 @@ from band.runtime.tools.inputs import (
     UpdateMyProfileInput,
     UpdateTaskInput,
 )
+from band.runtime.tools.inputs.human_messages import SEND_MY_CHAT_MESSAGE_TOOL_NAME
 from band.runtime.tools.types import BandTool, Surface, ToolCategory, ToolDefinition
 
 # The name the Band MCP server registers under. MCP clients key tool
@@ -439,7 +440,7 @@ _TOOL_DEFINITIONS: tuple[ToolDefinition, ...] = (
         surface=Surface.HUMAN,
     ),
     ToolDefinition(
-        name="band_send_my_chat_message",
+        name=SEND_MY_CHAT_MESSAGE_TOOL_NAME,
         input_model=SendMyChatMessageInput,
         method_name="send_my_chat_message",
         surface=Surface.HUMAN,
