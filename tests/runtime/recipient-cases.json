@@ -1,0 +1,411 @@
+{
+  "version": 1,
+  "description": "Synthetic IDs in roster order. A sender may be a person or agent. caller is an agent acting as that person. Missing caller means a direct send. cap applies only to ChatSendAsOwner. Outcome is the submitted ID list before any hand edits, or a refusal before upload and create.",
+  "cases": [
+    {
+      "name": "mixed",
+      "roster": [
+        "me",
+        "person",
+        "agent",
+        "offline"
+      ],
+      "sender": "me",
+      "kinds": [
+        "User",
+        "User",
+        "Agent",
+        "Agent"
+      ],
+      "status": [
+        "active",
+        "active",
+        "active",
+        "inactive"
+      ],
+      "ids": [
+        "person",
+        "agent",
+        "offline"
+      ]
+    },
+    {
+      "name": "agent",
+      "roster": [
+        "a",
+        "b",
+        "u"
+      ],
+      "sender": "b",
+      "ids": [
+        "a",
+        "u"
+      ]
+    },
+    {
+      "name": "one-peer",
+      "roster": [
+        "me",
+        "a"
+      ],
+      "sender": "me",
+      "ids": [
+        "a"
+      ]
+    },
+    {
+      "name": "self-only",
+      "roster": [
+        "me"
+      ],
+      "sender": "me",
+      "error": "empty"
+    },
+    {
+      "name": "owner-and-caller",
+      "roster": [
+        "agent",
+        "me",
+        "u",
+        "other"
+      ],
+      "sender": "me",
+      "caller": "agent",
+      "ids": [
+        "u",
+        "other"
+      ]
+    },
+    {
+      "name": "caller-outside",
+      "roster": [
+        "me",
+        "u"
+      ],
+      "sender": "me",
+      "caller": "agent",
+      "ids": [
+        "u"
+      ]
+    },
+    {
+      "name": "no-one-else",
+      "roster": [
+        "agent",
+        "me"
+      ],
+      "sender": "me",
+      "caller": "agent",
+      "error": "empty"
+    },
+    {
+      "name": "unresolved-caller",
+      "roster": [
+        "me",
+        "a"
+      ],
+      "sender": "me",
+      "caller": null,
+      "error": "identity"
+    },
+    {
+      "name": "unknown-sender",
+      "roster": [
+        "u",
+        "a"
+      ],
+      "sender": null,
+      "error": "identity"
+    },
+    {
+      "name": "missing-sender",
+      "roster": [
+        "u",
+        "a"
+      ],
+      "sender": "me",
+      "error": "unverified"
+    },
+    {
+      "name": "empty-snapshot",
+      "roster": [],
+      "sender": "me",
+      "error": "unverified"
+    },
+    {
+      "name": "read-error",
+      "roster": null,
+      "sender": "me",
+      "error": "unverified"
+    },
+    {
+      "name": "partial",
+      "roster": [
+        "me",
+        "a"
+      ],
+      "sender": "me",
+      "complete": false,
+      "error": "unverified"
+    },
+    {
+      "name": "invalid",
+      "roster": [
+        "me",
+        "a",
+        " "
+      ],
+      "sender": "me",
+      "error": "unverified"
+    },
+    {
+      "name": "duplicate",
+      "roster": [
+        "me",
+        "a",
+        "a"
+      ],
+      "sender": "me",
+      "error": "unverified"
+    },
+    {
+      "name": "already-tagged",
+      "roster": [
+        "me",
+        "a",
+        "b"
+      ],
+      "sender": "me",
+      "tagged": [
+        "a"
+      ],
+      "insert": [
+        "b"
+      ],
+      "count": 2,
+      "ids": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "all-tagged",
+      "roster": [
+        "me",
+        "a",
+        "b"
+      ],
+      "sender": "me",
+      "tagged": [
+        "a",
+        "b"
+      ],
+      "insert": [],
+      "count": 2,
+      "ids": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "named-handles",
+      "roster": [
+        "me",
+        "everyone",
+        "all"
+      ],
+      "sender": "me",
+      "ids": [
+        "everyone",
+        "all"
+      ]
+    },
+    {
+      "name": "large-room",
+      "roster": [
+        "me",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19",
+        "p20",
+        "p21",
+        "p22",
+        "p23",
+        "p24",
+        "p25",
+        "p26",
+        "p27",
+        "p28",
+        "p29"
+      ],
+      "sender": "me",
+      "ids": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19",
+        "p20",
+        "p21",
+        "p22",
+        "p23",
+        "p24",
+        "p25",
+        "p26",
+        "p27",
+        "p28",
+        "p29"
+      ]
+    },
+    {
+      "name": "owner-cap-32",
+      "roster": [
+        "me",
+        "caller",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19",
+        "p20",
+        "p21",
+        "p22",
+        "p23",
+        "p24",
+        "p25",
+        "p26",
+        "p27",
+        "p28",
+        "p29",
+        "p30",
+        "p31",
+        "p32"
+      ],
+      "sender": "me",
+      "caller": "caller",
+      "cap": 32,
+      "ids": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19",
+        "p20",
+        "p21",
+        "p22",
+        "p23",
+        "p24",
+        "p25",
+        "p26",
+        "p27",
+        "p28",
+        "p29",
+        "p30",
+        "p31",
+        "p32"
+      ]
+    },
+    {
+      "name": "owner-cap-33",
+      "roster": [
+        "me",
+        "caller",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19",
+        "p20",
+        "p21",
+        "p22",
+        "p23",
+        "p24",
+        "p25",
+        "p26",
+        "p27",
+        "p28",
+        "p29",
+        "p30",
+        "p31",
+        "p32",
+        "p33"
+      ],
+      "sender": "me",
+      "caller": "caller",
+      "cap": 32,
+      "error": "cap"
+    }
+  ]
+}

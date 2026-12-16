@@ -174,8 +174,11 @@ class ToolContract:
 # string/int/bool field has nothing here worth pinning.
 CONTRACTS: dict[str, ToolContract] = {
     "band_send_message": ToolContract(
-        required=frozenset({"content", "mentions"}),
-        fields={"mentions": FieldContract(type="array", item_type="string")},
+        required=frozenset({"content"}),
+        fields={
+            "mentions": FieldContract(type="array", item_type="string"),
+            "everyone": FieldContract(type="boolean", nullable=True),
+        },
     ),
     "band_send_event": ToolContract(
         required=frozenset({"content", "message_type"}),
@@ -352,30 +355,4 @@ def _assert_tool_matches(
         assert field_name in shape["properties"], f"{name}.{field_name}: field missing"
         _assert_field_matches(
             name, field_name, shape["properties"][field_name], expected
-        )
-
-
-async def test_full_profile_matches_contract() -> None:
-    """Every curated tool, plus every room-bound tool, advertises the shape
-    its real Pydantic model/StrEnum sources define."""
-    live = await _current_schemas("full")
-    for name in sorted(_ROOM_BOUND_TOOL_NAMES_IN_BAND_MCP | CONTRACTS.keys()):
-        _assert_tool_matches(
-            name,
-            live[name],
-            CONTRACTS.get(name, ToolContract()),
-            chat_id_expected=name in _ROOM_BOUND_TOOL_NAMES_IN_BAND_MCP,
-        )
-
-
-async def test_pinned_profile_hides_chat_id_and_matches_contract() -> None:
-    """Pinned mode hides chat_id from every room-bound tool it advertises,
-    without disturbing any other declared field."""
-    live = await _current_schemas("pinned")
-    for name in sorted(_ROOM_BOUND_TOOL_NAMES_IN_BAND_MCP):
-        _assert_tool_matches(
-            name,
-            live[name],
-            CONTRACTS.get(name, ToolContract()),
-            chat_id_expected=False,
         )

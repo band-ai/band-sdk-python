@@ -46,6 +46,45 @@ def mentioning(who: Identity, content: str) -> dict[str, Any]:
 
 @pytest.mark.usefixtures("platform")
 class TestAgentDoor:
+    async def test_everyone_matches_an_explicit_control(
+        self, platform: Platform
+    ) -> None:
+        async with standalone_door() as door:
+            room_id = await call(door, "band_create_chatroom")
+            platform.join(room_id, OWNER)
+            platform.join(room_id, COLLEAGUE)
+            arguments = {"chat_id": room_id, "content": "Hi @everyone"}
+
+            everyone = await call(door, "band_send_message", **arguments, everyone=True)
+            control = await call(
+                door,
+                "band_send_message",
+                **arguments,
+                mentions=[OWNER.id, COLLEAGUE.id],
+            )
+
+        recipients = [
+            {"id": member.id, "handle": member.handle, "name": member.name}
+            for member in (OWNER, COLLEAGUE)
+        ]
+        mentions = [
+            {"id": member.id, "handle": member.handle} for member in (OWNER, COLLEAGUE)
+        ]
+        assert everyone == {
+            "id": message_id(0),
+            "recipients": recipients,
+            "success": True,
+        }
+        assert control == {
+            "id": message_id(1),
+            "recipients": recipients,
+            "success": True,
+        }
+        assert platform.rooms[room_id].messages == [
+            {"id": message_id(index), "content": "Hi @everyone", "mentions": mentions}
+            for index in range(2)
+        ]
+
     async def test_lookup_peers_lists_only_peers_outside_the_room(self) -> None:
         async with standalone_door() as door:
             room_id = await call(door, "band_create_chatroom")

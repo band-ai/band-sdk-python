@@ -15,6 +15,7 @@ from typing import Annotated, Any, Literal, get_args, get_origin
 
 import parlant.sdk as p
 from parlant.core.tools import ToolParameterOptions, ToolResult
+from pydantic import BaseModel
 
 from band.integrations.parlant.guard import guard_failures
 from band.integrations.parlant.sessiontools import CONTEXT_PARAMETER
@@ -31,6 +32,7 @@ class BandToolSpec:
     extra_doc: str = ""
     param_notes: Mapping[str, str] = field(default_factory=dict)
     mention_hints: bool = False
+    input_model: type[BaseModel] | None = None
 
     @property
     def name(self) -> str:
@@ -43,6 +45,7 @@ def band_tool(
     extra_doc: str = "",
     param_notes: Mapping[str, str] | None = None,
     mention_hints: bool = False,
+    input_model: type[BaseModel] | None = None,
 ) -> Callable[[Callable[..., Any]], BandToolSpec]:
     """Declare a Band tool function's spec; ``build_band_tool`` builds its entry.
 
@@ -57,6 +60,7 @@ def band_tool(
             extra_doc=extra_doc,
             param_notes=dict(param_notes or {}),
             mention_hints=mention_hints,
+            input_model=input_model,
         )
 
     return declare
@@ -68,7 +72,10 @@ def build_band_tool(spec: BandToolSpec) -> Any:
         spec.func, failure=spec.failure, mention_hints=spec.mention_hints
     )
     wrapper.__signature__ = _described_signature(spec)  # type: ignore[attr-defined]
-    wrapper.__doc__ = get_tool_description(spec.name).rstrip() + spec.extra_doc
+    description = spec.input_model.__doc__ if spec.input_model else None
+    wrapper.__doc__ = (
+        description or get_tool_description(spec.name)
+    ).rstrip() + spec.extra_doc
     # Turn-settling tools need Parlant's explicit applicability check.
     return p.tool(consequential=turn_effect(spec.name).did_work)(wrapper)
 
@@ -92,7 +99,7 @@ def _described_signature(spec: BandToolSpec) -> inspect.Signature:
     ``Annotated[T, ToolParameterOptions(description=...)]``.
     """
     signature = inspect.signature(spec.func, eval_str=True)
-    model = resolve_tool_model(spec.name)
+    model = spec.input_model or resolve_tool_model(spec.name)
     if model is None:
         return signature
     return signature.replace(

@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError, create
 from band.core.exceptions import InvalidToolArgumentsError
 from band.core.tool_filter import sanitize_tool_schema
 from band.runtime.tools.registry import TOOL_MODELS
+from band.runtime.tools.types import BandTool
 
 # URL-safe base64 preserves binary bytes, including non-UTF-8 content.
 _JSON_VALUE = TypeAdapter(Any, config=ConfigDict(ser_json_bytes="base64"))
@@ -150,6 +151,7 @@ def platform_args_schema(
     name: str,
     *,
     validators: dict[str, Any] | None = None,
+    input_model: type[BaseModel] | None = None,
 ) -> type[BaseModel]:
     """Return the master input model for ``name`` as a framework args schema.
 
@@ -159,7 +161,7 @@ def platform_args_schema(
     an adapter needing different *text* has a modeling problem to fix on the
     master, not a formatting one to patch locally.
     """
-    model = resolve_tool_model(name)
+    model = input_model or resolve_tool_model(name)
     if model is None:
         raise KeyError(name)
     if validators:
@@ -196,7 +198,10 @@ def validate_tool_arguments(
             format_tool_validation_error(tool_name, error)
         ) from error
 
-    return validated.model_dump(exclude_none=True)
+    kwargs = validated.model_dump(exclude_none=True)
+    if tool_name == BandTool.SEND_MESSAGE and kwargs.get("everyone") is False:
+        del kwargs["everyone"]
+    return kwargs
 
 
 @dataclass(frozen=True)

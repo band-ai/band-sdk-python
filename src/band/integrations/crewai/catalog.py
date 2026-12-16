@@ -30,6 +30,7 @@ from band.runtime.tools import (
     serialize_tool_result,
     validate_tool_arguments,
 )
+from band.runtime.tools.inputs.chat import NamedSendMessageInput
 
 # --- Rendering a tool result as the text CrewAI hands the model ---
 
@@ -220,6 +221,7 @@ def normalize_mentions_lenient(value: Any) -> list[str]:
 
 SEND_MESSAGE_ARGS_SCHEMA: type[BaseModel] = platform_args_schema(
     BandTool.SEND_MESSAGE,
+    input_model=NamedSendMessageInput,
     validators={
         "normalize_mentions": field_validator("mentions", mode="before")(
             staticmethod(normalize_mentions_lenient)

@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from band_sdk_core import no_reply_tool
-from pydantic import AliasChoices, BaseModel, Field, field_validator
+from pydantic import AliasChoices, BaseModel, Field, StrictBool, field_validator
 
 from band.core.content import BLANK_CONTENT_ERROR, has_visible_content
 from band.core.types import EventMessageType
@@ -19,6 +19,11 @@ MENTION_GUIDANCE = (
     "handles from the room roster. Band displays their names automatically. "
     "Write `content` as a clear, natural message, using names and formatting where "
     "they add meaning and avoiding redundant recipient labels."
+)
+
+EVERYONE_DESCRIPTION = (
+    "Address every other member of this room, people and agents. "
+    "Recipients are fixed when you send. Do not combine with mentions."
 )
 
 
@@ -35,7 +40,7 @@ def require_visible_content(value: str) -> str:
     return value
 
 
-class SendMessageInput(BaseModel):
+class NamedSendMessageInput(BaseModel):
     """Send a message to the chat room.
 
     Use this to respond to users or other agents. At least one recipient is required
@@ -49,6 +54,20 @@ class SendMessageInput(BaseModel):
     )
 
     _validate_content = field_validator("content")(require_visible_content)
+
+
+class SendMessageInput(NamedSendMessageInput):
+    """Send a message to the chat room.
+
+    Use this to respond to users or other agents. Address at least one recipient
+    in mentions, or set everyone to address the whole room.
+    """
+
+    mentions: list[str] = Field(
+        default_factory=list,
+        description=f"Participants to address. Required unless everyone is set. {MENTION_GUIDANCE}",
+    )
+    everyone: StrictBool | None = Field(default=None, description=EVERYONE_DESCRIPTION)
 
 
 class SendEventInput(BaseModel):
