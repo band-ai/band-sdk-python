@@ -530,7 +530,10 @@ async def _send_room_file(
             "content": file_content_placeholder(len(content.encode("utf-8"))),
         },
     )
-    result = await call.tools.send_room_file(**args)
+    audience = {"everyone": True} if args.get("everyone") is True else {}
+    result = await call.tools.send_room_file(
+        args["content"], args["filename"], args["caption"], args["mentions"], **audience
+    )
     await call.reporter.report_result(call.tools, BandTool.SEND_ROOM_FILE, result)
     return result
 
