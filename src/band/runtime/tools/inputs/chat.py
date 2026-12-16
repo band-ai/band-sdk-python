@@ -6,10 +6,17 @@ description, and each ``Field(description=...)`` is an argument description.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from band_sdk_core import no_reply_tool
-from pydantic import AliasChoices, BaseModel, Field, StrictBool, field_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    Field,
+    StrictBool,
+    field_validator,
+    model_validator,
+)
 
 from band.core.content import BLANK_CONTENT_ERROR, has_visible_content
 from band.core.types import EventMessageType
@@ -68,6 +75,14 @@ class SendMessageInput(NamedSendMessageInput):
         description=f"Participants to address. Required unless everyone is set. {MENTION_GUIDANCE}",
     )
     everyone: StrictBool | None = Field(default=None, description=EVERYONE_DESCRIPTION)
+
+    @model_validator(mode="after")
+    def require_audience(self) -> Self:
+        # An explicit empty mentions array follows the ordinary send path, which
+        # can report which handles are available in the room.
+        if self.everyone is not True and "mentions" not in self.model_fields_set:
+            raise ValueError("mentions is required unless everyone is set")
+        return self
 
 
 class SendEventInput(BaseModel):

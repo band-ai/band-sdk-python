@@ -99,11 +99,8 @@ class SendDeduplication:
         if (existing := self._in_flight.get(key)) is not None:
             task = existing[1]
         else:
-            send = (
-                tools.send_message(content, mentions, everyone=True)
-                if everyone
-                else tools.send_message(content, mentions)
-            )
+            audience = {"everyone": True} if everyone else {}
+            send = tools.send_message(content, mentions, **audience)
             task = asyncio.create_task(send)
             self._in_flight[key] = (now, task)
             task.add_done_callback(partial(self._finish, key, now))
