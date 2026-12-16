@@ -163,6 +163,8 @@ def _note_successful_post(
 
 def _describe_post(arguments: Mapping[str, Any]) -> str:
     content = arguments.get("content", "")
+    if arguments.get("everyone") is True:
+        return f"(to everyone) {content}"
     if mentions := " ".join(arguments.get("mentions") or []):
         return f"(to {mentions}) {content}"
     return content
@@ -191,7 +193,7 @@ def _platform_tool(
         # would leave tool.name a BandTool instance at runtime, not the str
         # the field is typed as.
         name: str = str(spec.name)
-        description: str = spec.args_schema.__doc__ or get_tool_description(spec.name)
+        description: str = get_tool_description(spec.name)
         args_schema: type[BaseModel] = spec.args_schema
         cache_function: Any = _no_cache
         # Otherwise CrewAI re-asks after a decline until its repeat guard fails

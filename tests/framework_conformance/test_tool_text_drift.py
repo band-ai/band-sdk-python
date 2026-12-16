@@ -18,7 +18,6 @@ from collections.abc import Iterable
 import pytest
 
 from band.runtime.tools import TOOL_MODELS
-from band.runtime.tools.inputs.chat import NamedSendMessageInput
 from tests.framework_configs.adapters import ADAPTER_CONFIGS, AdapterConfig
 
 # Probes are wired per lane (CrewAI only builds tools where crewai is
@@ -52,13 +51,7 @@ class TestToolTextDrift:
             "A probe must report platform tools only."
         )
         assert advertised, f"{config.display_name} probe advertised no tools"
-        expected = master_arg_text(advertised)
-        if config.framework_id == "crewai" and "band_send_message" in expected:
-            expected["band_send_message"] = {
-                arg: field.description
-                for arg, field in NamedSendMessageInput.model_fields.items()
-            }
-        assert advertised == expected
+        assert advertised == master_arg_text(advertised)
 
     def test_some_adapter_is_probed(self) -> None:
         """A lane where every probe silently vanished would pass vacuously."""

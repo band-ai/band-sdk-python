@@ -64,6 +64,7 @@ class TestParlantJobCoverage:
             Path("tests/integrations/parlant/test_chattools.py"),
             Path("tests/integrations/parlant/test_contacttools.py"),
             Path("tests/integrations/parlant/test_customtools.py"),
+            Path("tests/integrations/parlant/test_everyone_schema.py"),
             Path("tests/integrations/parlant/test_filetools.py"),
             Path("tests/integrations/parlant/test_guard.py"),
             Path("tests/integrations/parlant/activity/test_execution.py"),

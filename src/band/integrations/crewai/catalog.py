@@ -20,6 +20,7 @@ from pydantic import BaseModel, field_validator
 from band.core.protocols import AgentToolsProtocol
 from band.core.task_types import TaskAssignmentStatus, TaskLifecycleState, TaskListState
 from band.integrations.crewai.reporting import CrewAIToolReporter
+from band.runtime.participants import refuse_mixed_audience
 from band.runtime.toolactivity import tool_activity
 from band.runtime.tools import (
     BandTool,
@@ -30,7 +31,6 @@ from band.runtime.tools import (
     serialize_tool_result,
     validate_tool_arguments,
 )
-from band.runtime.tools.inputs.chat import NamedSendMessageInput
 
 # --- Rendering a tool result as the text CrewAI hands the model ---
 
@@ -221,7 +221,6 @@ def normalize_mentions_lenient(value: Any) -> list[str]:
 
 SEND_MESSAGE_ARGS_SCHEMA: type[BaseModel] = platform_args_schema(
     BandTool.SEND_MESSAGE,
-    input_model=NamedSendMessageInput,
     validators={
         "normalize_mentions": field_validator("mentions", mode="before")(
             staticmethod(normalize_mentions_lenient)
@@ -262,26 +261,36 @@ def _posted_file_args(args: dict[str, Any]) -> dict[str, Any]:
     reports=False,
 )
 async def _send_message(
-    call: Invocation, *, content: str = "", mentions: Any = None
+    call: Invocation,
+    *,
+    content: str = "",
+    mentions: Any = None,
+    everyone: bool | None = None,
 ) -> Any:
     """Post a message, unless the reporter owns delivery (and its events) itself."""
-    # Normalized here too, not just in the schema: _run is also called
-    # directly, bypassing args_schema validation.
-    mention_list = normalize_mentions_lenient(mentions)
+    # Direct _run calls bypass CrewAI's args_schema validation.
+    args = validate_tool_arguments(
+        BandTool.SEND_MESSAGE,
+        SEND_MESSAGE_ARGS_SCHEMA,
+        {"content": content, "mentions": mentions, "everyone": everyone},
+    )
+    mention_list = args["mentions"]
+    everyone = args.get("everyone") is True
+    refuse_mixed_audience(mention_list, everyone)
+    audience = {"everyone": True} if everyone else {}
     delivery = getattr(call.reporter, "execute_send_message", None)
     if callable(delivery):
-        deliver = cast(
-            Callable[[AgentToolsProtocol, str, list[str]], Awaitable[None]], delivery
-        )
-        await deliver(call.tools, content, mention_list)
+        response = await delivery(call.tools, content, mention_list, **audience)
     else:
-        await call.reporter.report_call(
+        await call.reporter.report_call(call.tools, BandTool.SEND_MESSAGE, args)
+        response = await call.tools.send_message(content, mention_list, **audience)
+        await call.reporter.report_result(
             call.tools,
             BandTool.SEND_MESSAGE,
-            {"content": content, "mentions": mention_list},
+            serialize_tool_result(response) if everyone else "success",
         )
-        await call.tools.send_message(content, mention_list)
-        await call.reporter.report_result(call.tools, BandTool.SEND_MESSAGE, "success")
+    if everyone and isinstance(receipt := serialize_tool_result(response), dict):
+        return succeeded("Message sent", recipients=receipt.get("recipients", []))
     return succeeded("Message sent")
 
 

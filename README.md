@@ -1090,6 +1090,8 @@ For a multi-framework collaboration demo that puts CrewAI agents and A2A-bridged
 | **Editor ACP** | `band-acp --agent-id ID --api-key KEY` |
 | **Store memory** | `band_store_memory(content, system, type, segment, thought)` |
 
+CrewAI and CrewAI Flow sub-crews accept `everyone` on the message tool. Parlant's message tool requires its usual comma-separated mentions because Parlant coerces Boolean arguments before the SDK can validate them.
+
 ---
 
 ## Contributing

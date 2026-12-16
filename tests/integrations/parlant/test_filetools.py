@@ -11,6 +11,7 @@ import pytest
 from band.core.exceptions import BandToolError
 from band.integrations.parlant.tools import create_parlant_tools
 from band.runtime.tools import DEFAULT_FILE_CAPTION, MISSING_MENTIONS_ERROR
+from band.runtime.tools.agent import AgentTools
 from band.testing import FakeAgentTools
 from tests.integrations.parlant.enginecontext import bind_engine_tools
 from tests.integrations.parlant.helpers import SESSION_ID
@@ -21,6 +22,31 @@ pytest.importorskip("parlant.sdk")  # real @p.tool schemas; dev-parlant venv onl
 
 class TestFileTools:
     """Drives the real file tools built by ``create_parlant_tools``."""
+
+    async def test_send_room_file_error_hint_has_one_period(
+        self,
+        parlant_tools: dict[str, Any],
+        mock_rest_client: MagicMock,
+        mock_context: Any,
+    ) -> None:
+        tools = AgentTools(
+            "room",
+            mock_rest_client,
+            [seeded_participant("alice", handle="alice")],
+            agent_id="self",
+        )
+        await bind_engine_tools(mock_context.session_id, tools)
+
+        result = await parlant_tools["band_send_room_file"](
+            mock_context, "body", "café.txt", "alice", ""
+        )
+
+        assert (
+            "Rename the file and try again. Available handles: ['alice']."
+            in result.data
+        )
+        mock_rest_client.agent_api_files.upload_agent_chat_file.assert_not_awaited()
+        mock_rest_client.agent_api_messages.create_agent_chat_message.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_list_room_files_returns_formatted_list(
