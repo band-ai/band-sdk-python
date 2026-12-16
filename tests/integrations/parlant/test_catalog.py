@@ -13,16 +13,22 @@ from band.integrations.parlant.tools import create_parlant_tools
 from band.runtime.tools import (
     TASK_TOOL_NAMES,
     TOOL_MODELS,
+    BandTool,
     ListContactRequestsInput,
     ToolCategory,
     get_band_tool_category,
 )
 from band.runtime.tools.inputs.chat import NamedSendMessageInput
+from band.runtime.tools.inputs.files import NamedSendRoomFileInput
 from tests.adapters.parlant.helpers import LOOKUP
 
 pytest.importorskip("parlant.sdk")  # real @p.tool schemas; dev-parlant venv only
 
-_PARLANT_MODELS = {**TOOL_MODELS, "band_send_message": NamedSendMessageInput}
+_PARLANT_MODELS = {
+    **TOOL_MODELS,
+    BandTool.SEND_MESSAGE: NamedSendMessageInput,
+    BandTool.SEND_ROOM_FILE: NamedSendRoomFileInput,
+}
 
 
 class TestCreateParlantTools:

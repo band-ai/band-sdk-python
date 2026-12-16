@@ -198,7 +198,10 @@ def validate_tool_arguments(
         ) from error
 
     kwargs = validated.model_dump(exclude_none=True)
-    if tool_name == BandTool.SEND_MESSAGE and kwargs.get("everyone") is False:
+    if (
+        tool_name in {BandTool.SEND_MESSAGE, BandTool.SEND_ROOM_FILE}
+        and kwargs.get("everyone") is False
+    ):
         del kwargs["everyone"]
     return kwargs
 

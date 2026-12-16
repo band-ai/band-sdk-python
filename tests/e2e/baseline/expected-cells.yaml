@@ -231,6 +231,10 @@ smoke/behavior/test_duplicate_start.py:
     pass: [anthropic]
 smoke/behavior/test_everyone_mentions.py::TestEveryoneMentions:
   test_send_message_addresses_everyone_but_sender: core
+  test_send_room_file_addresses_everyone_but_sender:
+    na:
+    - reason: E2E_FILE_TRANSFER is not true (ff_file_transfer is on-prem-only)
+      adapters: [suite]
 smoke/behavior/test_failure_continuation.py::TestFailureContinuation:
   test_a_failed_original_retries_only_after_its_write_is_confirmed: core
   test_confirmed_failure_permits_a_successful_retry: core

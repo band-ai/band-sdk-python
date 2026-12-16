@@ -1547,6 +1547,8 @@ class AgentTools(AgentToolsProtocol):
         filename: str,
         caption: str = "",
         mentions: list[str] | None = None,
+        *,
+        everyone: bool = False,
     ) -> dict[str, Any]:
         """
         Upload text content as a file and share it in the current room.
@@ -1561,6 +1563,7 @@ class AgentTools(AgentToolsProtocol):
                 even on an attachment-only post.
             mentions: Participant handles to @mention, same format as
                 band_send_message.
+            everyone: Address every other room member from a fresh roster.
 
         Returns:
             Dict with the created attachment's metadata and the posted
@@ -1582,10 +1585,8 @@ class AgentTools(AgentToolsProtocol):
                 f"{MAX_SEND_CONTENT_BYTES}-byte limit for band_send_room_file. "
                 "Send shorter content."
             )
-        # Resolve before uploading: sharing the file is a send_message call,
-        # so a missing/unresolvable mention must fail before the upload,
-        # not after it leaves an orphaned attachment nothing points at.
-        resolved_mentions = self._resolve_required_mentions(mentions)
+        # Fix the recipient IDs before upload so a refused audience has no side effects.
+        resolved_mentions = await self._resolve_audience(mentions, everyone=everyone)
         sha256 = hashlib.sha256(body).hexdigest()
 
         try:

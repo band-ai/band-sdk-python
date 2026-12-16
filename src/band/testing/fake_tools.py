@@ -413,15 +413,7 @@ class FakeAgentTools:
         *,
         everyone: bool = False,
     ) -> MessageSentResponse | None:
-        refuse_mixed_audience(mentions, everyone)
-        if everyone:
-            roster = await self.get_participants_snapshot()
-            mentions = [
-                {"id": participant.id, "handle": participant.handle or ""}
-                for participant in everyone_except(
-                    roster, set(), sender_id=self.agent_id
-                )
-            ]
+        mentions = await self._resolve_audience(mentions, everyone=everyone)
         if self.send_message_error is not None:
             raise self.send_message_error
         self._require_mentions(mentions)
@@ -460,6 +452,18 @@ class FakeAgentTools:
                     available_mention_handles(self._participants, self.agent_id),
                 )
             )
+
+    async def _resolve_audience(
+        self, mentions: list[str] | list[dict[str, str]] | None, *, everyone: bool
+    ) -> list[str] | list[dict[str, str]] | None:
+        refuse_mixed_audience(mentions, everyone)
+        if not everyone:
+            return mentions
+        roster = await self.get_participants_snapshot()
+        return [
+            {"id": participant.id, "handle": participant.handle or ""}
+            for participant in everyone_except(roster, set(), sender_id=self.agent_id)
+        ]
 
     def _record_message(
         self, content: str, mentions: list[str] | list[dict[str, str]] | None
@@ -971,13 +975,16 @@ class FakeAgentTools:
         filename: str,
         caption: str = "",
         mentions: list[str] | None = None,
+        *,
+        everyone: bool = False,
     ) -> dict[str, Any]:
         """Store the file and post it as a message, in the real tool's order:
         mentions are validated before the file is recorded, so a rejected
         call leaves no orphaned upload behind. A caption with no visible
         characters falls back to the default -- the send would refuse it
         otherwise, leaving nothing to report a message id from."""
-        self._require_mentions(mentions)
+        resolved_mentions = await self._resolve_audience(mentions, everyone=everyone)
+        self._require_mentions(resolved_mentions)
         if not has_visible_content(caption):
             caption = DEFAULT_FILE_CAPTION.format(filename=filename)
         body = content.encode("utf-8")
@@ -990,8 +997,8 @@ class FakeAgentTools:
             has_thumb=False,
             available=True,
         ).model_dump()
-        message = self._record_message(caption, mentions)
         self.files.append(attachment)
+        message = self._record_message(caption, resolved_mentions)
         return {"attachment": deepcopy(attachment), "message_id": message.id}
 
     def _find_task(self, id: str) -> dict[str, Any]:

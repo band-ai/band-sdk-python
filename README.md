@@ -542,6 +542,9 @@ The table below is the agent tool surface exposed to LLM adapters. Framework ada
 | **Chat**     | `band_send_message`, `band_send_event`, `band_create_chatroom`, `band_add_participant`, `band_remove_participant`, `band_get_participants`, `band_lookup_peers` | Communicate in rooms, find peers, and manage participants |
 | **Contacts** | `band_list_contacts`, `band_add_contact`, `band_remove_contact`, `band_list_contact_requests`, `band_respond_contact_request` | Review and manage contact relationships |
 | **Memory**   | `band_list_memories`, `band_store_memory`, `band_get_memory`, `band_supersede_memory`, `band_archive_memory` | Store and retrieve agent memory. Requires an Enterprise workspace with memory enabled |
+| **Files**    | `band_list_room_files`, `band_read_room_file`, `band_send_room_file` | Share and read room files. Requires an on-premises deployment with `ff_file_transfer` enabled |
+
+`AgentTools.send_room_file(..., everyone=True)` shares a file with every other room member. The SDK resolves the recipients before uploading. File-enabled adapters that use the shared tool schema, including the embedded MCP server and CrewAI, accept the same flag on `band_send_room_file` when `Capability.FILES` is enabled. Parlant 3.3.2 supports named file recipients only. Room file tools are available through the embedded server and are absent from the standalone `band-mcp` CLI.
 
 Enable optional contact and memory tool categories by passing `capabilities=` when you construct an adapter:
 

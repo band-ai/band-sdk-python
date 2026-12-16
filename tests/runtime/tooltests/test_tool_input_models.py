@@ -29,13 +29,18 @@ class TestToolInputModels:
         model = SendMessageInput(content="Hello", mentions=[])
         assert model.mentions == []
 
-    def test_send_room_file_input_requires_mentions(self) -> None:
-        """band_send_room_file posts a message to attach the file, so its
-        schema must require mentions just like SendMessageInput -- an
-        optional-looking field here would let the LLM omit it, upload the
-        file, and only then discover the platform's mention requirement."""
-        with pytest.raises(ValidationError):
-            SendRoomFileInput(content="hi", filename="f.txt")
+    @pytest.mark.parametrize("flag", [{}, {"everyone": True}])
+    def test_send_room_file_input_mentions_optional(
+        self, flag: dict[str, bool]
+    ) -> None:
+        model = SendRoomFileInput(content="hi", filename="f.txt", **flag)
+        assert model.model_dump(exclude_none=True) == {
+            "content": "hi",
+            "filename": "f.txt",
+            "caption": "",
+            "mentions": [],
+            **flag,
+        }
 
     def test_send_room_file_input_accepts_empty_mentions(self) -> None:
         """Present but empty is still valid at the schema level (runtime

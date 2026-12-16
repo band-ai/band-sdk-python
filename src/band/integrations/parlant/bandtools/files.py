@@ -22,6 +22,7 @@ from band.runtime.tools import (
     serialize_tool_result,
     validate_tool_arguments,
 )
+from band.runtime.tools.inputs.files import NamedSendRoomFileInput
 
 
 @band_tool("listing room files")
@@ -82,6 +83,7 @@ async def band_read_room_file(
     extra_doc=SEND_MESSAGE_MENTIONS_NOTE,
     param_notes={"mentions": SEND_MESSAGE_MENTIONS_PARAM_NOTE},
     mention_hints=True,
+    input_model=NamedSendRoomFileInput,
 )
 async def band_send_room_file(
     context: ToolContext,
