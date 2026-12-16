@@ -56,3 +56,4 @@ class TestParticipantsSurfaced:
 
         inp = adapter.received_input
         assert inp.participants_msg == build_participants_message([])
+        assert inp.tools.agent_id == "agent-1"

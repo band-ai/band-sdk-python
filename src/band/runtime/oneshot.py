@@ -543,7 +543,10 @@ class OneShotInvoker:
 
         msg = _build_platform_message(payload, room_id, sender_name, participants)
         tools = AgentTools(
-            room_id=room_id, rest=self._link.rest, participants=participants
+            room_id=room_id,
+            rest=self._link.rest,
+            participants=participants,
+            agent_id=self._agent_id,
         )
         control = getattr(self._adapter, "try_handle_control", None)
         try:

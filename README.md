@@ -427,6 +427,8 @@ Three operational gotchas worth surfacing:
 - **Delayed Events is a GUI toggle, not a manifest field.** For production, enable "Delayed Events" under the app's Event Subscriptions settings so Slack keeps retrying missed events hourly for 24h while the bridge is offline (default is 2h). There is no manifest schema field for it — it must be set manually after the app is created. See the [retry events changelog](https://docs.slack.dev/changelog/2026/02/05/retry-events-feature/).
 - **HTTP vs Socket Mode.** Socket Mode (default) opens a websocket to Slack and works behind any NAT/firewall. HTTP transport needs a public URL that Slack can POST to and requires `SLACK_SIGNING_SECRET`. Both share the same downstream pipeline, so behavior (status indicators, plan blocks, thread backfill, rehydration) is identical.
 
+For Band tools that need the bridge's own identity, turns from a Band room carry the runtime agent ID. Slack-originated turns can verify it on demand through their Band REST client. `slack_send_message` posts directly to the originating Slack thread.
+
 ---
 
 ## How Band Works
