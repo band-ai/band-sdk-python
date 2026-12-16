@@ -33,7 +33,9 @@ from band.runtime.tools import (
     is_image_passthrough_result,
     iter_tool_definitions,
 )
-from band.runtime.tools.schema import is_failed_tool_output
+from band.runtime.tools.inputs.chat import SendMessageInput
+from band.runtime.tools.schema import is_failed_tool_output, validate_tool_arguments
+from band.runtime.tools.types import BandTool
 
 logger = logging.getLogger(__name__)
 
@@ -145,6 +147,12 @@ def agent_tools_to_langchain(
             **kwargs: Any,
         ) -> Any:
             try:
+                # LangChain may materialize the nullable default. Older tools
+                # implementations expect the original named-send arguments.
+                if _tool_name == BandTool.SEND_MESSAGE:
+                    kwargs = validate_tool_arguments(
+                        _tool_name, SendMessageInput, kwargs
+                    )
                 result = await tools.execute_tool_call(_tool_name, kwargs)
                 if is_failed_tool_output(result):
                     raise ToolException(str(result))

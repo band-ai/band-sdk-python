@@ -132,7 +132,9 @@ class Platform:
                     room_id, lambda room: self.add(room, body["participant"])
                 )
             case ("POST", "api", "v1", "agent", "chats", room_id, "messages"):
-                return self.in_room(room_id, lambda room: self.post(room, body))
+                return self.in_room(
+                    room_id, lambda room: self.post(room, AGENT.id, body)
+                )
             case ("GET", "api", "v1", "me", "profile"):
                 return data(self.owner_profile())
             case ("GET", "api", "v1", "me", "chats"):
@@ -212,9 +214,19 @@ class Platform:
         room.participants.append(participant)
         return data(participant, HTTPStatus.CREATED)
 
-    def post(self, room: Room, request: dict[str, Any]) -> httpx.Response:
+    def post(
+        self, room: Room, sender_id: str, request: dict[str, Any]
+    ) -> httpx.Response:
         message = request["message"]
         mentioned = [m["id"] for m in message["mentions"]]
+        if sender_id in mentioned:
+            return error(HTTPStatus.UNPROCESSABLE_ENTITY, "Cannot mention the sender")
+        if len(set(mentioned)) != len(mentioned):
+            return error(HTTPStatus.UNPROCESSABLE_ENTITY, "Duplicate mention")
+        if any(not room.has_member(identity) for identity in mentioned):
+            return error(
+                HTTPStatus.UNPROCESSABLE_ENTITY, "mentioned_participant_not_in_room"
+            )
         posted_id = message_id(len(room.messages))
         room.messages.append({"id": posted_id, **message})
         recipients = [

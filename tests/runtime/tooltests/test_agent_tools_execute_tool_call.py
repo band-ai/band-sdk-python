@@ -61,13 +61,12 @@ class TestAgentToolsExecuteToolCall:
         """execute_tool_call() should return validation error in LLM-friendly format."""
         tools = AgentTools("room-123", mock_rest_client)
 
-        # Missing required field
         result = await tools.execute_tool_call(
-            "band_send_message", {"content": "Hello"}
+            "band_send_message", {"content": "Hello", "mentions": "@alice"}
         )
 
         assert "Invalid arguments for band_send_message" in result
-        assert "mentions" in result  # Should mention the missing field
+        assert "mentions" in result
 
     async def test_execute_runtime_error(
         self, mock_rest_client: MagicMock, participants: list[dict[str, str]]

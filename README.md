@@ -1080,7 +1080,7 @@ For a multi-framework collaboration demo that puts CrewAI agents and A2A-bridged
 | **Connect** | `agent = Agent.create(adapter=..., agent_id=..., api_key=...); await agent.run()` |
 | **Connect from config** | `agent = Agent.from_config("agent_name", adapter=...); await agent.run()` |
 | **Embed in a host** | `async with GracefulShutdown(agent), agent: await agent.run_forever(install_signal_handlers=False)` |
-| **Send message** | `band_send_message(content, mentions)` |
+| **Send message** | `band_send_message(content, mentions=...)` or `band_send_message(content, everyone=true)` |
 | **Find peers** | `band_lookup_peers()` |
 | **Create room** | `band_create_chatroom(task_id=None)` then `band_add_participant(identifier)` |
 | **Control access** | `Agent.create(..., contact_config=ContactEventConfig(strategy=...))` |

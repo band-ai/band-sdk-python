@@ -70,8 +70,10 @@ from band.runtime.capabilities import with_hub_room_contacts
 from band.runtime.context_serialization import context_item_to_dict
 from band.runtime.cycle import TurnScope
 from band.runtime.participants import (
+    everyone_except,
     log_roster_call,
     participant_snapshot,
+    refuse_mixed_audience,
     validate_participants_snapshot,
 )
 from band.runtime.toolactivity import reports_tool_activity, tool_activity
@@ -91,6 +93,7 @@ from band.runtime.turn import records_turn_effects
 
 if TYPE_CHECKING:
     from anthropic.types import ToolParam
+    from band_rest import ListAgentChatParticipantsResponse
 
     from band.client.rest import (
         AsyncRestClient,
@@ -197,7 +200,7 @@ def append_mention_handles_hint(error: str, handles: list[str]) -> str:
     if not handles or _AVAILABLE_HANDLES_MARKER in error:
         return error
     return (
-        f"{error}. {_AVAILABLE_HANDLES_MARKER} {handles}. "
+        f"{error.removesuffix('.')}. {_AVAILABLE_HANDLES_MARKER} {handles}. "
         "Use participant handles from the list."
     )
 
@@ -451,6 +454,7 @@ class AgentTools(AgentToolsProtocol):
         content: str,
         mentions: list[str] | list[dict[str, str]] | None = None,
         *,
+        everyone: bool = False,
         attachment_ids: list[str] | None = None,
     ) -> Any:
         """
@@ -461,6 +465,8 @@ class AgentTools(AgentToolsProtocol):
             mentions: List of participant IDs, handles, or names (strings).
                       SDK resolves them to IDs for the platform.
                       Passing list[dict[str, str]] is deprecated; use list[str] instead.
+            everyone: Address every other member from a fresh room snapshot.
+                      Pass this without named mentions.
             attachment_ids: File ids to show with this message. Not part of the
                       ``band_send_message`` tool schema -- only a Python caller
                       (e.g. ``send_room_file``) can pass this; a tool-dispatched
@@ -488,7 +494,7 @@ class AgentTools(AgentToolsProtocol):
             )
 
         return await self._post_message(
-            content, mentions, attachment_ids=attachment_ids
+            content, mentions, everyone=everyone, attachment_ids=attachment_ids
         )
 
     async def send_notice(
@@ -506,10 +512,11 @@ class AgentTools(AgentToolsProtocol):
         content: str,
         mentions: list[str] | list[dict[str, str]] | None,
         *,
+        everyone: bool = False,
         attachment_ids: list[str] | None = None,
     ) -> Any:
         self._check_post_scope()
-        resolved_mentions = self._resolve_required_mentions(mentions)
+        resolved_mentions = await self._resolve_audience(mentions, everyone=everyone)
 
         logger.debug("Sending message to room %s", self.room_id)
 
@@ -536,6 +543,19 @@ class AgentTools(AgentToolsProtocol):
             )
         except RoomExecutionStoppedError as error:
             self._abort_stopped_post(error)
+
+    async def _resolve_audience(
+        self, mentions: list[str] | list[dict[str, str]] | None, *, everyone: bool
+    ) -> list[dict[str, str]]:
+        refuse_mixed_audience(mentions, everyone)
+        if not everyone:
+            return self._resolve_required_mentions(mentions)
+        sender_id = await self._get_sender_id()
+        roster = await self.get_participants_snapshot()
+        return [
+            {"id": participant.id, "handle": participant.handle or ""}
+            for participant in everyone_except(roster, set(), sender_id=sender_id)
+        ]
 
     async def no_reply(self, reason: str | None = None) -> dict[str, str]:
         """End the turn without posting to the room.
@@ -862,7 +882,7 @@ class AgentTools(AgentToolsProtocol):
             list[dict] by execute_tool_call() at the adapter boundary.
         """
         logger.debug("Getting participants for room %s", self.room_id)
-        participants = await self._request_participants()
+        participants = (await self._request_participants()).data
 
         # Treat ``data is None`` as a transient/unexpected response and preserve
         # the existing cache — every room the agent is in should at minimum
@@ -897,19 +917,32 @@ class AgentTools(AgentToolsProtocol):
         self._participants = refreshed
         return participants
 
-    async def _request_participants(self) -> list[ChatParticipant] | None:
-        response = await self.rest.agent_api_participants.list_agent_chat_participants(
+    async def _request_participants(self) -> ListAgentChatParticipantsResponse:
+        return await self.rest.agent_api_participants.list_agent_chat_participants(
             chat_id=self.room_id,
             request_options=DEFAULT_REQUEST_OPTIONS,
         )
-        return response.data
 
     async def get_participants_snapshot(self) -> list[ChatParticipant]:
         """Read authoritative membership without updating tools or context caches."""
         self._check_post_scope()
-        participants = await self._request_participants()
+        response = await self._request_participants()
         self._check_post_scope()
-        return validate_participants_snapshot(participants)
+        # This endpoint ordinarily returns an unpaginated data array. Refuse an
+        # explicitly truncated response rather than treating one page as the room.
+        metadata = getattr(response, "metadata", None)
+        if getattr(response, "complete", None) is False or (
+            isinstance(metadata, dict)
+            and (
+                metadata.get("complete") is False
+                or metadata.get("has_more") is True
+                or metadata.get("next_cursor")
+                or metadata.get("total_pages", 1) not in (0, 1, None)
+                or metadata.get("total_count") not in (None, len(response.data or []))
+            )
+        ):
+            raise ValueError("Participant snapshot is incomplete")
+        return validate_participants_snapshot(response.data)
 
     # --- Contact management tools ---
 

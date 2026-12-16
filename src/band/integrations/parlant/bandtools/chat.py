@@ -17,6 +17,7 @@ from band.integrations.parlant.mentions import (
 from band.integrations.parlant.sessiontools import require_session_tools
 from band.runtime.toolactivity import tool_activity
 from band.runtime.tools import BandTool, ParticipantAddStatus, serialize_tool_result
+from band.runtime.tools.inputs.chat import NamedSendMessageInput
 
 EVENT_MESSAGE_TYPES: tuple[str, ...] = get_args(EventMessageType)
 
@@ -35,6 +36,7 @@ LOOKUP_PEERS_RETURN_NOTE = (
     extra_doc=SEND_MESSAGE_MENTIONS_NOTE,
     param_notes={"mentions": SEND_MESSAGE_MENTIONS_PARAM_NOTE},
     mention_hints=True,
+    input_model=NamedSendMessageInput,
 )
 async def band_send_message(
     context: ToolContext,

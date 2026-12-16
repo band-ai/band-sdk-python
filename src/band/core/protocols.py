@@ -178,7 +178,11 @@ class AgentToolsProtocol(Protocol):
     """This turn's ledger; every tool call records its effect here."""
 
     async def send_message(
-        self, content: str, mentions: list[str] | list[dict[str, str]] | None = None
+        self,
+        content: str,
+        mentions: list[str] | list[dict[str, str]] | None = None,
+        *,
+        everyone: bool = False,
     ) -> Any:
         """Send a message to the chat room. It counts as the turn's reply."""
         ...

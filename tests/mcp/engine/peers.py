@@ -64,6 +64,15 @@ class ImageFileAgentTools(FakeAgentTools):
         }
 
 
+class NamedOnlyAgentTools(FakeAgentTools):
+    """Represent an external tools implementation with the original signature."""
+
+    async def send_message(
+        self, content: str, mentions: list[str] | list[dict[str, str]] | None = None
+    ) -> Any:
+        return await super().send_message(content, mentions)
+
+
 class HumanResolver:
     """Human-surface dispatch needs no per-room routing -- chat_id (if any)
     stays in ``arguments`` and is passed straight to the fake's method."""

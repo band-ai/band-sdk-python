@@ -17,9 +17,12 @@ from band.runtime.tools import (
     ToolCategory,
     get_band_tool_category,
 )
+from band.runtime.tools.inputs.chat import NamedSendMessageInput
 from tests.adapters.parlant.helpers import LOOKUP
 
 pytest.importorskip("parlant.sdk")  # real @p.tool schemas; dev-parlant venv only
+
+_PARLANT_MODELS = {**TOOL_MODELS, "band_send_message": NamedSendMessageInput}
 
 
 class TestCreateParlantTools:
@@ -65,21 +68,21 @@ class TestCreateParlantTools:
     def test_description_reflects_master_model_edit(self, monkeypatch):
         """A master model docstring edit must reach the Parlant tool description.
 
-        Mutates the actual source (``TOOL_MODELS`` docstrings) rather than
+        Mutates the actual source (the Parlant input models) rather than
         re-deriving the expected text through ``get_tool_description()`` — the
         function under test's own dependency — so this can't pass on a
         hand-written docstring that coincidentally matches today's master text.
         That's the regression this fix closes: Parlant tools used to hand-write
         their own docs instead of reading the master model at all.
         """
-        for name, model in TOOL_MODELS.items():
+        for name, model in _PARLANT_MODELS.items():
             sentinel = f"SENTINEL DOCSTRING FOR {name}"
             monkeypatch.setattr(model, "__doc__", sentinel)
 
         tools = create_parlant_tools()
         checked = 0
         for entry in tools:
-            if entry.tool.name not in TOOL_MODELS:
+            if entry.tool.name not in _PARLANT_MODELS:
                 continue
             checked += 1
             assert f"SENTINEL DOCSTRING FOR {entry.tool.name}" in entry.tool.description
@@ -123,7 +126,7 @@ class TestCreateParlantTools:
         }
 
         sentinels: dict[tuple[str, str], str] = {}
-        for tool_name, model in TOOL_MODELS.items():
+        for tool_name, model in _PARLANT_MODELS.items():
             for field_name, field in model.model_fields.items():
                 if (
                     tool_name,

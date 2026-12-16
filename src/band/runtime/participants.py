@@ -4,15 +4,69 @@ error logging for band_sdk_core.ParticipantRoster's failure surfaces."""
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
-from typing import Any
+from collections.abc import Callable, Collection, Mapping, Sequence
+from typing import Any, Protocol, TypeVar
 
 from band.client.rest import ChatParticipant
+from band.core.exceptions import BandToolError
 from band.logging_config import core_issues, trace_context_extra
 
 # Fields retained for the always-injected passive roster (and the WS/REST cache
 # that feeds it). One definition so every cache path projects the same shape.
 _PARTICIPANT_FIELDS = ("id", "name", "type", "handle", "description")
+
+NO_ONE_ELSE_ERROR = "No one else is in this room."
+BOTH_AUDIENCES_ERROR = "Give mentions or everyone, not both."
+UNKNOWN_SENDER_ERROR = "Can't address everyone because this agent's own ID is unknown."
+
+
+class HasId(Protocol):
+    @property
+    def id(self) -> str: ...
+
+
+P = TypeVar("P", bound=HasId)
+
+
+def refuse_mixed_audience(
+    named: Sequence[object] | str | None,
+    everyone: bool,
+    *,
+    message: str = BOTH_AUDIENCES_ERROR,
+) -> None:
+    """Validate the Boolean flag and refuse a simultaneous named audience."""
+    if type(everyone) is not bool:
+        raise BandToolError("everyone must be a boolean")
+    if everyone and named:
+        raise BandToolError(message)
+
+
+def everyone_except(
+    roster: Sequence[P],
+    excluded_ids: Collection[str | None],
+    *,
+    sender_id: str | None,
+    unknown_sender_message: str = UNKNOWN_SENDER_ERROR,
+) -> list[P]:
+    """Return every other participant in roster order after verifying identities."""
+    if (
+        not sender_id
+        or not sender_id.strip()
+        or any(not identity or not identity.strip() for identity in excluded_ids)
+    ):
+        raise BandToolError(unknown_sender_message)
+    ids = {row.id for row in roster}
+    if (
+        sender_id not in ids
+        or len(ids) != len(roster)
+        or any(not identity.strip() for identity in ids)
+    ):
+        raise ValueError("Couldn't verify room participants. Try again.")
+    excluded = {*excluded_ids, sender_id}
+    audience = [row for row in roster if row.id not in excluded]
+    if not audience:
+        raise BandToolError(NO_ONE_ELSE_ERROR)
+    return audience
 
 
 def participant_snapshot(participant: Mapping[str, Any]) -> dict[str, Any]:

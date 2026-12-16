@@ -69,7 +69,11 @@ from band.core.types import (
 )
 from band.runtime.activity import ActivityObserver
 from band.runtime.context_serialization import context_item_to_dict
-from band.runtime.participants import validate_participants_snapshot
+from band.runtime.participants import (
+    everyone_except,
+    refuse_mixed_audience,
+    validate_participants_snapshot,
+)
 from band.runtime.tools import (
     DEFAULT_FILE_CAPTION,
     FILE_UNAVAILABLE_MESSAGE,
@@ -373,7 +377,11 @@ class FakeAgentTools:
         return self._hub_room_id is not None and self.room_id == self._hub_room_id
 
     async def send_message(
-        self, content: str, mentions: list[str] | list[dict[str, str]] | None = None
+        self,
+        content: str,
+        mentions: list[str] | list[dict[str, str]] | None = None,
+        *,
+        everyone: bool = False,
     ) -> MessageSentResponse | None:
         """Record a sent message, enforcing the platform's mention and
         visible-content requirements.
@@ -389,7 +397,7 @@ class FakeAgentTools:
         ``None`` without recording anything — mirroring the real send's
         non-throwing refusal at ``band.platform.posting.post_message``.
         """
-        return await self._post(content, mentions)
+        return await self._post(content, mentions, everyone=everyone)
 
     async def send_notice(
         self, content: str, mentions: list[str] | list[dict[str, str]] | None = None
@@ -399,8 +407,21 @@ class FakeAgentTools:
         return await self._post(content, mentions)
 
     async def _post(
-        self, content: str, mentions: list[str] | list[dict[str, str]] | None
+        self,
+        content: str,
+        mentions: list[str] | list[dict[str, str]] | None,
+        *,
+        everyone: bool = False,
     ) -> MessageSentResponse | None:
+        refuse_mixed_audience(mentions, everyone)
+        if everyone:
+            roster = await self.get_participants_snapshot()
+            mentions = [
+                {"id": participant.id, "handle": participant.handle or ""}
+                for participant in everyone_except(
+                    roster, set(), sender_id=self.agent_id
+                )
+            ]
         if self.send_message_error is not None:
             raise self.send_message_error
         self._require_mentions(mentions)

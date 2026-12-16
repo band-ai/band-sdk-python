@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from band.core.turn_lifecycle import TurnTask, resource_tools
 from band.runtime.activity import ActivityObserver, activity_observer_of
+from band.runtime.participants import refuse_mixed_audience
 
 if TYPE_CHECKING:
     from band.core.protocols import AgentToolsProtocol
@@ -25,9 +26,11 @@ logger = logging.getLogger(__name__)
 DEFAULT_DEDUP_TTL_SECONDS: float = 30.0
 
 # Bound the cache so an adversarial or runaway agent cannot grow it
-# without limit. Each entry is one observed (content, mentions) tuple
+# without limit. Each entry is one observed (content, mentions, everyone) tuple
 # per room; 64 is well beyond any realistic single-turn fan-out.
 DEFAULT_DEDUP_MAX_ENTRIES: int = 64
+
+SendKey = tuple[str, frozenset[str], bool]
 
 
 def _normalize_mentions(
@@ -70,22 +73,21 @@ class SendDeduplication:
         self._max_entries = max_entries
         self._label = label
         self._clock = clock
-        self._recent: OrderedDict[tuple[str, frozenset[str]], tuple[float, Any]] = (
-            OrderedDict()
-        )
-        self._in_flight: dict[
-            tuple[str, frozenset[str]], tuple[float, asyncio.Task[Any]]
-        ] = {}
+        self._recent: OrderedDict[SendKey, tuple[float, Any]] = OrderedDict()
+        self._in_flight: dict[SendKey, tuple[float, asyncio.Task[Any]]] = {}
 
     async def send(
         self,
         tools: AgentToolsProtocol,
         content: str,
         mentions: list[str] | list[dict[str, str]] | None,
+        *,
+        everyone: bool = False,
     ) -> Any:
+        refuse_mixed_audience(mentions, everyone)
         now = self._clock()
         self._evict_expired(now)
-        key = (content, _normalize_mentions(mentions))
+        key = (content, _normalize_mentions(mentions), everyone)
         if (cached := self._recent.get(key)) is not None:
             logger.warning(
                 "Claude send dedup suppressed duplicate room=%s content_len=%s mentions=%s",
@@ -97,14 +99,14 @@ class SendDeduplication:
         if (existing := self._in_flight.get(key)) is not None:
             task = existing[1]
         else:
-            task = asyncio.create_task(tools.send_message(content, mentions))
+            audience = {"everyone": True} if everyone else {}
+            send = tools.send_message(content, mentions, **audience)
+            task = asyncio.create_task(send)
             self._in_flight[key] = (now, task)
             task.add_done_callback(partial(self._finish, key, now))
         return await asyncio.shield(task)
 
-    def _finish(
-        self, key: tuple[str, frozenset[str]], timestamp: float, task: asyncio.Task[Any]
-    ) -> None:
+    def _finish(self, key: SendKey, timestamp: float, task: asyncio.Task[Any]) -> None:
         try:
             result = task.result()
         except (Exception, asyncio.CancelledError):  # noqa: BLE001 -- a failed send must never enter the successful cache
@@ -157,9 +159,13 @@ class DedupingAgentTools:
         return self.for_origin(resource_tools(self._inner, owner, subagent=subagent))
 
     async def send_message(
-        self, content: str, mentions: list[str] | list[dict[str, str]] | None = None
+        self,
+        content: str,
+        mentions: list[str] | list[dict[str, str]] | None = None,
+        *,
+        everyone: bool = False,
     ) -> Any:
-        return await self._dedup.send(self._inner, content, mentions)
+        return await self._dedup.send(self._inner, content, mentions, everyone=everyone)
 
     @property
     def _activity_observer(self) -> ActivityObserver | None:
