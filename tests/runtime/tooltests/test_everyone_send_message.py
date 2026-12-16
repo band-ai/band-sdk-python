@@ -207,6 +207,24 @@ class TestEveryoneSendMessage:
         ]
         assert [mention.id for mention in sent.mentions] == ["alice"]
 
+    @pytest.mark.parametrize("flag", ["true", "false", 1, 0])
+    async def test_generic_dispatch_rejects_non_boolean_audiences(
+        self, mock_rest_client: MagicMock, flag: Any
+    ) -> None:
+        tools = AgentTools(
+            "room", mock_rest_client, [participant("alice")], agent_id="me"
+        )
+        outcome = await tools.execute_tool_call_structured(
+            "band_send_message",
+            {"content": "hi", "mentions": ["alice"], "everyone": flag},
+        )
+
+        assert not outcome.ok
+        assert outcome.error_message is not None
+        assert "everyone: Input should be a valid boolean" in outcome.error_message
+        mock_rest_client.agent_api_participants.list_agent_chat_participants.assert_not_awaited()
+        mock_rest_client.agent_api_messages.create_agent_chat_message.assert_not_awaited()
+
     async def test_protocol_refusal_uses_the_same_payload_and_error_as_an_explicit_send(
         self, mock_rest_client: MagicMock
     ) -> None:
