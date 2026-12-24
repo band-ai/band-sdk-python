@@ -80,10 +80,13 @@ async def first_page_listing_a_test_agent(
             logger.info("Peer lookup page %s is the first listing a test agent", page)
             return page
         if not response.data:
-            break
+            raise AssertionError(
+                f"the listing of peers the agent can invite to room {room_id} "
+                f"ended at page {page} without a test agent"
+            )
     raise AssertionError(
-        f"no test agent in the first {page} page(s) of peers the agent can invite "
-        f"to room {room_id}"
+        f"no test agent in the first {ROSTER_LOOKUP_MAX_PAGES} pages of peers the "
+        f"agent can invite to room {room_id}; the walk stopped at its page cap"
     )
 
 
