@@ -328,13 +328,13 @@ smoke/inspection/test_memory.py:
   test_memory_excluded_from_general_tool_view: core
   test_memory_lifecycle_archive: core
   test_memory_lifecycle_supersede: core
-  test_memory_organization_scope_rejected_on_list: all
-  test_memory_organization_scope_rejected_on_store: all
   test_memory_recall: core
   test_memory_store_layer_filtering: core
   test_memory_stored: core
   test_memory_subject_scope: core
   test_memory_subject_scope_inferred: core
+smoke/inspection/test_memory_organization_scope.py::TestMemoryOrganizationScope:
+  test_organization_read_is_served_without_the_agents_private_row: all
 smoke/inspection/test_next_actionable_semantics.py:
   test_activity_acknowledgement_recovers_without_stop_push: core
   test_known_stop_recovers_without_play_push: core
