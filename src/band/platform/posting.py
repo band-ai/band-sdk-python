@@ -151,6 +151,17 @@ async def post_message(
     return response.data
 
 
+async def post_message_id(
+    *, rest: AsyncRestClient, room_id: str, request: ChatMessageRequest
+) -> str | None:
+    """Post once and return the accepted ID for callers that need no recipient data."""
+    try:
+        response = await post_message(rest=rest, room_id=room_id, request=request)
+    except MessageDeliveryConfirmedError as receipt:
+        return receipt.message_id
+    return response.id if response is not None else None
+
+
 async def post_event(
     *, rest: AsyncRestClient, room_id: str, request: ChatEventRequest
 ) -> EventCreatedResponse | None:

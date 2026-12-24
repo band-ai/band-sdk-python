@@ -25,7 +25,12 @@ from band_sdk_core import AgentFailure
 from httpx import ReadTimeout
 
 from band.client.rest import DEFAULT_REQUEST_OPTIONS
-from band.core.exceptions import MessageDeliveryUnknownError, MessagePostKind
+from band.core.exceptions import (
+    MessageDeliveryConfirmedError,
+    MessageDeliveryUnknownError,
+    MessagePostKind,
+    MessageReceiptRecipient,
+)
 from band.core.protocols import FAILURE_CODE_TIMEOUT
 from band.core.types import PlatformMessage
 from band.integrations.a2a.gateway import A2AGatewayAdapter, A2AGatewayAdapterConfig
@@ -258,7 +263,7 @@ class TestGatewayExecution:
 
         with (
             patch(
-                "band.integrations.a2a.gateway.adapter.post_message",
+                "band.integrations.a2a.gateway.adapter.post_message_id",
                 AsyncMock(return_value=None),
             ),
             pytest.raises(ValueError, match="blank"),
@@ -429,6 +434,52 @@ class TestGatewayExecution:
         assert adapter._pending_tasks == {}
         assert post.await_count == 1
         assert post.await_args.kwargs["request_options"]["max_retries"] == 0
+
+    @pytest.mark.asyncio
+    async def test_handleless_receipt_keeps_task_open_for_peer_reply(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        adapter = A2AGatewayAdapter(rest_client=MagicMock())
+        adapter._peers = {"weather": make_peer("weather", "Weather Agent")}
+        configure_room_creation(adapter)
+        queue = EventQueueLegacy()
+        posted = asyncio.Event()
+        receipt = MessageDeliveryConfirmedError(
+            message_id="stored-weather-prompt",
+            status_code=201,
+            recipients=(MessageReceiptRecipient("peer-456", "Weather Agent", None),),
+            receipt_headers={},
+        )
+
+        async def acknowledge(**_kwargs: object) -> None:
+            posted.set()
+            raise receipt
+
+        post = AsyncMock(side_effect=acknowledge)
+        adapter._rest.agent_api_messages.create_agent_chat_message = post
+        with caplog.at_level("DEBUG", logger="band.integrations.a2a.gateway.adapter"):
+            async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+                group.create_task(
+                    BandAgentExecutor(adapter, "weather").execute(make_request(), queue)
+                )
+                await posted.wait()
+                initial = await queue.dequeue_event()
+                await adapter.on_message(
+                    make_platform_message("Sunny"),
+                    FakeAgentTools(),
+                    GatewaySessionState(),
+                    None,
+                    None,
+                    is_session_bootstrap=False,
+                    room_id="room-123",
+                )
+                terminal = await queue.dequeue_event()
+
+        assert initial.status.state == TaskState.TASK_STATE_WORKING
+        assert terminal.status.state == TaskState.TASK_STATE_COMPLETED
+        assert terminal.status.message.parts[0].text == "Sunny"
+        assert f"message={receipt.message_id}" in caplog.text
+        assert post.await_count == 1
 
     @pytest.mark.asyncio
     async def test_establish_request_raises_when_peer_missing(self) -> None:

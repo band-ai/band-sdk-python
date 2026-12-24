@@ -335,6 +335,7 @@ class PendingACPPrompt:
             kept after the prompt ends so its request can join it.
         posted: True once the room accepted this prompt's post.
         reply_started: True once a text reply has opened the grace window.
+        post_in_flight: True while the prompt's message POST is unsettled.
     """
 
     session_id: str
@@ -343,6 +344,7 @@ class PendingACPPrompt:
     completion_task: asyncio.Task[None] | None = None
     posted: bool = False
     reply_started: bool = False
+    post_in_flight: bool = False
 
     def finish(self, outcome: PromptOutcome | None) -> None:
         """Stop the grace timer and mark the prompt as ended."""

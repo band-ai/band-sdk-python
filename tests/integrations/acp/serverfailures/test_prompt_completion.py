@@ -6,8 +6,16 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from acp.exceptions import RequestError
 
+from band.core.exceptions import (
+    MessageDeliveryConfirmedError,
+    MessageDeliveryUnknownError,
+    MessageReceiptRecipient,
+)
 from band.core.types import MessageType
-from band.integrations.acp.failure import prompt_timeout_failure
+from band.integrations.acp.failure import (
+    prompt_exception_failure,
+    prompt_timeout_failure,
+)
 from tests.integrations.acp.conftest import (
     make_tool_call_message,
 )
@@ -25,6 +33,89 @@ from tests.integrations.acp.serverkit import (
 
 
 class TestPromptCompletion:
+    @pytest.mark.looptime
+    async def test_handleless_receipt_allows_peer_reply_to_complete_prompt(
+        self, mock_rest_client: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        adapter, server = running_server(mock_rest_client)
+        posted = asyncio.Event()
+        receipt = MessageDeliveryConfirmedError(
+            message_id="stored-editor-prompt",
+            status_code=201,
+            recipients=(MessageReceiptRecipient("peer-456", "Editor Agent", None),),
+            receipt_headers={},
+        )
+
+        async def acknowledge(**_kwargs: object) -> None:
+            posted.set()
+            raise receipt
+
+        post = AsyncMock(side_effect=acknowledge)
+        mock_rest_client.agent_api_messages.create_agent_chat_message = post
+        with caplog.at_level("DEBUG", logger="band.integrations.acp.server_adapter"):
+            async with asyncio.timeout(1), asyncio.TaskGroup() as group:
+                reply = group.create_task(
+                    server.prompt(session_id="session-1", prompt=[{"text": "Hello"}])
+                )
+                await posted.wait()
+                await deliver_server_message(adapter, make_platform_message("Done"))
+
+        assert reply.result().stop_reason == "end_turn"
+        assert f"Band accepted prompt {receipt.message_id}" in caplog.text
+        assert post.await_count == 1
+
+    @pytest.mark.looptime
+    async def test_prompt_deadline_during_message_post_reports_delivery_unknown(
+        self, mock_rest_client: MagicMock
+    ) -> None:
+        _, server = running_server(mock_rest_client)
+
+        async def lose_response(**_kwargs: object) -> None:
+            await asyncio.Event().wait()
+
+        post = AsyncMock(side_effect=lose_response)
+        mock_rest_client.agent_api_messages.create_agent_chat_message = post
+
+        with pytest.raises(RequestError) as raised:
+            await prompt(server)
+
+        assert (
+            raised.value.data
+            == prompt_exception_failure(
+                MessageDeliveryUnknownError()
+            ).to_extension_data()
+        )
+        assert post.await_count == 1
+        assert post.await_args.kwargs["request_options"]["max_retries"] == 0
+
+    @pytest.mark.looptime
+    async def test_prompt_deadline_during_setup_never_posts(
+        self, mock_rest_client: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "band.integrations.acp.server_adapter._PROMPT_TIMEOUT_SECONDS", 10
+        )
+        _, server = running_server(mock_rest_client)
+
+        async def hold_participants(**_kwargs: object) -> None:
+            await asyncio.Event().wait()
+
+        mock_rest_client.agent_api_participants.list_agent_chat_participants = (
+            AsyncMock(side_effect=hold_participants)
+        )
+
+        with pytest.raises(RequestError) as raised:
+            await prompt(server)
+
+        assert (
+            raised.value.data
+            == prompt_timeout_failure(10, posted=False).to_extension_data()
+        )
+        assert (
+            mock_rest_client.agent_api_messages.create_agent_chat_message.await_count
+            == 0
+        )
+
     @pytest.mark.looptime
     async def test_prompt_timeout_bounds_send_and_reply_together(
         self, mock_rest_client: MagicMock, monkeypatch: pytest.MonkeyPatch

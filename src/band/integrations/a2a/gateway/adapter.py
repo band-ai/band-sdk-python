@@ -52,7 +52,7 @@ from band.integrations.a2a.gateway.config import A2AGatewayAdapterConfig
 from band.integrations.a2a.gateway.server import GatewayServer
 from band.integrations.a2a.gateway.types import GatewaySessionState, PendingA2ATask
 from band.integrations.a2a.protocol import snapshot_task
-from band.platform.posting import post_event, post_message
+from band.platform.posting import post_event, post_message_id
 
 logger = logging.getLogger(__name__)
 
@@ -444,7 +444,7 @@ class A2AGatewayAdapter(SimpleAdapter[GatewaySessionState]):
         """Send the A2A request text to the selected Band peer."""
         content = context.get_user_input()
         try:
-            sent = await post_message(
+            message_id = await post_message_id(
                 rest=self.rest,
                 room_id=request.room_id,
                 request=ChatMessageRequest(
@@ -475,16 +475,17 @@ class A2AGatewayAdapter(SimpleAdapter[GatewaySessionState]):
             # delivering the terminal task instead of raising a second error.
             await request.pending.fail("A2A request failed", failure=failure.to_dict())
             return False
-        if sent is None:
+        if message_id is None:
             # post_message refused blank content instead of posting -- fail
             # now rather than have _await_response wait out the full
             # response_timeout_s for a reply to a message that was never
             # sent (mirrors ACP's handle_prompt).
             raise ValueError(BLANK_CONTENT_ERROR)
         logger.debug(
-            "A2A request sent to Band: room=%s task=%s",
+            "A2A request sent to Band: room=%s task=%s message=%s",
             request.room_id,
             request.pending.task.id,
+            message_id,
         )
         return True
 

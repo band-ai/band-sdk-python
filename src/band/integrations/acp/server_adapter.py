@@ -22,6 +22,7 @@ from band.client.rest import (
 from band.converters.acp_server import ACPServerHistoryConverter
 from band.core.adapterconfig import BaseAdapterConfig
 from band.core.content import BLANK_CONTENT_ERROR
+from band.core.exceptions import MessageDeliveryUnknownError
 from band.core.protocols import AgentToolsProtocol
 from band.core.simple_adapter import SimpleAdapter
 from band.core.types import FeatureKwargs, MessageType, PlatformMessage
@@ -39,7 +40,7 @@ from band.integrations.acp.types import (
     PendingACPPrompt,
     PromptOutcome,
 )
-from band.platform.posting import post_event, post_message
+from band.platform.posting import post_event, post_message_id
 
 if TYPE_CHECKING:
     from acp.interfaces import Client
@@ -422,11 +423,20 @@ class BandACPServerAdapter(SimpleAdapter[ACPSessionState]):
                 session_id,
                 room_id,
             )
-            await self._finish_pending_prompt(
-                room_id,
-                expected=pending,
-                outcome=prompt_timeout_failure(_PROMPT_TIMEOUT_SECONDS),
-            )
+            async with self._state_lock:
+                if pending.post_in_flight:
+                    failure = prompt_exception_failure(MessageDeliveryUnknownError())
+                elif (
+                    send_task.done()
+                    and not send_task.cancelled()
+                    and (error := send_task.exception()) is not None
+                ):
+                    failure = prompt_exception_failure(error)
+                else:
+                    failure = prompt_timeout_failure(
+                        _PROMPT_TIMEOUT_SECONDS, posted=pending.posted
+                    )
+                self._settle_prompt_locked(room_id, expected=pending, outcome=failure)
         finally:
             await self._finish_pending_prompt(room_id, expected=pending)
             send_task.cancel()
@@ -511,17 +521,21 @@ class BandACPServerAdapter(SimpleAdapter[ACPSessionState]):
         async with self._state_lock:
             if self._pending_prompts.get(room_id) is not pending:
                 return
+            pending.post_in_flight = True
 
-        sent = await post_message(
-            rest=self.rest,
-            room_id=room_id,
-            request=ChatMessageRequest(
-                content=f"{mention_text} {prompt_text}".strip(),
-                mentions=mentions,
-            ),
-        )
+        try:
+            message_id = await post_message_id(
+                rest=self.rest,
+                room_id=room_id,
+                request=ChatMessageRequest(
+                    content=f"{mention_text} {prompt_text}".strip(),
+                    mentions=mentions,
+                ),
+            )
+        finally:
+            pending.post_in_flight = False
 
-        if sent is None:
+        if message_id is None:
             # post_message refused blank content instead of posting -- fail
             # now rather than wait out the full timeout for a reply to a
             # message that was never sent.
@@ -530,6 +544,7 @@ class BandACPServerAdapter(SimpleAdapter[ACPSessionState]):
         # Room events that arrived before the post returned belong to the
         # previous turn.
         pending.posted = True
+        logger.debug("Band accepted prompt %s in room %s", message_id, room_id)
 
     async def on_message(
         self,
