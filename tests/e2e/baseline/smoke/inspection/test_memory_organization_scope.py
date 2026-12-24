@@ -37,7 +37,7 @@ class TestMemoryOrganizationScope:
         resource_manager: ResourceManager,
         baseline_settings: BaselineSettings,
     ) -> None:
-        """A row the agent stored at agent scope is absent from the organization-wide read."""
+        """The organization-wide read is served and omits a row the agent stored at agent scope."""
         agent = await resource_manager.provision_agent("org-scope-read")
         memories = agent_rest_client(agent, baseline_settings).agent_api_memories
         marker = unique_marker("orgread")

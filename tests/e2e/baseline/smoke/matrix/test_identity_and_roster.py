@@ -81,8 +81,8 @@ async def first_page_listing_a_test_agent(
             return page
         if not response.data:
             raise AssertionError(
-                f"none of the {page - 1} page(s) of peers the agent can invite to "
-                f"room {room_id} lists a test agent"
+                f"the listing of peers the agent can invite to room {room_id} "
+                f"ended at page {page} without a test agent"
             )
     raise AssertionError(
         f"no test agent in the first {ROSTER_LOOKUP_MAX_PAGES} pages of peers the "
