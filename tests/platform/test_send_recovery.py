@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from operator import attrgetter
+from typing import Protocol, TypeVar, cast
 
 import httpx
 import pytest
@@ -21,13 +23,80 @@ from band.client.rest import (
     MessageRequestOptions,
     RestClient,
 )
-from band.core.exceptions import MessageDeliveryUnknownError
+from band.core.exceptions import (
+    MessageDeliveryConfirmedError,
+    MessageDeliveryUnknownError,
+    MessageReceiptRecipient,
+)
 from band.runtime.tools import AgentTools
 
 KEY = "792a92df-ecb9-43c3-8d27-08af5413cb86"
 OTHER_KEY = "c43e2c2c-f9f4-4bc5-adf2-078b2ce5d343"
 ROOM = "test-room"
 MESSAGE = ChatMessageRequest(content="Hello", mentions=[])
+
+
+SendResult_co = TypeVar("SendResult_co", covariant=True)
+
+
+class FutureFernMessagePost(Protocol[SendResult_co]):
+    """Signature installed by the simulated Fern release in this test."""
+
+    async def __call__(
+        self,
+        chat_id: str,
+        *,
+        message: ChatMessageRequest,
+        idempotency_key: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> SendResult_co: ...
+
+
+@pytest.fixture
+def handleless_receipt() -> tuple[httpx.MockTransport, list[httpx.Request]]:
+    requests: list[httpx.Request] = []
+
+    def acknowledge(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            201,
+            headers={
+                "Idempotency-Key": KEY,
+                "Idempotency-Replayed": "true",
+                "X-Response-Secret": "synthetic-response-secret",
+            },
+            json={
+                "data": {
+                    "success": True,
+                    "id": "message-1",
+                    "recipients": [
+                        {"id": "peer-1", "name": "Unknown"},
+                        {"id": "peer-2", "name": "Peer", "handle": "peer"},
+                    ],
+                }
+            },
+        )
+
+    return httpx.MockTransport(acknowledge), requests
+
+
+def assert_confirmed_receipt(
+    error: MessageDeliveryConfirmedError, requests: list[httpx.Request]
+) -> None:
+    assert error.message_id == "message-1"
+    assert error.status_code == 201
+    assert error.recipients == (
+        MessageReceiptRecipient("peer-1", "Unknown", None),
+        MessageReceiptRecipient("peer-2", "Peer", "peer"),
+    )
+    assert error.receipt_headers == {
+        "Idempotency-Key": KEY,
+        "Idempotency-Replayed": "true",
+    }
+    assert [request.headers.get_list("Idempotency-Key") for request in requests] == [
+        [KEY]
+    ]
+    assert "do not resend" in str(error)
 
 
 class MessageEndpoint:
@@ -67,6 +136,50 @@ class MessageEndpoint:
 
 
 class TestMessageRecovery:
+    @pytest.mark.parametrize(
+        "endpoint",
+        [
+            "agent_api_messages.create_agent_chat_message",
+            "human_api_messages.with_raw_response.send_my_chat_message",
+        ],
+    )
+    def test_sync_delivered_message_preserves_handleless_receipt(
+        self,
+        endpoint: str,
+        handleless_receipt: tuple[httpx.MockTransport, list[httpx.Request]],
+    ) -> None:
+        transport, requests = handleless_receipt
+        with httpx.Client(transport=transport) as http:
+            client = RestClient(api_key="test-key", httpx_client=http)
+            send = attrgetter(endpoint)(client)
+            with pytest.raises(MessageDeliveryConfirmedError) as caught:
+                send(ROOM, message=MESSAGE, request_options={"idempotency_key": KEY})
+
+        assert_confirmed_receipt(caught.value, requests)
+
+    @pytest.mark.parametrize(
+        "endpoint",
+        [
+            "agent_api_messages.with_raw_response.create_agent_chat_message",
+            "human_api_messages.send_my_chat_message",
+        ],
+    )
+    async def test_async_delivered_message_preserves_handleless_receipt(
+        self,
+        endpoint: str,
+        handleless_receipt: tuple[httpx.MockTransport, list[httpx.Request]],
+    ) -> None:
+        transport, requests = handleless_receipt
+        async with httpx.AsyncClient(transport=transport) as http:
+            client = AsyncRestClient(api_key="test-key", httpx_client=http)
+            send = attrgetter(endpoint)(client)
+            with pytest.raises(MessageDeliveryConfirmedError) as caught:
+                await send(
+                    ROOM, message=MESSAGE, request_options={"idempotency_key": KEY}
+                )
+
+        assert_confirmed_receipt(caught.value, requests)
+
     @pytest.mark.parametrize("status", [408, 409, 429, 500, 503, 307, None])
     async def test_direct_async_post_commits_once_and_reports_unknown(
         self, status: int | None
@@ -190,6 +303,47 @@ class TestMessageRecovery:
         ] == [[KEY], [OTHER_KEY]]
         assert endpoint.stored == ["Hello"]
 
+    @pytest.mark.parametrize(
+        ("body", "error_type"),
+        [
+            pytest.param(
+                {"success": True}, MessageDeliveryUnknownError, id="top-level-success"
+            ),
+            pytest.param(
+                {"data": {"success": True}},
+                MessageDeliveryUnknownError,
+                id="nested-success",
+            ),
+            pytest.param(
+                json.dumps({"success": True}),
+                MessageDeliveryUnknownError,
+                id="encoded-success",
+            ),
+            pytest.param(
+                {"success": False}, UnprocessableEntityError, id="explicit-refusal"
+            ),
+            pytest.param(
+                {"success": "true"}, UnprocessableEntityError, id="non-boolean-success"
+            ),
+        ],
+    )
+    async def test_error_response_with_literal_success_remains_unknown(
+        self, body: dict[str, object] | str, error_type: type[Exception]
+    ) -> None:
+        requests: list[httpx.Request] = []
+
+        def refuse(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(422, json=body)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(refuse)) as http:
+            client = AsyncRestClient(api_key="test-key", httpx_client=http)
+            with pytest.raises(error_type):
+                await client.agent_api_messages.create_agent_chat_message(
+                    ROOM, message=MESSAGE, request_options={"max_retries": 3}
+                )
+        assert [request.method for request in requests] == ["POST"]
+
     async def test_rejects_malformed_and_repeated_keys_before_dispatch(self) -> None:
         endpoint = MessageEndpoint()
         async with httpx.AsyncClient(transport=httpx.MockTransport(endpoint)) as http:
@@ -259,7 +413,13 @@ class TestMessageRecovery:
             idempotency_key: str | None = None,
             request_options: RequestOptions | None = None,
         ) -> CreateAgentChatMessageResponse:
-            response = await client.with_raw_response.create_agent_chat_message(
+            raw_send = cast(
+                FutureFernMessagePost[
+                    AsyncHttpResponse[CreateAgentChatMessageResponse]
+                ],
+                client.with_raw_response.create_agent_chat_message,
+            )
+            response = await raw_send(
                 chat_id,
                 message=message,
                 idempotency_key=idempotency_key,
@@ -276,7 +436,10 @@ class TestMessageRecovery:
         endpoint = MessageEndpoint()
         async with httpx.AsyncClient(transport=httpx.MockTransport(endpoint)) as http:
             client = AsyncRestClient(api_key="test-key", httpx_client=http)
-            send = client.agent_api_messages.create_agent_chat_message
+            send = cast(
+                FutureFernMessagePost[CreateAgentChatMessageResponse],
+                client.agent_api_messages.create_agent_chat_message,
+            )
             same_key: MessageRequestOptions = {"idempotency_key": KEY}
             with pytest.raises(ValueError, match="Exactly one Idempotency-Key"):
                 await send(
@@ -300,8 +463,11 @@ class TestMessageRecovery:
             {"Idempotency-Key": KEY, "Idempotency-Replayed": "true, false"},
         ],
     )
+    @pytest.mark.parametrize("recipients", [[], [{"id": "peer-1", "name": "Unknown"}]])
     async def test_conflicting_or_partial_key_receipts_report_unknown(
-        self, headers: dict[str, str]
+        self,
+        headers: dict[str, str],
+        recipients: list[dict[str, str]],
     ) -> None:
         calls: list[httpx.Request] = []
 
@@ -310,7 +476,13 @@ class TestMessageRecovery:
             return httpx.Response(
                 201,
                 headers=headers,
-                json={"data": {"id": "message-1", "success": True, "recipients": []}},
+                json={
+                    "data": {
+                        "id": "message-1",
+                        "success": True,
+                        "recipients": recipients,
+                    }
+                },
             )
 
         options: MessageRequestOptions = {"idempotency_key": KEY}

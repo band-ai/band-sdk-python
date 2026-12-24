@@ -900,6 +900,16 @@ from band import (
 
 WebSocket reconnection is automatic. After a disconnect, the SDK reconnects and resubscribes to active rooms.
 
+### When a room message has an uncertain outcome
+
+A timeout can happen after the server stored a message. The SDK makes one attempt through its own room-message transport. A custom transport must also disable write retries and redirects.
+
+- `MessageDeliveryUnknownError` means the send may have committed. Save its unresolved state. Passing `prior_unknown=True` when recovering that intent reports uncertainty without sending again.
+- `MessageDeliveryConfirmedError` means the server confirmed storage but a recipient has no handle for the generated response model. Record `message_id`, `recipients` and `receipt_headers` from the exception. Do not resend.
+- A genuinely new message needs a fresh key, even if its content is identical.
+
+For a new send, generate a lowercase UUIDv4 and persist it with the authenticated account, tenant, room and exact payload before dispatch. Pass the saved value as `idempotency_key` to `send_message` or `send_my_chat_message`. Older servers may ignore the key. Only attempt an explicit replay when the entire deployment supports receipts and the original identity and payload are unchanged.
+
 ### Agent Starts But Never Responds
 
 The agent connects and logs no errors, but ignores messages sent in a room.

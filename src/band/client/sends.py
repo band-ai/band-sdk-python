@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from copy import copy
@@ -18,7 +19,12 @@ from band_rest.core.request_options import RequestOptions
 from band_rest.types import ChatMessageRequest
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from band.core.exceptions import MessageDeliveryUnknownError
+from band.core.exceptions import (
+    MessageDeliveryConfirmedError,
+    MessageDeliveryUnknownError,
+    MessagePostError,
+    MessageReceiptRecipient,
+)
 
 IDEMPOTENCY_KEY = "Idempotency-Key"
 IDEMPOTENCY_REPLAYED = "Idempotency-Replayed"
@@ -223,12 +229,15 @@ def _has_receipt_identity(message: Mapping[str, object]) -> bool:
     )
 
 
-def unconfirmed_recipients(
+def _confirmed_receipt_with_missing_handles(
     error: ParsingError, key: str | None = None
-) -> tuple[str, list[PostedRecipient]] | None:
-    """Recognize a created message whose recipient handles Fern cannot parse."""
-    if error.status_code not in (200, 201) or not isinstance(
-        error.cause, ValidationError
+) -> MessageDeliveryConfirmedError | None:
+    """Preserve validated receipt evidence when the generated schema rejects it."""
+    status = error.status_code
+    if (
+        status is None
+        or status not in (200, 201)
+        or not isinstance(error.cause, ValidationError)
     ):
         return None
     data = error.body.get("data") if isinstance(error.body, dict) else None
@@ -238,35 +247,84 @@ def unconfirmed_recipients(
         message = PostedMessage.model_validate(data)
     except ValidationError:
         return None
-    evidence = _receipt_evidence(
-        error.status_code, error.headers, key, acknowledged=_has_receipt_identity(data)
-    )
-    if not _send_outcome(evidence).startswith("confirmed"):
+    missing_handles = {
+        ("data", "recipients", index, "handle")
+        for index, recipient in enumerate(message.recipients)
+        if recipient.handle is None
+    }
+    issues = error.cause.errors(include_input=False, include_context=False)
+    if (
+        not missing_handles
+        or len(issues) != len(missing_handles)
+        or {issue["loc"] for issue in issues if issue["type"] == "missing"}
+        != missing_handles
+    ):
         return None
-    missing = [
-        recipient for recipient in message.recipients if recipient.handle is None
-    ]
-    return (message.id, missing) if missing else None
+    outcome = _send_outcome(
+        _receipt_evidence(
+            status,
+            error.headers,
+            key,
+            acknowledged=_has_receipt_identity(data),
+            reported_success=True,
+        )
+    )
+    if not outcome.startswith("confirmed"):
+        return None
+    receipt_headers = {}
+    if key is not None and outcome in {"confirmed_keyed", "confirmed_replay"}:
+        receipt_headers = {
+            IDEMPOTENCY_KEY: key,
+            IDEMPOTENCY_REPLAYED: "true" if outcome == "confirmed_replay" else "false",
+        }
+    return MessageDeliveryConfirmedError(
+        message_id=message.id,
+        status_code=status,
+        recipients=tuple(
+            MessageReceiptRecipient(recipient.id, recipient.name, recipient.handle)
+            for recipient in message.recipients
+        ),
+        receipt_headers=receipt_headers,
+    )
 
 
 def _data_from_response(body: object) -> object:
     return body.get("data") if isinstance(body, dict) else getattr(body, "data", None)
 
 
+def _response_claims_success(body: object) -> bool:
+    if isinstance(body, str) and body.lstrip().startswith("{"):
+        try:
+            body = json.loads(body)
+        except json.JSONDecodeError:
+            return False
+    data = _data_from_response(body)
+    return any(
+        (
+            item.get("success")
+            if isinstance(item, dict)
+            else getattr(item, "success", None)
+        )
+        is True
+        for item in (body, data)
+    )
+
+
 def message_failure(
     error: Exception, key: str | None = None
-) -> MessageDeliveryUnknownError | None:
-    """Preserve known refusals and classify possibly committed sends."""
-    if isinstance(error, (MessageDeliveryUnknownError, InvalidSendOptionsError)):
+) -> MessagePostError | None:
+    """Preserve refusals and recover sound delivery evidence from errors."""
+    if isinstance(error, (MessagePostError, InvalidSendOptionsError)):
         return None
-    if isinstance(error, ParsingError) and unconfirmed_recipients(error, key):
-        return None
+    if isinstance(error, ParsingError):
+        receipt = _confirmed_receipt_with_missing_handles(error, key)
+        if receipt is not None:
+            return receipt
     status = None
     reported_success = False
     if isinstance(error, (ApiError, ParsingError)):
         status = error.status_code
-        data = _data_from_response(error.body)
-        reported_success = isinstance(data, dict) and data.get("success") is True
+        reported_success = _response_claims_success(error.body)
     if (
         _send_outcome({"status": status, "reported_success": reported_success})
         == "refused"
@@ -311,9 +369,9 @@ def single_attempt(post: Callable[..., Response]) -> Callable[..., Response]:
                 post(chat_id, message=message, request_options=options), key
             )
         except Exception as error:
-            unknown = message_failure(error, key)
-            if unknown is not None:
-                raise unknown from None
+            failure = message_failure(error, key)
+            if failure is not None:
+                raise failure from None
             raise
 
     return send
@@ -340,9 +398,9 @@ def single_async_attempt(
                 await post(chat_id, message=message, request_options=options), key
             )
         except Exception as error:
-            unknown = message_failure(error, key)
-            if unknown is not None:
-                raise unknown from None
+            failure = message_failure(error, key)
+            if failure is not None:
+                raise failure from None
             raise
 
     return send

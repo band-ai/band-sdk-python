@@ -16,19 +16,17 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, NoReturn
 
-from band_rest.core.parse_error import ParsingError
 from band_rest.errors import ForbiddenError, UnprocessableEntityError
 
 from band.client.rest import DEFAULT_REQUEST_OPTIONS, api_error_message
 from band.client.sends import (
     MessageRequestOptions,
-    PostedRecipient,
     message_failure,
     prepare_message_options,
-    unconfirmed_recipients,
 )
 from band.core.content import has_visible_content
 from band.core.exceptions import (
+    MessageDeliveryConfirmedError,
     MessageDeliveryUnknownError,
     MessagePostError,
     MessagePostKind,
@@ -94,22 +92,6 @@ def _raise_classified(kind: MessagePostKind, room_id: str, detail: str) -> NoRet
     raise error from None
 
 
-def _recipient_phrase(recipient: PostedRecipient) -> str:
-    identity = f"id={recipient.id}"
-    if recipient.name is None:
-        return identity
-    return f"{identity} name={recipient.name}"
-
-
-def _unconfirmed_recipient(error: ParsingError, key: str | None) -> str | None:
-    receipt = unconfirmed_recipients(error, key)
-    if receipt is None:
-        return None
-    message_id, recipients = receipt
-    who = ", ".join(_recipient_phrase(recipient) for recipient in recipients)
-    return f"message {message_id} was delivered; do not resend; {who}"
-
-
 async def post_message(
     *,
     rest: AsyncRestClient,
@@ -139,24 +121,16 @@ async def post_message(
             request_options=request_options,
         )
     except ForbiddenError as error:
-        unknown = message_failure(error, key)
-        if unknown is not None:
-            raise unknown from None
+        failure = message_failure(error, key)
+        if failure is not None:
+            raise failure from None
         if _is_execution_stopped_rejection(error):
             raise RoomExecutionStoppedError(room_id) from error
         raise
-    except ParsingError as error:
-        detail = _unconfirmed_recipient(error, key)
-        if detail is not None:
-            _raise_classified(MessagePostKind.UNCONFIRMED_RECIPIENT, room_id, detail)
-        unknown = message_failure(error, key)
-        if unknown is not None:
-            raise unknown from None
-        raise
     except UnprocessableEntityError as error:
-        unknown = message_failure(error, key)
-        if unknown is not None:
-            raise unknown from None
+        failure = message_failure(error, key)
+        if failure is not None:
+            raise failure from None
         if _error_message(error.body) == MessagePostKind.MENTION_NOT_IN_ROOM:
             _raise_classified(
                 MessagePostKind.MENTION_NOT_IN_ROOM,
@@ -165,9 +139,12 @@ async def post_message(
             )
         raise
     except Exception as error:
-        unknown = message_failure(error, key)
-        if unknown is not None:
-            raise unknown from None
+        failure = message_failure(error, key)
+        reported = failure if failure is not None else error
+        if isinstance(reported, MessageDeliveryConfirmedError):
+            logger.error("message post in room %s failed: %s", room_id, reported)
+        if failure is not None:
+            raise failure from None
         raise
     if not response.data or getattr(response.data, "success", None) is False:
         raise MessageDeliveryUnknownError(idempotency_key=key)

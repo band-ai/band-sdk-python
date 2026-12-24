@@ -329,9 +329,9 @@ class HumanTools:
                 request_options=options,
             )
         except Exception as error:
-            unknown = message_failure(error, key)
-            if unknown is not None:
-                raise unknown from None
+            failure = message_failure(error, key)
+            if failure is not None:
+                raise failure from None
             raise
 
     # --- human_participants.py ---
