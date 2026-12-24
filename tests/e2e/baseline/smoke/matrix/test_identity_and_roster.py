@@ -8,7 +8,7 @@ Two complementary probes:
   can't drift (agent name, in-room peer name, out-of-room name from its lookup
   result). Concurrent runs may add other valid invitable peers. The platform
   lists peers by name across everything the owner's account reaches, so the
-  agent is sent to the page listing the most test agents rather than to page one.
+  agent is sent to the first page listing a test agent rather than to page one.
 * ``test_reports_peer_description_from_passive_roster`` — the agent must answer
   from the always-injected participants list alone (no roster tools), including
   the requested peer's exact description beside an in-room decoy.
@@ -61,15 +61,14 @@ def lookup_peer_names(results: ToolResults) -> set[str]:
     return {name for result in results for name in name_pattern.findall(result.output)}
 
 
-async def page_listing_most_test_agents(
+async def first_page_listing_a_test_agent(
     *, client: AsyncRestClient, room_id: str
 ) -> int:
-    """Return the page of the agent's own room-scoped peer lookup with the most test agents.
+    """Return the first page of the agent's own room-scoped peer lookup with a test agent.
 
-    Other live runs add and reap test agents during the turn, which shifts
-    every later entry. The fullest page still lists some after such a shift.
+    Test agents share a name prefix, so they sort as one block. Other live runs
+    grow and shrink it during the turn, but only peers outside it move its start.
     """
-    test_agents_by_page: dict[int, int] = {}
     for page in range(1, ROSTER_LOOKUP_MAX_PAGES + 1):
         response = await client.agent_api_peers.list_agent_peers(
             page=page,
@@ -77,17 +76,15 @@ async def page_listing_most_test_agents(
             not_in_chat=room_id,
             request_options=DEFAULT_REQUEST_OPTIONS,
         )
+        if any(peer.name.startswith(NAME_PREFIX) for peer in response.data):
+            logger.info("Peer lookup page %s is the first listing a test agent", page)
+            return page
         if not response.data:
             break
-        test_agents_by_page[page] = sum(
-            peer.name.startswith(NAME_PREFIX) for peer in response.data
-        )
-    logger.info("Test agents per peer-lookup page: %s", test_agents_by_page)
-    assert any(test_agents_by_page.values()), (
-        f"the agent can invite no test agent to room {room_id}; "
-        f"test agents per lookup page: {test_agents_by_page}"
+    raise AssertionError(
+        f"no test agent in the first {page} page(s) of peers the agent can invite "
+        f"to room {room_id}"
     )
-    return max(test_agents_by_page, key=lambda page: test_agents_by_page[page])
 
 
 class TestIdentityAndRoster:
@@ -115,7 +112,7 @@ class TestIdentityAndRoster:
 
         # Any test agent on the page is a valid lookup-backed answer; ``invitable``
         # guarantees there is at least one.
-        lookup_page = await page_listing_most_test_agents(
+        lookup_page = await first_page_listing_a_test_agent(
             client=agent_rest_client(agent, baseline_settings), room_id=room_id
         )
 
