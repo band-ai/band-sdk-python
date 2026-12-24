@@ -20,8 +20,12 @@ from a2a.types import (
     TaskState,
     TaskStatus,
 )
+from band_rest.core.api_error import ApiError
+from band_sdk_core import AgentFailure
+from httpx import ReadTimeout
 
 from band.client.rest import DEFAULT_REQUEST_OPTIONS
+from band.core.exceptions import MessageDeliveryUnknownError, MessagePostKind
 from band.core.protocols import FAILURE_CODE_TIMEOUT
 from band.core.types import PlatformMessage
 from band.integrations.a2a.gateway import A2AGatewayAdapter, A2AGatewayAdapterConfig
@@ -341,52 +345,90 @@ class TestGatewayExecution:
 
     @pytest.mark.asyncio
     async def test_send_failure_publishes_terminal_failure(self) -> None:
-        """A REST failure while posting to Band must not leave the remote
-        A2A caller waiting on a stuck WORKING task."""
+        """A definitive Band refusal terminates the A2A task."""
         adapter = A2AGatewayAdapter(rest_client=MagicMock())
         adapter._peers = {"weather": make_peer("weather", "Weather Agent")}
         configure_room_creation(adapter)
-        adapter._rest.agent_api_messages.create_agent_chat_message = AsyncMock(
-            side_effect=RuntimeError("Band unavailable")
+        refusal = ApiError(
+            status_code=403, body={"error": {"message": "Room access denied"}}
         )
+        post = AsyncMock(side_effect=refusal)
+        adapter._rest.agent_api_messages.create_agent_chat_message = post
         queue = EventQueueLegacy()
 
-        with pytest.raises(RuntimeError, match="Band unavailable"):
-            await BandAgentExecutor(adapter, "weather").execute(make_request(), queue)
+        await BandAgentExecutor(adapter, "weather").execute(make_request(), queue)
 
         initial = await queue.dequeue_event()
         terminal = await queue.dequeue_event()
         assert initial.status.state == TaskState.TASK_STATE_WORKING
         assert terminal.status.state == TaskState.TASK_STATE_FAILED
         assert terminal.status.message.parts[0].text == "A2A request failed"
-        assert "Band unavailable" not in terminal.status.message.parts[0].text
         assert adapter._pending_tasks == {}
-        failure = terminal.metadata["failure"]
-        assert failure["provider"] == "a2a-gateway"
-        assert failure["code"] == "RuntimeError"
-        assert "Band unavailable" in failure["message"]
+        assert (
+            terminal.metadata["failure"]
+            == AgentFailure("a2a-gateway", "Room access denied", "ApiError").to_dict()
+        )
+        assert post.await_count == 1
 
     @pytest.mark.asyncio
-    async def test_send_failure_redacts_secrets_from_reported_metadata(self) -> None:
+    async def test_send_failure_redacts_secrets_from_reported_metadata(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
         """The sanitized exception text reaches the A2A client's metadata --
         a leaked credential, including its comma-separated parts, must not."""
         adapter = A2AGatewayAdapter(rest_client=MagicMock())
         adapter._peers = {"weather": make_peer("weather", "Weather Agent")}
         configure_room_creation(adapter)
         adapter._rest.agent_api_messages.create_agent_chat_message = AsyncMock(
-            side_effect=RuntimeError(
-                "Authorization: AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/x, "
-                "SignedHeaders=host;x-amz-date, Signature=abcdef0123"
+            side_effect=ApiError(
+                headers={"x-response-secret": "synthetic-header-secret"},
+                status_code=403,
+                body={
+                    "error": {
+                        "message": (
+                            "Authorization: AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/x, "
+                            "SignedHeaders=host;x-amz-date, Signature=abcdef0123"
+                        )
+                    }
+                },
             )
         )
         queue = EventQueueLegacy()
 
-        with pytest.raises(RuntimeError):
-            await BandAgentExecutor(adapter, "weather").execute(make_request(), queue)
+        await BandAgentExecutor(adapter, "weather").execute(make_request(), queue)
 
         await queue.dequeue_event()
         terminal = await queue.dequeue_event()
         assert terminal.metadata["failure"]["message"] == "Authorization=[REDACTED]"
+        assert "synthetic-header-secret" not in caplog.text
+        assert "abcdef0123" not in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_delivery_unknown_terminates_task_without_reposting(self) -> None:
+        adapter = A2AGatewayAdapter(rest_client=MagicMock())
+        adapter._peers = {"weather": make_peer("weather", "Weather Agent")}
+        configure_room_creation(adapter)
+        post = AsyncMock(side_effect=ReadTimeout("Lost the message response"))
+        adapter._rest.agent_api_messages.create_agent_chat_message = post
+        queue = EventQueueLegacy()
+
+        await BandAgentExecutor(adapter, "weather").execute(make_request(), queue)
+
+        initial = await queue.dequeue_event()
+        terminal = await queue.dequeue_event()
+        assert initial.status.state == TaskState.TASK_STATE_WORKING
+        assert terminal.status.state == TaskState.TASK_STATE_FAILED
+        assert (
+            terminal.metadata["failure"]
+            == AgentFailure(
+                "a2a-gateway",
+                str(MessageDeliveryUnknownError()),
+                MessagePostKind.DELIVERY_UNKNOWN,
+            ).to_dict()
+        )
+        assert adapter._pending_tasks == {}
+        assert post.await_count == 1
+        assert post.await_args.kwargs["request_options"]["max_retries"] == 0
 
     @pytest.mark.asyncio
     async def test_establish_request_raises_when_peer_missing(self) -> None:

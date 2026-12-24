@@ -70,7 +70,7 @@ def _observe_prompt_send(task: asyncio.Task[None]) -> None:
         return
     error = task.exception()
     if error is not None:
-        logger.debug("Prompt send task ended with an error: %s", error)
+        logger.debug("Prompt send task ended with %s", type(error).__name__)
 
 
 class BandACPServerAdapter(SimpleAdapter[ACPSessionState]):
@@ -458,10 +458,13 @@ class BandACPServerAdapter(SimpleAdapter[ACPSessionState]):
             return
         try:
             await send_task
-        except Exception as exc:
-            logger.exception("Failed to send prompt to room %s", room_id)
+        except Exception as exc:  # noqa: BLE001 -- settle any failed editor prompt
+            failure = prompt_exception_failure(exc)
+            logger.warning(
+                "Prompt post in room %s failed: %s", room_id, failure.message
+            )
             await self._finish_pending_prompt(
-                room_id, expected=pending, outcome=prompt_exception_failure(exc)
+                room_id, expected=pending, outcome=failure
             )
             return
         logger.debug("Sent prompt to room %s, awaiting response", room_id)

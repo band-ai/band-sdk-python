@@ -6,10 +6,16 @@ import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from band_rest.core.api_error import ApiError
 from band_sdk_core import AgentFailure
+from httpx import ReadTimeout
 
 from band.core.content import BLANK_CONTENT_ERROR
-from band.core.exceptions import BandConfigError
+from band.core.exceptions import (
+    BandConfigError,
+    MessageDeliveryUnknownError,
+    MessagePostKind,
+)
 from band.core.types import Emit
 from band.integrations.acp.failure import prompt_timeout_failure
 from band.integrations.acp.router import AgentRouter
@@ -1017,21 +1023,60 @@ class TestBandACPServerAdapterCreateSessionRollback:
         ],
     )
     async def test_handle_prompt_cleans_up_pending_on_send_failure(
-        self, mock_rest_client: MagicMock, error: str, reported: str
+        self,
+        mock_rest_client: MagicMock,
+        error: str,
+        reported: str,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
         """A failed message creation returns a redacted failure and drops the
         pending prompt."""
         adapter = BandACPServerAdapter()
         adapter._rest = mock_rest_client
         adapter._session_to_room["session-1"] = "room-123"
-        mock_rest_client.agent_api_messages.create_agent_chat_message = AsyncMock(
-            side_effect=RuntimeError(error)
+        post = AsyncMock(
+            side_effect=ApiError(
+                headers={"x-response-secret": "synthetic-header-secret"},
+                status_code=403,
+                body={"error": {"message": error}},
+            )
         )
+        mock_rest_client.agent_api_messages.create_agent_chat_message = post
 
-        outcome = await adapter.handle_prompt("session-1", "Hello")
+        with caplog.at_level("DEBUG", logger="band.integrations.acp.server_adapter"):
+            outcome = await adapter.handle_prompt("session-1", "Hello")
 
+        assert isinstance(outcome, AgentFailure)
         assert (
             outcome.to_extension_data()
             == AgentFailure("band", reported).to_extension_data()
         )
         assert "room-123" not in adapter._pending_prompts
+        assert post.await_count == 1
+        assert "synthetic-header-secret" not in caplog.text
+        assert "sk-live-secret" not in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_handle_prompt_delivery_unknown_cleans_up_without_reposting(
+        self, mock_rest_client: MagicMock
+    ) -> None:
+        adapter = BandACPServerAdapter()
+        adapter._rest = mock_rest_client
+        adapter._session_to_room["session-1"] = "room-123"
+        post = AsyncMock(side_effect=ReadTimeout("Lost the message response"))
+        mock_rest_client.agent_api_messages.create_agent_chat_message = post
+
+        outcome = await adapter.handle_prompt("session-1", "Hello")
+
+        assert isinstance(outcome, AgentFailure)
+        assert (
+            outcome.to_extension_data()
+            == AgentFailure(
+                "band",
+                str(MessageDeliveryUnknownError()),
+                MessagePostKind.DELIVERY_UNKNOWN,
+            ).to_extension_data()
+        )
+        assert "room-123" not in adapter._pending_prompts
+        assert post.await_count == 1
+        assert post.await_args.kwargs["request_options"]["max_retries"] == 0

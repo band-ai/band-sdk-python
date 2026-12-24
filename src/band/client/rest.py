@@ -63,6 +63,7 @@ from band_rest.agent_api_messages.client import (
     AsyncAgentApiMessagesClient,
 )
 from band_rest.core import ParsingError
+from band_rest.core.api_error import ApiError
 from band_rest.core.request_options import RequestOptions
 from band_rest.human_api_messages.client import (
     AsyncHumanApiMessagesClient,
@@ -175,6 +176,13 @@ def api_error_message(body: object) -> str | None:
     else:
         message = getattr(getattr(body, "error", None), "message", None)
     return message if isinstance(message, str) else None
+
+
+def rest_exception_message(error: BaseException) -> str:
+    """Extract a message without Fern's response headers or parsing cause."""
+    if isinstance(error, (ApiError, ParsingError)):
+        return api_error_message(error.body) or type(error).__name__
+    return str(error)
 
 
 __all__ = [

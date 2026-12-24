@@ -7,7 +7,9 @@ from enum import StrEnum
 from band_sdk_core import AgentFailure
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
+from band.client.rest import rest_exception_message
 from band.core.content import has_visible_content
+from band.core.exceptions import MessagePostError
 from band.core.protocols import FailureMetadataKey
 from band.core.redaction import redact_credentials, redact_credentials_deep
 from band.core.types import PlatformMessage, metadata_to_dict
@@ -79,7 +81,6 @@ def prompt_timeout_failure(timeout_seconds: float) -> AgentFailure:
 
 def prompt_exception_failure(exc: BaseException) -> AgentFailure:
     """Map prompt setup or transport errors to a redacted Core failure."""
-    message = str(exc).strip()
-    if not message:
-        message = type(exc).__name__
-    return AgentFailure(ACPFailureProvider.BAND, redact_credentials(message))
+    message = rest_exception_message(exc).strip() or type(exc).__name__
+    code = exc.kind if isinstance(exc, MessagePostError) else None
+    return AgentFailure(ACPFailureProvider.BAND, redact_credentials(message), code)
