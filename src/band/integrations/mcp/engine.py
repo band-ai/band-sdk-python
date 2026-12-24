@@ -39,7 +39,12 @@ from pydantic import AliasChoices, BaseModel, Field, create_model, field_validat
 from pydantic.fields import FieldInfo
 from pydantic.json_schema import SkipJsonSchema
 
-from band.core.exceptions import BandToolError, MessagePostError, MessagePostKind
+from band.core.exceptions import (
+    BandToolError,
+    MessageDeliveryUnknownError,
+    MessagePostError,
+    MessagePostKind,
+)
 from band.core.protocols import AgentToolsProtocol
 from band.core.tool_filter import sanitize_tool_schema
 from band.core.types import Capability, EventMessageType, MessageType
@@ -222,6 +227,8 @@ async def dispatch_tool(
     try:
         async with tool_activity(tools, definition.name):
             return await method(**arguments)
+    except MessageDeliveryUnknownError:
+        raise
     except (ValueError, BandToolError) as error:
         raise enrich_send_message_error(definition, tools, error) from error
 
@@ -242,10 +249,10 @@ def enrich_send_message_error(
     """
     if definition.name != BandTool.SEND_MESSAGE:
         return error
-    if (
-        isinstance(error, MessagePostError)
-        and error.kind is MessagePostKind.UNCONFIRMED_RECIPIENT
-    ):
+    if isinstance(error, MessagePostError) and error.kind in {
+        MessagePostKind.UNCONFIRMED_RECIPIENT,
+        MessagePostKind.DELIVERY_UNKNOWN,
+    }:
         return error
     message = append_available_mention_handles(
         str(error),

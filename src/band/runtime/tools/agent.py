@@ -34,6 +34,7 @@ from band.client.rest import (
     UnprocessableEntityError,
     chat_room_request,
 )
+from band.client.sends import MessageRequestOptions, prepare_message_options
 from band.config.settings import RuntimeSettings
 from band.core.content import has_visible_content
 from band.core.exceptions import (
@@ -448,6 +449,8 @@ class AgentTools(AgentToolsProtocol):
         mentions: list[str] | list[dict[str, str]] | None = None,
         *,
         attachment_ids: list[str] | None = None,
+        idempotency_key: str | None = None,
+        prior_unknown: bool = False,
     ) -> Any:
         """
         Send a message to the current room.
@@ -461,6 +464,8 @@ class AgentTools(AgentToolsProtocol):
                       ``band_send_message`` tool schema -- only a Python caller
                       (e.g. ``send_room_file``) can pass this; a tool-dispatched
                       call never supplies it.
+            idempotency_key: Canonical UUIDv4 for this deliberate send.
+            prior_unknown: Retain an earlier unknown outcome without dispatch.
 
         Returns:
             Fern MessageSentResponse model (Pydantic), serialized to dict by
@@ -470,6 +475,11 @@ class AgentTools(AgentToolsProtocol):
         Raises:
             ValueError: If a mentioned handle is not found in participants
         """
+        options: MessageRequestOptions = {"prior_unknown": prior_unknown}
+        if idempotency_key is not None:
+            options["idempotency_key"] = idempotency_key
+        prepare_message_options(options)
+
         # Deprecation warning for dict-style mentions WITHOUT an id: those
         # lean on name/handle resolution, which list[str] does better.
         # Id-bearing dicts are adapter-supplied ground truth (the message's
@@ -484,7 +494,7 @@ class AgentTools(AgentToolsProtocol):
             )
 
         return await self._post_message(
-            content, mentions, attachment_ids=attachment_ids
+            content, mentions, attachment_ids=attachment_ids, options=options
         )
 
     async def send_notice(
@@ -503,6 +513,7 @@ class AgentTools(AgentToolsProtocol):
         mentions: list[str] | list[dict[str, str]] | None,
         *,
         attachment_ids: list[str] | None = None,
+        options: MessageRequestOptions | None = None,
     ) -> Any:
         self._check_post_scope()
         resolved_mentions = self._resolve_required_mentions(mentions)
@@ -529,6 +540,7 @@ class AgentTools(AgentToolsProtocol):
                 rest=self.rest,
                 room_id=self.room_id,
                 request=ChatMessageRequest(**message_kwargs),
+                options=options,
             )
         except RoomExecutionStoppedError as error:
             self._abort_stopped_post(error)

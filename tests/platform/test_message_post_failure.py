@@ -21,7 +21,11 @@ from band_rest.errors import UnprocessableEntityError
 from pydantic import ValidationError
 
 from band.client.rest import ChatMessageRequest
-from band.core.exceptions import MessagePostError, MessagePostKind
+from band.core.exceptions import (
+    MessageDeliveryUnknownError,
+    MessagePostError,
+    MessagePostKind,
+)
 from band.integrations.mcp.engine import dispatch_tool
 from band.platform.posting import post_message
 from band.runtime.tools import TOOL_DEFINITIONS, AgentTools
@@ -101,7 +105,7 @@ class TestMessagePostFailure:
             )
         ]
 
-    async def test_other_parse_errors_stay_unclassified(
+    async def test_other_parse_errors_report_unknown(
         self, mock_rest_client, caplog: pytest.LogCaptureFixture
     ) -> None:
         payload = {
@@ -114,7 +118,7 @@ class TestMessagePostFailure:
             _parsing_error(payload)
         )
 
-        with caplog.at_level(logging.ERROR), pytest.raises(ParsingError):
+        with caplog.at_level(logging.ERROR), pytest.raises(MessageDeliveryUnknownError):
             await post_message(
                 rest=mock_rest_client,
                 room_id="room-1",
@@ -191,7 +195,7 @@ class TestMessagePostFailure:
             _parsing_error(payload)
         )
 
-        with caplog.at_level(logging.ERROR), pytest.raises(ParsingError):
+        with caplog.at_level(logging.ERROR), pytest.raises(MessageDeliveryUnknownError):
             await post_message(
                 rest=mock_rest_client,
                 room_id="room-1",
@@ -268,7 +272,7 @@ class TestMessagePostFailure:
             _parsing_error(payload)
         )
 
-        with caplog.at_level(logging.ERROR), pytest.raises(ParsingError):
+        with caplog.at_level(logging.ERROR), pytest.raises(MessageDeliveryUnknownError):
             await post_message(
                 rest=mock_rest_client,
                 room_id="room-1",
@@ -300,7 +304,7 @@ class TestMessagePostFailure:
             _parsing_error({"data": data})
         )
 
-        with caplog.at_level(logging.ERROR), pytest.raises(ParsingError):
+        with caplog.at_level(logging.ERROR), pytest.raises(MessageDeliveryUnknownError):
             await post_message(
                 rest=mock_rest_client,
                 room_id="room-1",
@@ -357,7 +361,7 @@ class TestMessagePostFailure:
             _parsing_error(payload)
         )
 
-        with caplog.at_level(logging.ERROR), pytest.raises(ParsingError):
+        with caplog.at_level(logging.ERROR), pytest.raises(MessageDeliveryUnknownError):
             await post_message(
                 rest=mock_rest_client,
                 room_id="room-1",
@@ -366,14 +370,14 @@ class TestMessagePostFailure:
 
         assert _post_logs(caplog) == []
 
-    async def test_a_non_2xx_parse_error_stays_unclassified(
+    async def test_a_refusal_body_claiming_success_reports_unknown(
         self, mock_rest_client, caplog: pytest.LogCaptureFixture
     ) -> None:
         mock_rest_client.agent_api_messages.create_agent_chat_message.side_effect = (
             _parsing_error(_HANDLE_LESS, status_code=422)
         )
 
-        with caplog.at_level(logging.ERROR), pytest.raises(ParsingError):
+        with caplog.at_level(logging.ERROR), pytest.raises(MessageDeliveryUnknownError):
             await post_message(
                 rest=mock_rest_client,
                 room_id="room-1",
@@ -389,7 +393,7 @@ class TestMessagePostFailure:
             _parsing_error(_HANDLE_LESS, cause=ValueError("unparsed"))
         )
 
-        with caplog.at_level(logging.ERROR), pytest.raises(ParsingError):
+        with caplog.at_level(logging.ERROR), pytest.raises(MessageDeliveryUnknownError):
             await post_message(
                 rest=mock_rest_client,
                 room_id="room-1",

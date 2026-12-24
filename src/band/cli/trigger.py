@@ -40,7 +40,6 @@ from enum import StrEnum
 from typing import Final
 
 from band_rest import (
-    AsyncRestClient,
     ChatMessageRequest,
     ChatMessageRequestMentionsItem,
     ChatRoomRequest,
@@ -53,7 +52,12 @@ from band_rest.human_api_chats.types.create_my_chat_room_request_chat import (
 )
 
 from band import LogSettings, LogStream
-from band.client.rest import aclose_rest_client, api_error_message
+from band.client.rest import (
+    NO_RETRY_REQUEST_OPTIONS,
+    AsyncRestClient,
+    aclose_rest_client,
+    api_error_message,
+)
 from band.runtime.handles import normalize_handle
 
 logger = logging.getLogger(__name__)
@@ -267,13 +271,13 @@ async def run(args: argparse.Namespace) -> str:
                 await client.agent_api_messages.create_agent_chat_message(
                     chat_id=room_id,
                     message=message_request,
-                    request_options=DEFAULT_REQUEST_OPTIONS,
+                    request_options=NO_RETRY_REQUEST_OPTIONS,
                 )
             else:
                 await client.human_api_messages.send_my_chat_message(
                     chat_id=room_id,
                     message=message_request,
-                    request_options=DEFAULT_REQUEST_OPTIONS,
+                    request_options=NO_RETRY_REQUEST_OPTIONS,
                 )
             logger.info("Message sent successfully")
         except ApiError as e:

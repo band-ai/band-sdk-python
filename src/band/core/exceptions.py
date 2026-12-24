@@ -72,6 +72,7 @@ class MessagePostKind(StrEnum):
 
     UNCONFIRMED_RECIPIENT = "unconfirmed_recipient"
     MENTION_NOT_IN_ROOM = "mentioned_participant_not_in_room"
+    DELIVERY_UNKNOWN = "delivery_unknown"
 
 
 class MessagePostError(BandToolError):
@@ -96,6 +97,22 @@ class MessagePostError(BandToolError):
     @classmethod
     def classified(cls, kind: MessagePostKind, detail: str) -> MessagePostError:
         return cls(f"{kind}: {detail}", kind=kind, detail=detail)
+
+
+class MessageDeliveryUnknownError(MessagePostError):
+    """An outbound message may already be stored under this intent."""
+
+    def __init__(
+        self, *, idempotency_key: str | None = None, cause: Exception | None = None
+    ) -> None:
+        detail = "Band may already have stored the message. Keep this operation unresolved and do not resend it automatically."
+        super().__init__(
+            f"{MessagePostKind.DELIVERY_UNKNOWN}: {detail}",
+            kind=MessagePostKind.DELIVERY_UNKNOWN,
+            detail=detail,
+        )
+        self.idempotency_key = idempotency_key
+        self.cause = cause
 
 
 class InvalidToolArgumentsError(BandError, ValueError):

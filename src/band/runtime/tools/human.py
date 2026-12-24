@@ -20,6 +20,11 @@ from band_rest import (
 )
 
 from band.client.rest import DEFAULT_REQUEST_OPTIONS
+from band.client.sends import (
+    MessageRequestOptions,
+    message_failure,
+    prepare_message_options,
+)
 
 if TYPE_CHECKING:
     from band.client.rest import AsyncRestClient
@@ -248,8 +253,16 @@ class HumanTools:
         chat_id: str,
         content: str,
         recipients: str,
+        *,
+        idempotency_key: str | None = None,
+        prior_unknown: bool = False,
     ) -> Any:
-        """Send a message in a chat room.
+        """Send one message in a chat room.
+
+        Supply a canonical UUIDv4 as ``idempotency_key`` for one deliberate
+        send. Reuse a key only with a server known to support receipts.
+        Set ``prior_unknown`` to preserve an unresolved send without a lookup
+        or a POST. An interrupted POST may already have committed.
 
         ``recipients`` is a comma-separated list of participant names; the
         SDK resolves them against the chat participants. Empty input and
@@ -257,6 +270,10 @@ class HumanTools:
         MCP handler output verbatim (no exception raised) so the
         observable tool-surface error shape is preserved.
         """
+        options, key = prepare_message_options(
+            MessageRequestOptions(prior_unknown=prior_unknown),
+            idempotency_key=idempotency_key,
+        )
         recipient_names = [
             name.strip().lower() for name in recipients.split(",") if name.strip()
         ]
@@ -305,11 +322,17 @@ class HumanTools:
             )
 
         message_request = ChatMessageRequest(content=content, mentions=mentions_list)
-        return await self.rest.human_api_messages.send_my_chat_message(
-            chat_id=chat_id,
-            message=message_request,
-            request_options=DEFAULT_REQUEST_OPTIONS,
-        )
+        try:
+            return await self.rest.human_api_messages.send_my_chat_message(
+                chat_id=chat_id,
+                message=message_request,
+                request_options=options,
+            )
+        except Exception as error:
+            unknown = message_failure(error, key)
+            if unknown is not None:
+                raise unknown from None
+            raise
 
     # --- human_participants.py ---
 
