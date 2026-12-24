@@ -334,15 +334,7 @@ smoke/inspection/test_memory.py:
   test_memory_subject_scope: core
   test_memory_subject_scope_inferred: core
 smoke/inspection/test_memory_organization_scope.py::TestMemoryOrganizationScope:
-  test_read_is_rejected_without_an_organization:
-    na:
-    - reason: E2E_OWNER_IN_ORGANIZATION is true (the rejection needs an owner in no organization)
-      adapters: [suite]
-  test_read_serves_only_organization_rows_to_a_member: all
-  test_store_is_rejected_without_an_organization:
-    na:
-    - reason: E2E_OWNER_IN_ORGANIZATION is true (the rejection needs an owner in no organization)
-      adapters: [suite]
+  test_organization_read_is_served_without_the_agents_private_row: all
 smoke/inspection/test_next_actionable_semantics.py:
   test_activity_acknowledgement_recovers_without_stop_push: core
   test_known_stop_recovers_without_play_push: core

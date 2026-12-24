@@ -8,7 +8,7 @@ Two complementary probes:
   can't drift (agent name, in-room peer name, out-of-room name from its lookup
   result). Concurrent runs may add other valid invitable peers. The platform
   lists peers by name across everything the owner's account reaches, so the
-  agent is sent to the page that lists a test agent rather than to page one.
+  agent is sent to the page listing the most test agents rather than to page one.
 * ``test_reports_peer_description_from_passive_roster`` — the agent must answer
   from the always-injected participants list alone (no roster tools), including
   the requested peer's exact description beside an in-room decoy.
@@ -61,10 +61,15 @@ def lookup_peer_names(results: ToolResults) -> set[str]:
     return {name for result in results for name in name_pattern.findall(result.output)}
 
 
-async def lookup_page_listing(
-    peer: ProvisionedAgent, *, client: AsyncRestClient, room_id: str
+async def page_listing_most_test_agents(
+    *, client: AsyncRestClient, room_id: str
 ) -> int:
-    """Return the page of the agent's own room-scoped peer lookup that lists ``peer``."""
+    """Return the page of the agent's own room-scoped peer lookup with the most test agents.
+
+    Other live runs add and reap test agents during the turn, which shifts
+    every later entry. The fullest page still lists some after such a shift.
+    """
+    test_agents_by_page: dict[int, int] = {}
     for page in range(1, ROSTER_LOOKUP_MAX_PAGES + 1):
         response = await client.agent_api_peers.list_agent_peers(
             page=page,
@@ -72,20 +77,17 @@ async def lookup_page_listing(
             not_in_chat=room_id,
             request_options=DEFAULT_REQUEST_OPTIONS,
         )
-        if peer.id in {listed.id for listed in response.data}:
-            logger.info(
-                "Peer lookup page %s of %s lists %s",
-                page,
-                response.metadata.total_pages,
-                peer.name,
-            )
-            return page
         if not response.data:
             break
-    raise AssertionError(
-        f"{peer.name} is not among the peers the agent can invite to room {room_id} "
-        f"(searched {page} page(s) of {ROSTER_LOOKUP_PAGE_SIZE})"
+        test_agents_by_page[page] = sum(
+            peer.name.startswith(NAME_PREFIX) for peer in response.data
+        )
+    logger.info("Test agents per peer-lookup page: %s", test_agents_by_page)
+    assert any(test_agents_by_page.values()), (
+        f"the agent can invite no test agent to room {room_id}; "
+        f"test agents per lookup page: {test_agents_by_page}"
     )
+    return max(test_agents_by_page, key=lambda page: test_agents_by_page[page])
 
 
 class TestIdentityAndRoster:
@@ -102,7 +104,7 @@ class TestIdentityAndRoster:
         baseline_settings: BaselineSettings,
     ) -> None:
         """The agent names itself, a room member, and an invitable out-of-room peer."""
-        member, invitable = await asyncio.gather(
+        member, _invitable = await asyncio.gather(
             resource_manager.provision_agent("member"),
             resource_manager.provision_agent("invitable"),
         )
@@ -111,13 +113,10 @@ class TestIdentityAndRoster:
             participants=[agent.id, member.id],
         )
 
-        # Precondition: the agent's own lookup lists an invitable test agent on this
-        # page. Other live runs add neighbours under the same name prefix, so any
-        # test-agent name on the page is a valid lookup-backed answer.
-        lookup_page = await lookup_page_listing(
-            invitable,
-            client=agent_rest_client(agent, baseline_settings),
-            room_id=room_id,
+        # Any test agent on the page is a valid lookup-backed answer; ``invitable``
+        # guarantees there is at least one.
+        lookup_page = await page_listing_most_test_agents(
+            client=agent_rest_client(agent, baseline_settings), room_id=room_id
         )
 
         async with reply_capture(room_id) as capture:
@@ -152,9 +151,8 @@ class TestIdentityAndRoster:
         lookup_results.assert_succeeded(RosterTool.LOOKUP_PEERS)
         offered_names = lookup_peer_names(lookup_results) - {agent.name, member.name}
         assert offered_names, (
-            f"agent lookup returned no out-of-room test-agent names; page {lookup_page} "
-            f"listed {invitable.name}, lookup calls: "
-            f"{[call.args for call in calls.named(RosterTool.LOOKUP_PEERS)]}"
+            f"agent lookup returned no out-of-room test-agent names from page {lookup_page}; "
+            f"lookup calls: {[call.args for call in calls.named(RosterTool.LOOKUP_PEERS)]}"
         )
 
         # Each self-sourced value asserted separately over the same replies — an any-of

@@ -550,7 +550,7 @@ def custom_prompt_with_marker(marker: str) -> str:
 # (band_get_participants / band_lookup_peers) to report who is present and who is
 # invitable — the identity + roster read.
 ROSTER_LOOKUP_PAGE_SIZE = 20
-# Bounds the search for the page listing a peer: 1000 peers is far beyond any
+# Bounds the walk over an agent's peer listing: 1000 peers is far beyond any
 # account the baseline runs under.
 ROSTER_LOOKUP_MAX_PAGES = 50
 
