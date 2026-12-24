@@ -213,6 +213,16 @@ class TestMessageRecovery:
                 )
         assert endpoint.requests == []
 
+    async def test_a_late_default_header_cannot_bind_independent_messages(self) -> None:
+        endpoint = MessageEndpoint()
+        async with httpx.AsyncClient(transport=httpx.MockTransport(endpoint)) as http:
+            client = AsyncRestClient(api_key="test-key", httpx_client=http)
+            messages = client.agent_api_messages
+            http.headers["idempotency-key"] = KEY
+            with pytest.raises(ValueError, match="individual message"):
+                await messages.create_agent_chat_message(ROOM, message=MESSAGE)
+        assert endpoint.requests == []
+
     async def test_future_fern_header_argument_keeps_exactly_one_key(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -340,6 +350,15 @@ class TestMessageRecovery:
             (201, {"id": "message-1", "success": "true", "recipients": []}),
             (201, {"id": " ", "success": True, "recipients": []}),
             (201, {"id": "message-1", "success": True}),
+            (
+                201,
+                {
+                    "id": "message-1",
+                    "success": True,
+                    "recipients": [{"id": "  ", "handle": "peer"}],
+                },
+            ),
+            (201, {"id": "message-1", "success": True, "recipients": [{"id": "  "}]}),
             (200, {"id": "job-1", "success": True, "recipients": []}),
         ],
     )

@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from band.core.exceptions import MessageDeliveryUnknownError
 from band.integrations.claude_sdk.dedup_tools import (
     DedupingAgentTools,
 )
@@ -186,41 +187,34 @@ class TestSendMessageDedup:
             await asyncio.gather(*waiters, *sends, return_exceptions=True)
 
     @pytest.mark.asyncio
-    async def test_in_flight_send_expires_at_ttl(self) -> None:
-        """A stalled POST must not extend the dedup window forever."""
+    async def test_a_stalled_post_cannot_be_replaced_by_a_second_send_at_ttl(
+        self,
+    ) -> None:
         inner = _make_inner()
-        gate = asyncio.Event()
         entered = asyncio.Event()
-        calls: list[int] = []
+        gate = asyncio.Event()
 
-        async def slow_first_send(
-            content: str, mentions: list[str] | None = None
-        ) -> dict[str, str]:
-            calls.append(len(calls) + 1)
-            if len(calls) == 1:
-                entered.set()
-                await gate.wait()
-                return {"id": "first"}
-            return {"id": "second"}
+        async def slow_send(content: str, mentions: list[str]) -> dict[str, str]:
+            entered.set()
+            await gate.wait()
+            return {"id": "first"}
 
-        inner.send_message.side_effect = slow_first_send
+        inner.send_message.side_effect = slow_send
         clock = {"t": 1000.0}
         wrapper = DedupingAgentTools(inner, ttl_seconds=1.0, clock=lambda: clock["t"])
-
-        first_waiter = asyncio.create_task(wrapper.send_message("hi", ["alice"]))
+        waiter = asyncio.create_task(wrapper.send_message("hi", ["alice"]))
         try:
             await entered.wait()
             clock["t"] += 1.1
-
-            second_result = await wrapper.send_message("hi", ["alice"])
-            assert second_result == {"id": "second"}
-            assert inner.send_message.await_count == 2
-
+            with pytest.raises(MessageDeliveryUnknownError):
+                await asyncio.wait_for(wrapper.send_message("hi", ["alice"]), 1)
             gate.set()
-            assert await first_waiter == {"id": "first"}
+            assert await waiter == {"id": "first"}
+            assert await wrapper.send_message("hi", ["alice"]) == {"id": "first"}
+            assert inner.send_message.await_count == 1
         finally:
             gate.set()
-            await asyncio.gather(first_waiter, return_exceptions=True)
+            await asyncio.gather(waiter, return_exceptions=True)
 
     @pytest.mark.asyncio
     async def test_distinct_concurrent_sends_do_not_block_each_other(self) -> None:

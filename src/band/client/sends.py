@@ -207,6 +207,22 @@ def _receipt_evidence(
     }
 
 
+def _has_receipt_identity(message: Mapping[str, object]) -> bool:
+    message_id = message.get("id")
+    recipients = message.get("recipients")
+    return (
+        isinstance(message_id, str)
+        and bool(message_id.strip())
+        and isinstance(recipients, list)
+        and all(
+            isinstance(recipient, dict)
+            and isinstance(recipient.get("id"), str)
+            and bool(recipient["id"].strip())
+            for recipient in recipients
+        )
+    )
+
+
 def unconfirmed_recipients(
     error: ParsingError, key: str | None = None
 ) -> tuple[str, list[PostedRecipient]] | None:
@@ -223,7 +239,7 @@ def unconfirmed_recipients(
     except ValidationError:
         return None
     evidence = _receipt_evidence(
-        error.status_code, error.headers, key, acknowledged=bool(message.id.strip())
+        error.status_code, error.headers, key, acknowledged=_has_receipt_identity(data)
     )
     if not _send_outcome(evidence).startswith("confirmed"):
         return None
@@ -264,15 +280,11 @@ def _validate_response(response: Response, key: str | None) -> Response:
     data = _data_from_response(response._response.json())
     message = data if isinstance(data, dict) else {}
     reported_success = message.get("success") is True
-    message_id = message.get("id")
     evidence = _receipt_evidence(
         response.status_code,
         response.headers,
         key,
-        acknowledged=reported_success
-        and isinstance(message_id, str)
-        and bool(message_id.strip())
-        and isinstance(message.get("recipients"), list),
+        acknowledged=reported_success and _has_receipt_identity(message),
         reported_success=reported_success,
     )
     if not _send_outcome(evidence).startswith("confirmed"):
@@ -345,14 +357,14 @@ class MessageTransport:
         default_headers: Mapping[str, str],
     ) -> None:
         self._client = client
-        self._default_key = (
-            IDEMPOTENCY_KEY in httpx.Headers(default_headers)
-            or IDEMPOTENCY_KEY in client.headers
-        )
+        self._default_headers = default_headers
 
     def request(self, *, method: str, url: str, **kwargs: Any) -> Any:
         if method == "POST" and _MESSAGE_ROUTE.search(urlsplit(url).path):
-            if self._default_key:
+            if (
+                IDEMPOTENCY_KEY in httpx.Headers(self._default_headers)
+                or IDEMPOTENCY_KEY in self._client.headers
+            ):
                 raise InvalidSendOptionsError(
                     "Set Idempotency-Key on the individual message request"
                 )

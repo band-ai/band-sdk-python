@@ -10,6 +10,11 @@ from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
+from band.core.exceptions import (
+    MessageDeliveryUnknownError,
+    MessagePostError,
+    MessagePostKind,
+)
 from band.core.turn_lifecycle import TurnTask, resource_tools
 from band.runtime.activity import ActivityObserver, activity_observer_of
 
@@ -93,38 +98,50 @@ class SendDeduplication:
                 len(content),
                 len(key[1]),
             )
-            return cached[1]
+            result = cached[1]
+            # Never keep tracebacks or raw transport errors in the room cache.
+            if isinstance(result, MessageDeliveryUnknownError):
+                raise MessageDeliveryUnknownError(
+                    idempotency_key=result.idempotency_key
+                )
+            if isinstance(result, MessagePostError):
+                raise MessagePostError.classified(
+                    MessagePostKind.UNCONFIRMED_RECIPIENT, result.detail or ""
+                )
+            return result
         if (existing := self._in_flight.get(key)) is not None:
+            if now - existing[0] > self._ttl_seconds:
+                # An expired waiter does not imply the original POST stopped.
+                raise MessageDeliveryUnknownError()
             task = existing[1]
         else:
             task = asyncio.create_task(tools.send_message(content, mentions))
             self._in_flight[key] = (now, task)
-            task.add_done_callback(partial(self._finish, key, now))
+            task.add_done_callback(partial(self._finish, key))
         return await asyncio.shield(task)
 
-    def _finish(
-        self, key: tuple[str, frozenset[str]], timestamp: float, task: asyncio.Task[Any]
-    ) -> None:
+    def _finish(self, key: tuple[str, frozenset[str]], task: asyncio.Task[Any]) -> None:
+        self._in_flight.pop(key, None)
         try:
             result = task.result()
-        except (Exception, asyncio.CancelledError):  # noqa: BLE001 -- a failed send must never enter the successful cache
-            result = None
-            successful = False
-        else:
-            successful = True
-        if self._in_flight.get(key, (None, None))[1] is not task:
+        except MessageDeliveryUnknownError as error:
+            result = MessageDeliveryUnknownError(idempotency_key=error.idempotency_key)
+        except MessagePostError as error:
+            if error.kind != MessagePostKind.UNCONFIRMED_RECIPIENT:
+                return
+            result = MessagePostError.classified(error.kind, error.detail or "")
+        except asyncio.CancelledError:
+            result = MessageDeliveryUnknownError()
+        except Exception:  # noqa: BLE001 -- other failures permit a deliberate retry
             return
-        del self._in_flight[key]
-        if successful:
-            self._recent[key] = (timestamp, result)
-            while len(self._recent) > self._max_entries:
-                self._recent.popitem(last=False)
+        # The repeat window starts when evidence arrives. A slow response
+        # must not expire its own protection before a redelivery can see it.
+        self._recent[key] = (self._clock(), result)
+        while len(self._recent) > self._max_entries:
+            self._recent.popitem(last=False)
 
     def _evict_expired(self, now: float) -> None:
         cutoff = now - self._ttl_seconds
-        for key, (timestamp, _) in tuple(self._in_flight.items()):
-            if timestamp < cutoff:
-                del self._in_flight[key]
         for key, (timestamp, _) in tuple(self._recent.items()):
             if timestamp < cutoff:
                 del self._recent[key]

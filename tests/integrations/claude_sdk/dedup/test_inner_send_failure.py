@@ -6,6 +6,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from band.core.exceptions import (
+    MessageDeliveryUnknownError,
+    MessagePostError,
+    MessagePostKind,
+)
 from band.integrations.claude_sdk.dedup_tools import (
     DedupingAgentTools,
 )
@@ -13,15 +18,38 @@ from tests.integrations.claude_sdk.dedup.kit import _make_inner
 
 
 class TestInnerSendFailure:
-    """Behavior when the wrapped ``send_message`` raises.
+    """Only a definitive failure permits an immediate repeat of a tool send."""
 
-    A failed POST should not poison the cache: the next attempt at the
-    same ``(content, mentions)`` must be allowed to reach the platform,
-    otherwise a transient platform error would silently swallow every
-    subsequent send for the next ``ttl_seconds``.  These tests pin that
-    contract so a future cache refactor cannot regress it without making
-    the change visible.
-    """
+    @pytest.mark.asyncio
+    async def test_lost_acknowledgement_stays_unknown_on_redelivery(self) -> None:
+        key = "c43e2c2c-f9f4-4bc5-adf2-078b2ce5d343"
+        inner = _make_inner()
+        inner.send_message.side_effect = MessageDeliveryUnknownError(
+            idempotency_key=key, cause=TimeoutError()
+        )
+        wrapper = DedupingAgentTools(inner)
+        with pytest.raises(MessageDeliveryUnknownError):
+            await wrapper.send_message("hi", ["alice"])
+        with pytest.raises(MessageDeliveryUnknownError) as recovered:
+            await wrapper.send_message("hi", ["alice"])
+        assert recovered.value.idempotency_key == key
+        assert recovered.value.cause is None
+        assert inner.send_message.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_recipient_parse_failure_cannot_repeat_a_stored_message(self) -> None:
+        error = MessagePostError.classified(
+            MessagePostKind.UNCONFIRMED_RECIPIENT, "message already stored"
+        )
+        inner = _make_inner()
+        inner.send_message.side_effect = error
+        wrapper = DedupingAgentTools(inner)
+        for _ in range(2):
+            with pytest.raises(MessagePostError) as caught:
+                await wrapper.send_message("hi", ["alice"])
+            assert caught.value.kind == MessagePostKind.UNCONFIRMED_RECIPIENT
+            assert caught.value.detail == "message already stored"
+        assert inner.send_message.await_count == 1
 
     @pytest.mark.asyncio
     async def test_inner_exception_propagates(self):
@@ -38,9 +66,7 @@ class TestInnerSendFailure:
 
         If the wrapper kept a cache entry for the failed call, a follow-up
         retry would dedup against nothing useful and return a stale or
-        bogus value.  The current implementation only writes the cache
-        after a successful return, so the retry takes the cache-miss
-        branch and POSTs again — which is correct.
+        bogus value.  A known refusal permits a later deliberate send.
         """
         inner = _make_inner()
         calls: list[int] = [0]
