@@ -25,6 +25,10 @@ from tests.e2e.baseline.toolkit.provisioning import (
     agent_rest_client,
 )
 
+# ``memory_scope`` value that reads the whole organization's shared rows rather
+# than only the rows this agent stored (the default).
+ORGANIZATION_WIDE = "org"
+
 
 class TestMemoryOrganizationScope:
     @pytest.mark.asyncio(loop_scope="session")
@@ -33,7 +37,7 @@ class TestMemoryOrganizationScope:
         resource_manager: ResourceManager,
         baseline_settings: BaselineSettings,
     ) -> None:
-        """A row the agent stored at agent scope is absent from its organization-scope read."""
+        """A row the agent stored at agent scope is absent from the organization-wide read."""
         agent = await resource_manager.provision_agent("org-scope-read")
         memories = agent_rest_client(agent, baseline_settings).agent_api_memories
         marker = unique_marker("orgread")
@@ -49,22 +53,17 @@ class TestMemoryOrganizationScope:
             request_options=DEFAULT_REQUEST_OPTIONS,
         )
 
-        contents_by_scope = {
-            scope: [
-                memory.content
-                for memory in (
-                    await memories.list_agent_memories(
-                        scope=scope.value,
-                        content_query=marker,
-                        request_options=DEFAULT_REQUEST_OPTIONS,
-                    )
-                ).data
-                or []
-            ]
-            for scope in (MemoryListScope.AGENT, MemoryListScope.ORGANIZATION)
-        }
+        own_agent_rows = await memories.list_agent_memories(
+            scope=MemoryListScope.AGENT.value,
+            content_query=marker,
+            request_options=DEFAULT_REQUEST_OPTIONS,
+        )
+        organization_rows = await memories.list_agent_memories(
+            memory_scope=ORGANIZATION_WIDE,
+            scope=MemoryListScope.ORGANIZATION.value,
+            content_query=marker,
+            request_options=DEFAULT_REQUEST_OPTIONS,
+        )
 
-        assert contents_by_scope == {
-            MemoryListScope.AGENT: [marker],
-            MemoryListScope.ORGANIZATION: [],
-        }
+        assert [memory.content for memory in own_agent_rows.data or []] == [marker]
+        assert [memory.content for memory in organization_rows.data or []] == []
