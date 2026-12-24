@@ -6,7 +6,9 @@ Two complementary probes:
   (``band_get_participants`` / ``band_lookup_peers``) to report who is in the
   room and who is invitable. Every expected value is *self-sourced* so assertions
   can't drift (agent name, in-room peer name, out-of-room name from its lookup
-  result). Concurrent runs may add other valid invitable peers.
+  result). Concurrent runs may add other valid invitable peers. The platform
+  lists peers by name across everything the owner's account reaches, so the
+  agent is sent to the first page listing a test agent rather than to page one.
 * ``test_reports_peer_description_from_passive_roster`` — the agent must answer
   from the always-injected participants list alone (no roster tools), including
   the requested peer's exact description beside an in-room decoy.
@@ -19,18 +21,22 @@ UUID and the user's display name stay out under the floors-only policy.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 
 import pytest
 
+from band.client.rest import DEFAULT_REQUEST_OPTIONS, AsyncRestClient
 from tests.e2e.baseline.agents import per_adapter
 from tests.e2e.baseline.flaky import flaky_model
+from tests.e2e.baseline.settings import BaselineSettings
 from tests.e2e.baseline.smoke.samples.sample_agents import (
     PASSIVE_ROSTER_REPORTING_PROMPT,
+    ROSTER_LOOKUP_MAX_PAGES,
     ROSTER_LOOKUP_PAGE_SIZE,
-    ROSTER_PROBE,
     TOOL_AGENT,
     passive_roster_description_probe,
+    roster_probe,
 )
 from tests.e2e.baseline.smoke.samples.sample_tools import EXECUTION_REPORTING
 from tests.e2e.baseline.toolkit.capture import CaptureFactory
@@ -40,8 +46,11 @@ from tests.e2e.baseline.toolkit.provisioning import (
     NAME_PREFIX,
     ProvisionedAgent,
     ResourceManager,
+    agent_rest_client,
 )
 from tests.e2e.baseline.toolkit.user_ops import UserOps
+
+logger = logging.getLogger(__name__)
 
 
 def lookup_peer_names(results: ToolResults) -> set[str]:
@@ -50,6 +59,32 @@ def lookup_peer_names(results: ToolResults) -> set[str]:
         rf"[\"']name[\"']\s*:\s*[\"']({re.escape(NAME_PREFIX)}[0-9a-f]+-[a-zA-Z0-9_-]+)[\"']"
     )
     return {name for result in results for name in name_pattern.findall(result.output)}
+
+
+async def first_page_listing_a_test_agent(
+    *, client: AsyncRestClient, room_id: str
+) -> int:
+    """Return the first page of the agent's own room-scoped peer lookup with a test agent.
+
+    Test agents share a name prefix, so they sort as one block. Other live runs
+    grow and shrink it during the turn, but only peers outside it move its start.
+    """
+    for page in range(1, ROSTER_LOOKUP_MAX_PAGES + 1):
+        response = await client.agent_api_peers.list_agent_peers(
+            page=page,
+            page_size=ROSTER_LOOKUP_PAGE_SIZE,
+            not_in_chat=room_id,
+            request_options=DEFAULT_REQUEST_OPTIONS,
+        )
+        if any(peer.name.startswith(NAME_PREFIX) for peer in response.data):
+            logger.info("Peer lookup page %s is the first listing a test agent", page)
+            return page
+        if not response.data:
+            break
+    raise AssertionError(
+        f"no test agent in the first {page} page(s) of peers the agent can invite "
+        f"to room {room_id}"
+    )
 
 
 class TestIdentityAndRoster:
@@ -63,9 +98,10 @@ class TestIdentityAndRoster:
         resource_manager: ResourceManager,
         user_ops: UserOps,
         reply_capture: CaptureFactory,
+        baseline_settings: BaselineSettings,
     ) -> None:
         """The agent names itself, a room member, and an invitable out-of-room peer."""
-        member, invitable = await asyncio.gather(
+        member, _invitable = await asyncio.gather(
             resource_manager.provision_agent("member"),
             resource_manager.provision_agent("invitable"),
         )
@@ -74,18 +110,19 @@ class TestIdentityAndRoster:
             participants=[agent.id, member.id],
         )
 
-        # Precondition: the room has at least one invitable peer; other live runs can
-        # add more, so any name in this roster is a valid lookup-backed answer.
-        roster = await user_ops.lookup_peers(not_in_room=room_id)
-        assert invitable.id in {peer.id for peer in roster}, (
-            f"expected {invitable.name} to be invitable to the room; "
-            f"roster ids: {[peer.id for peer in roster]}"
+        # Any test agent on the page is a valid lookup-backed answer; ``invitable``
+        # guarantees there is at least one.
+        lookup_page = await first_page_listing_a_test_agent(
+            client=agent_rest_client(agent, baseline_settings), room_id=room_id
         )
 
         async with reply_capture(room_id) as capture:
             mark = capture.messages.snapshot()
             mid = await user_ops.send_message(
-                room_id, ROSTER_PROBE, mention_id=agent.id, mention_name=agent.name
+                room_id,
+                roster_probe(lookup_page=lookup_page),
+                mention_id=agent.id,
+                mention_name=agent.name,
             )
             try:
                 replies = await capture.wait_for_reply(mid, agent.id, since=mark)
@@ -110,7 +147,10 @@ class TestIdentityAndRoster:
         )
         lookup_results.assert_succeeded(RosterTool.LOOKUP_PEERS)
         offered_names = lookup_peer_names(lookup_results) - {agent.name, member.name}
-        assert offered_names, "agent lookup returned no out-of-room test-agent names"
+        assert offered_names, (
+            f"agent lookup returned no out-of-room test-agent names from page {lookup_page}; "
+            f"lookup calls: {[call.args for call in calls.named(RosterTool.LOOKUP_PEERS)]}"
+        )
 
         # Each self-sourced value asserted separately over the same replies — an any-of
         # over all three would pass on just one.
