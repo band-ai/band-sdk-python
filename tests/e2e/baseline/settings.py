@@ -293,6 +293,12 @@ class DeploymentFeatures(BaseSettings):
     # the run targets a deployment that has the flag on.
     file_transfer: bool = False  # E2E_FILE_TRANSFER
 
+    # Whether the user behind ``BAND_API_KEY_USER`` belongs to an organization.
+    # That decides whether organization-scope memory is reachable, and no API
+    # reports it to a test. The default describes the nightly's account, which
+    # ``expected-cells.yaml`` is generated for; set it false for a user in none.
+    owner_in_organization: bool = True  # E2E_OWNER_IN_ORGANIZATION
+
 
 class BaselineSettings(BaseSettings):
     """Top-level baseline toolkit config, composed from per-concern groups."""
