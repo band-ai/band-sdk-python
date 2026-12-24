@@ -142,7 +142,7 @@ class AsyncRestClient(FernAsyncRestClient):
         return self._human_api_messages
 
 
-async def aclose_rest_client(client: AsyncRestClient) -> None:
+async def aclose_rest_client(client: FernAsyncRestClient) -> None:
     """Close ``client``'s underlying httpx client.
 
     Fern's generated wrapper buries the real httpx client three attributes

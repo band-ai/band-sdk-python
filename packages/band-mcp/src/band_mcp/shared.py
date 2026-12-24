@@ -14,8 +14,7 @@ import logging
 from collections import OrderedDict
 from typing import Any
 
-from band_rest import AsyncRestClient
-
+from band.client.rest import AsyncRestClient
 from band.config.logs import LogSettings
 from band.integrations.mcp.engine import dispatch_tool
 from band.logging_config import LogStream
