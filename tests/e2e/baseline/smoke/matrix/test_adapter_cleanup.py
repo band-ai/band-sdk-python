@@ -14,6 +14,7 @@ from tests.e2e.baseline.smoke.matrix.cleanup import (
     HOST_TYPES,
     PROMPT,
     READ_SAMPLE_DATA,
+    REREAD_SAMPLE_DATA,
     TODO,
     USER,
     resource_tools,
@@ -44,9 +45,9 @@ class TestAdapterCleanup:
             title=f"e2e-adapter-cleanup-{identity.id}", participants=[identity.id]
         )
         previous_turn: datetime | None = None
-        for title, name in (
-            ("Book the meeting room", "Amir Cohen"),
-            ("Update the onboarding guide", "Nina Patel"),
+        for request, title, name in (
+            (READ_SAMPLE_DATA, "Book the meeting room", "Amir Cohen"),
+            (REREAD_SAMPLE_DATA, "Update the onboarding guide", "Nina Patel"),
         ):
             async with shared_api(todo_title=title, user_name=name) as (
                 client,
@@ -61,7 +62,7 @@ class TestAdapterCleanup:
                     async with reply_capture(room_id) as capture:
                         mid = await user_ops.send_message(
                             room_id,
-                            READ_SAMPLE_DATA,
+                            request,
                             mention_id=identity.id,
                             mention_name=identity.name,
                         )
