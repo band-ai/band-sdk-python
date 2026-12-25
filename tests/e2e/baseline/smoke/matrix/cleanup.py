@@ -39,6 +39,11 @@ PROMPT = (
     "Summarize the todo and its assignee in a short reply."
 )
 READ_SAMPLE_DATA = "Read the current todo 1 and user 1 using both tools."
+# A verbatim repeat reads as a duplicate request, which a model may decline.
+REREAD_SAMPLE_DATA = (
+    "The sample data has changed since your last answer. "
+    "Read todo 1 and user 1 again using both tools."
+)
 BUDGET = slow_turn_budget(BaselineSettings().e2e_timeout, barriers=2)
 
 
