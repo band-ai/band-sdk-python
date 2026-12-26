@@ -15,6 +15,7 @@ import logging
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 from band_mcp import shared as shared_mod
 from band_mcp.config import Config
@@ -24,7 +25,8 @@ from band_mcp.shared import (
     build_standalone_resolver,
 )
 
-from band.core.exceptions import BandToolError
+from band.client.rest import ChatMessageRequest, aclose_rest_client
+from band.core.exceptions import BandToolError, MessageDeliveryUnknownError
 from band.runtime.tools import GetParticipantsInput, SendMessageInput, ToolDefinition
 from band.testing.fake_tools import FakeAgentTools
 from tests.mcp.conftest import FakeHumanTools
@@ -71,6 +73,45 @@ def test_build_standalone_resolver_constructs_only_served_scope_clients(monkeypa
     assert resolver.human_rest is None
     assert resolver.agent_rest is not None
     assert constructed == ["band_a_used"]
+
+
+async def test_standalone_message_clients_stop_after_a_lost_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requests: list[str] = []
+
+    async def lost_reply(
+        client: httpx.AsyncClient, request: httpx.Request, **kwargs: Any
+    ) -> httpx.Response:
+        requests.append(request.url.path)
+        raise httpx.ReadTimeout("reply lost", request=request)
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", lost_reply)
+    monkeypatch.setattr(shared_mod.settings, "band_base_url", "https://test.invalid")
+    resolver = build_standalone_resolver(
+        Config(
+            scope=["agent", "human"], agent_key="band_a_test", user_key="band_u_test"
+        )
+    )
+    agent, human = resolver.agent_rest, resolver.human_rest
+    assert agent is not None and human is not None
+    message = ChatMessageRequest(content="Hello", mentions=[])
+    try:
+        with pytest.raises(MessageDeliveryUnknownError):
+            await agent.agent_api_messages.create_agent_chat_message(
+                "test-room", message=message, request_options={"max_retries": 3}
+            )
+        with pytest.raises(MessageDeliveryUnknownError):
+            await human.human_api_messages.send_my_chat_message(
+                "test-room", message=message, request_options={"max_retries": 3}
+            )
+    finally:
+        await aclose_rest_client(agent)
+        await aclose_rest_client(human)
+    assert requests == [
+        "/api/v1/agent/chats/test-room/messages",
+        "/api/v1/me/chats/test-room/messages",
+    ]
 
 
 def test_build_standalone_resolver_constructs_human_tools_singleton(monkeypatch):

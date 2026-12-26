@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
@@ -72,6 +73,7 @@ class MessagePostKind(StrEnum):
 
     UNCONFIRMED_RECIPIENT = "unconfirmed_recipient"
     MENTION_NOT_IN_ROOM = "mentioned_participant_not_in_room"
+    DELIVERY_UNKNOWN = "delivery_unknown"
 
 
 class MessagePostError(BandToolError):
@@ -96,6 +98,57 @@ class MessagePostError(BandToolError):
     @classmethod
     def classified(cls, kind: MessagePostKind, detail: str) -> MessagePostError:
         return cls(f"{kind}: {detail}", kind=kind, detail=detail)
+
+
+class MessageDeliveryUnknownError(MessagePostError):
+    """An outbound message may already be stored under this intent."""
+
+    def __init__(
+        self, *, idempotency_key: str | None = None, cause: Exception | None = None
+    ) -> None:
+        detail = "Band may already have stored the message. Keep this operation unresolved and do not resend it automatically."
+        super().__init__(
+            f"{MessagePostKind.DELIVERY_UNKNOWN}: {detail}",
+            kind=MessagePostKind.DELIVERY_UNKNOWN,
+            detail=detail,
+        )
+        self.idempotency_key = idempotency_key
+        self.cause = cause
+
+
+@dataclass(frozen=True, slots=True)
+class MessageReceiptRecipient:
+    """A recipient named by a confirmed message acknowledgement."""
+
+    id: str
+    name: str | None
+    handle: str | None
+
+
+class MessageDeliveryConfirmedError(MessagePostError):
+    """Band stored the message, but a recipient has no handle for Fern."""
+
+    def __init__(
+        self,
+        *,
+        message_id: str,
+        status_code: int,
+        recipients: tuple[MessageReceiptRecipient, ...],
+        receipt_headers: Mapping[str, str],
+    ) -> None:
+        missing = ", ".join(
+            f"id={recipient.id}"
+            + (f" name={recipient.name}" if recipient.name is not None else "")
+            for recipient in recipients
+            if recipient.handle is None
+        )
+        kind = MessagePostKind.UNCONFIRMED_RECIPIENT
+        detail = f"message {message_id} was delivered; do not resend; {missing}"
+        super().__init__(f"{kind}: {detail}", kind=kind, detail=detail)
+        self.message_id = message_id
+        self.status_code = status_code
+        self.recipients = recipients
+        self.receipt_headers = dict(receipt_headers)
 
 
 class InvalidToolArgumentsError(BandError, ValueError):

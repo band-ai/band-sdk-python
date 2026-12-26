@@ -53,6 +53,9 @@ from .core.exceptions import (
     BandConnectionError,
     BandError,
     BandToolError,
+    MessageDeliveryConfirmedError,
+    MessageDeliveryUnknownError,
+    MessageReceiptRecipient,
     RoomExecutionStoppedError,
 )
 
@@ -150,6 +153,9 @@ __all__ = [
     "LogStream",
     "LoggingConfig",
     "LoggingStyle",
+    "MessageDeliveryConfirmedError",
+    "MessageDeliveryUnknownError",
+    "MessageReceiptRecipient",
     # Runtime - Trackers
     "MessageRetryTracker",
     "PlatformEvent",

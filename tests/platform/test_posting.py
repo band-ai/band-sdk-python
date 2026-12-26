@@ -7,7 +7,7 @@ from band_rest.errors import ForbiddenError
 from band_rest.types import Error, ErrorError
 
 from band.client.rest import ChatEventRequest, ChatMessageRequest
-from band.core.exceptions import RoomExecutionStoppedError
+from band.core.exceptions import MessageDeliveryUnknownError, RoomExecutionStoppedError
 from band.platform.posting import post_event, post_message
 from tests.content import BLANK_CONTENT_CASES
 
@@ -39,12 +39,12 @@ class TestPostMessage:
             is mock_rest_client.agent_api_messages.create_agent_chat_message.return_value.data
         )
 
-    async def test_raises_when_the_platform_returns_no_response_data(
+    async def test_reports_unknown_when_the_platform_returns_no_message_response_data(
         self, mock_rest_client
     ):
         mock_rest_client.agent_api_messages.create_agent_chat_message.return_value.data = None
 
-        with pytest.raises(RuntimeError, match="no response data"):
+        with pytest.raises(MessageDeliveryUnknownError):
             await post_message(
                 rest=mock_rest_client,
                 room_id="room-123",

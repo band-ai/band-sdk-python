@@ -16,13 +16,18 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, NoReturn
 
-from band_rest.core.parse_error import ParsingError
 from band_rest.errors import ForbiddenError, UnprocessableEntityError
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from band.client.rest import DEFAULT_REQUEST_OPTIONS, api_error_message
+from band.client.sends import (
+    MessageRequestOptions,
+    message_failure,
+    prepare_message_options,
+)
 from band.core.content import has_visible_content
 from band.core.exceptions import (
+    MessageDeliveryConfirmedError,
+    MessageDeliveryUnknownError,
     MessagePostError,
     MessagePostKind,
     RoomExecutionStoppedError,
@@ -87,81 +92,12 @@ def _raise_classified(kind: MessagePostKind, room_id: str, detail: str) -> NoRet
     raise error from None
 
 
-class PostedRecipient(BaseModel):
-    """A recipient on a 2xx body, with the handle optional.
-
-    A missing handle prevents parsing the delivery receipt. A present non-string
-    handle is a different parse failure, so the whole body stays unclassified.
-    """
-
-    model_config = ConfigDict(extra="ignore")
-
-    id: str = Field(min_length=1)
-    name: str | None = None
-    handle: str | None = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def present_handle_is_a_string(cls, value: object) -> object:
-        if (
-            isinstance(value, dict)
-            and "handle" in value
-            and not isinstance(value["handle"], str)
-        ):
-            raise ValueError("a present recipient handle must be a string")
-        return value
-
-
-class PostedMessage(BaseModel):
-    """The 2xx body shape that can name the created message and its recipients."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    id: str = Field(min_length=1)
-    recipients: list[PostedRecipient]
-
-
-def _posted_message(body: object) -> PostedMessage | None:
-    data = body.get("data") if isinstance(body, dict) else None
-    try:
-        return PostedMessage.model_validate(data)
-    except ValidationError:
-        return None
-
-
-def _recipient_phrase(recipient: PostedRecipient) -> str:
-    identity = f"id={recipient.id}"
-    if recipient.name is None:
-        return identity
-    return f"{identity} name={recipient.name}"
-
-
-def _unconfirmed_recipient(error: ParsingError) -> str | None:
-    """Origin text when a 2xx body omits a recipient handle, else None.
-
-    The platform validates recipient membership before creating the message.
-    A handle-less receipt still means delivery succeeded; retrying would duplicate
-    the message. Any other body shape stays a parse error.
-    """
-    status = error.status_code
-    if status is None or not 200 <= status < 300:
-        return None
-    if not isinstance(error.cause, ValidationError):
-        return None
-    message = _posted_message(error.body)
-    if message is None:
-        return None
-    omitted = [
-        recipient for recipient in message.recipients if recipient.handle is None
-    ]
-    if not omitted:
-        return None
-    who = ", ".join(_recipient_phrase(recipient) for recipient in omitted)
-    return f"message {message.id} was delivered; do not resend; {who}"
-
-
 async def post_message(
-    *, rest: AsyncRestClient, room_id: str, request: ChatMessageRequest
+    *,
+    rest: AsyncRestClient,
+    room_id: str,
+    request: ChatMessageRequest,
+    options: MessageRequestOptions | None = None,
 ) -> MessageSentResponse | None:
     """POST a chat message, refusing content with no visible characters.
 
@@ -170,6 +106,7 @@ async def post_message(
     matching ``Chat.validate_visible_content/1`` rather than a naive
     non-empty check, so whitespace-only content is refused too.
     """
+    request_options, key = prepare_message_options(options)
     if not has_visible_content(request.content):
         logger.warning(
             "Refusing to send a chat message with no visible content in room %s",
@@ -181,28 +118,48 @@ async def post_message(
         response = await rest.agent_api_messages.create_agent_chat_message(
             chat_id=room_id,
             message=request,
-            request_options=DEFAULT_REQUEST_OPTIONS,
+            request_options=request_options,
         )
     except ForbiddenError as error:
+        failure = message_failure(error, key)
+        if failure is not None:
+            raise failure from None
         if _is_execution_stopped_rejection(error):
             raise RoomExecutionStoppedError(room_id) from error
         raise
-    except ParsingError as error:
-        detail = _unconfirmed_recipient(error)
-        if detail is None:
-            raise
-        _raise_classified(MessagePostKind.UNCONFIRMED_RECIPIENT, room_id, detail)
     except UnprocessableEntityError as error:
-        if _error_message(error.body) != MessagePostKind.MENTION_NOT_IN_ROOM:
-            raise
-        _raise_classified(
-            MessagePostKind.MENTION_NOT_IN_ROOM,
-            room_id,
-            "mentioned participant is not in the room",
-        )
-    if not response.data:
-        raise RuntimeError("Failed to send message - no response data")
+        failure = message_failure(error, key)
+        if failure is not None:
+            raise failure from None
+        if _error_message(error.body) == MessagePostKind.MENTION_NOT_IN_ROOM:
+            _raise_classified(
+                MessagePostKind.MENTION_NOT_IN_ROOM,
+                room_id,
+                "mentioned participant is not in the room",
+            )
+        raise
+    except Exception as error:
+        failure = message_failure(error, key)
+        reported = failure if failure is not None else error
+        if isinstance(reported, MessageDeliveryConfirmedError):
+            logger.error("message post in room %s failed: %s", room_id, reported)
+        if failure is not None:
+            raise failure from None
+        raise
+    if not response.data or getattr(response.data, "success", None) is False:
+        raise MessageDeliveryUnknownError(idempotency_key=key)
     return response.data
+
+
+async def post_message_id(
+    *, rest: AsyncRestClient, room_id: str, request: ChatMessageRequest
+) -> str | None:
+    """Post once and return the accepted ID for callers that need no recipient data."""
+    try:
+        response = await post_message(rest=rest, room_id=room_id, request=request)
+    except MessageDeliveryConfirmedError as receipt:
+        return receipt.message_id
+    return response.id if response is not None else None
 
 
 async def post_event(

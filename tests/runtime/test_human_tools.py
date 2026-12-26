@@ -42,6 +42,7 @@ from band.client.rest import (
     ParsingError,
     ParticipantRequest,
 )
+from band.core.exceptions import MessageDeliveryUnknownError
 from band.integrations.mcp.engine import (
     EngineSpec,
     build_engine,
@@ -407,7 +408,24 @@ def _mk_participant(**kwargs: Any) -> MagicMock:
 
 
 @pytest.mark.asyncio
-async def test_send_my_chat_message_resolves_recipients_by_name() -> None:
+@pytest.mark.parametrize(
+    ("key", "expected_options"),
+    [
+        (None, {"max_retries": 0}),
+        (
+            "792a92df-ecb9-43c3-8d27-08af5413cb86",
+            {
+                "max_retries": 0,
+                "additional_headers": {
+                    "Idempotency-Key": "792a92df-ecb9-43c3-8d27-08af5413cb86"
+                },
+            },
+        ),
+    ],
+)
+async def test_send_my_chat_message_resolves_recipients_by_name(
+    key: str | None, expected_options: dict[str, Any]
+) -> None:
 
     rest = _make_rest_fake()
     alice = _mk_participant(id="u-1", name="Alice")
@@ -419,7 +437,7 @@ async def test_send_my_chat_message_resolves_recipients_by_name() -> None:
     rest.human_api_messages.send_my_chat_message = AsyncMock(return_value=MagicMock())
 
     await HumanTools(rest).send_my_chat_message(
-        chat_id="c-1", content="hello", recipients="Alice, bob"
+        chat_id="c-1", content="hello", recipients="Alice, bob", idempotency_key=key
     )
 
     rest.human_api_participants.list_my_chat_participants.assert_awaited_once_with(
@@ -431,7 +449,44 @@ async def test_send_my_chat_message_resolves_recipients_by_name() -> None:
     assert isinstance(message, ChatMessageRequest)
     assert message.content == "hello"
     assert {m.id for m in message.mentions} == {"u-1", "u-2"}
-    assert send_call.kwargs["request_options"] is DEFAULT_REQUEST_OPTIONS
+    assert send_call.kwargs["request_options"] == expected_options
+
+
+@pytest.mark.asyncio
+async def test_send_my_chat_message_preserves_unknown_before_recipient_lookup() -> None:
+    rest = _make_rest_fake()
+    key = "792a92df-ecb9-43c3-8d27-08af5413cb86"
+    with pytest.raises(MessageDeliveryUnknownError) as caught:
+        await HumanTools(rest).send_my_chat_message(
+            chat_id="c-1",
+            content="hello",
+            recipients="Alice",
+            idempotency_key=key,
+            prior_unknown=True,
+        )
+
+    assert caught.value.idempotency_key == key
+    assert rest.human_api_participants.mock_calls == []
+    assert rest.human_api_messages.mock_calls == []
+
+
+@pytest.mark.asyncio
+async def test_send_my_chat_message_preserves_key_after_lost_response() -> None:
+    rest = _make_rest_fake()
+    key = "792a92df-ecb9-43c3-8d27-08af5413cb86"
+    alice = _mk_participant(id="u-1", name="Alice")
+    rest.human_api_participants.list_my_chat_participants = AsyncMock(
+        return_value=MagicMock(data=[alice])
+    )
+    send = AsyncMock(side_effect=httpx.ReadTimeout("lost reply"))
+    rest.human_api_messages.send_my_chat_message = send
+    with pytest.raises(MessageDeliveryUnknownError) as caught:
+        await HumanTools(rest).send_my_chat_message(
+            chat_id="c-1", content="hello", recipients="Alice", idempotency_key=key
+        )
+
+    assert caught.value.idempotency_key == key
+    assert send.await_count == 1
 
 
 @pytest.mark.asyncio

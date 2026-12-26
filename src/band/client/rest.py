@@ -6,7 +6,7 @@ Usage:
 
     async_client = AsyncRestClient(api_key="your-api-key")
 
-    # All REST API calls should include request_options for retry on HTTP 429:
+    # Reads can pass request_options to retry transient HTTP failures:
     response = await async_client.agent_api_chats.some_method(
         ...,
         request_options=DEFAULT_REQUEST_OPTIONS,
@@ -19,7 +19,6 @@ from band_rest import (
     AgentMe,
     AgentMemory,
     AgentMemoryCreateRequest,
-    AsyncRestClient,
     Attachment,
     Board,
     ChatEventRequest,
@@ -51,20 +50,36 @@ from band_rest import (
     ReceivedContactRequest,
     RemoveAgentContactResponseData,
     RespondToAgentContactRequestResponseData,
-    RestClient,
     SentContactRequest,
     Task,
     TaskActor,
     UnauthorizedError,
     UnprocessableEntityError,
 )
+from band_rest import AsyncRestClient as FernAsyncRestClient
+from band_rest import RestClient as FernRestClient
+from band_rest.agent_api_messages.client import (
+    AgentApiMessagesClient,
+    AsyncAgentApiMessagesClient,
+)
 from band_rest.core import ParsingError
+from band_rest.core.api_error import ApiError
 from band_rest.core.request_options import RequestOptions
+from band_rest.human_api_messages.client import (
+    AsyncHumanApiMessagesClient,
+    HumanApiMessagesClient,
+)
 from band_rest.types import ChatMessageRequestMentionsItem
 
+from band.client.sends import (
+    MessageRequestOptions,
+    message_client_wrapper,
+    single_async_attempt,
+    single_attempt,
+)
+
 # Default request options with retry enabled for rate limiting (HTTP 429)
-# The band_rest client defaults to max_retries=0, which disables retries.
-# We set max_retries=3 to handle transient rate limit errors gracefully.
+# Reads use an explicit shared retry budget.
 DEFAULT_REQUEST_OPTIONS: RequestOptions = {"max_retries": 3}
 
 # For writes the platform may commit before its response is lost, where a
@@ -72,7 +87,63 @@ DEFAULT_REQUEST_OPTIONS: RequestOptions = {"max_retries": 3}
 NO_RETRY_REQUEST_OPTIONS: RequestOptions = {"max_retries": 0}
 
 
-async def aclose_rest_client(client: AsyncRestClient) -> None:
+class RestClient(FernRestClient):
+    """Band REST client with single-attempt message creation."""
+
+    @property
+    def agent_api_messages(self) -> AgentApiMessagesClient:
+        if self._agent_api_messages is None:
+            namespace = AgentApiMessagesClient(
+                client_wrapper=message_client_wrapper(self._client_wrapper)
+            )
+            raw = namespace.with_raw_response
+            raw.create_agent_chat_message = single_attempt(
+                raw.create_agent_chat_message
+            )
+            self._agent_api_messages = namespace
+        return self._agent_api_messages
+
+    @property
+    def human_api_messages(self) -> HumanApiMessagesClient:
+        if self._human_api_messages is None:
+            namespace = HumanApiMessagesClient(
+                client_wrapper=message_client_wrapper(self._client_wrapper)
+            )
+            raw = namespace.with_raw_response
+            raw.send_my_chat_message = single_attempt(raw.send_my_chat_message)
+            self._human_api_messages = namespace
+        return self._human_api_messages
+
+
+class AsyncRestClient(FernAsyncRestClient):
+    """Async Band REST client with single-attempt message creation."""
+
+    @property
+    def agent_api_messages(self) -> AsyncAgentApiMessagesClient:
+        if self._agent_api_messages is None:
+            namespace = AsyncAgentApiMessagesClient(
+                client_wrapper=message_client_wrapper(self._client_wrapper)
+            )
+            raw = namespace.with_raw_response
+            raw.create_agent_chat_message = single_async_attempt(
+                raw.create_agent_chat_message
+            )
+            self._agent_api_messages = namespace
+        return self._agent_api_messages
+
+    @property
+    def human_api_messages(self) -> AsyncHumanApiMessagesClient:
+        if self._human_api_messages is None:
+            namespace = AsyncHumanApiMessagesClient(
+                client_wrapper=message_client_wrapper(self._client_wrapper)
+            )
+            raw = namespace.with_raw_response
+            raw.send_my_chat_message = single_async_attempt(raw.send_my_chat_message)
+            self._human_api_messages = namespace
+        return self._human_api_messages
+
+
+async def aclose_rest_client(client: FernAsyncRestClient) -> None:
     """Close ``client``'s underlying httpx client.
 
     Fern's generated wrapper buries the real httpx client three attributes
@@ -107,6 +178,13 @@ def api_error_message(body: object) -> str | None:
     return message if isinstance(message, str) else None
 
 
+def rest_exception_message(error: BaseException) -> str:
+    """Extract a message without Fern's response headers or parsing cause."""
+    if isinstance(error, (ApiError, ParsingError)):
+        return api_error_message(error.body) or type(error).__name__
+    return str(error)
+
+
 __all__ = [
     "DEFAULT_REQUEST_OPTIONS",
     "AddAgentContactResponseData",
@@ -139,6 +217,7 @@ __all__ = [
     "ListAgentPeersResponseMetadata",
     "ListChatTasksResponse",
     "ListChatTasksResponseMetadata",
+    "MessageRequestOptions",
     "MessageSentResponse",
     "MessageSentResponseRecipientsItem",
     "NotFoundError",

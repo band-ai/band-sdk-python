@@ -16,6 +16,8 @@ from a2a.server.agent_execution import AgentExecutor, RequestContext
 from a2a.server.events import EventQueue
 from a2a.types import Task, TaskState, TaskStatus
 from band_rest import Peer
+from band_rest.core.api_error import ApiError
+from band_rest.core.parse_error import ParsingError
 from band_sdk_core import AgentFailure
 from typing_extensions import Unpack
 
@@ -27,9 +29,11 @@ from band.client.rest import (
     ChatMessageRequestMentionsItem,
     ChatRoomRequest,
     ParticipantRequest,
+    rest_exception_message,
 )
 from band.converters.a2a_gateway import GatewayHistoryConverter
 from band.core.content import BLANK_CONTENT_ERROR
+from band.core.exceptions import MessagePostError, RoomExecutionStoppedError
 from band.core.protocols import (
     FAILURE_CODE_TIMEOUT,
     AgentToolsProtocol,
@@ -48,7 +52,7 @@ from band.integrations.a2a.gateway.config import A2AGatewayAdapterConfig
 from band.integrations.a2a.gateway.server import GatewayServer
 from band.integrations.a2a.gateway.types import GatewaySessionState, PendingA2ATask
 from band.integrations.a2a.protocol import snapshot_task
-from band.platform.posting import post_event, post_message
+from band.platform.posting import post_event, post_message_id
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +103,7 @@ _GATEWAY_ERROR_MAX_CHARS = 240
 def _sanitize_gateway_error_message(exc: BaseException) -> str:
     """Redact bearer tokens/API keys before an internal exception message
     reaches an external A2A client, and cap its length."""
-    trimmed = str(exc).strip()
+    trimmed = rest_exception_message(exc).strip()
     if not trimmed:
         return "Unknown error"
     redacted = redact_credentials(trimmed)
@@ -375,7 +379,8 @@ class A2AGatewayAdapter(SimpleAdapter[GatewaySessionState]):
         try:
             async with self.pending_task(request.room_id, request.pending):
                 await self._announce_request(request)
-                await self._send_to_band(request, context)
+                if not await self._send_to_band(request, context):
+                    return
                 completed = await self._await_response(request)
         except asyncio.CancelledError:
             logger.debug(
@@ -435,32 +440,54 @@ class A2AGatewayAdapter(SimpleAdapter[GatewaySessionState]):
 
     async def _send_to_band(
         self, request: GatewayRequest, context: RequestContext
-    ) -> None:
+    ) -> bool:
         """Send the A2A request text to the selected Band peer."""
         content = context.get_user_input()
-        sent = await post_message(
-            rest=self.rest,
-            room_id=request.room_id,
-            request=ChatMessageRequest(
-                content=f"@{request.peer.name} {content}",
-                mentions=[
-                    ChatMessageRequestMentionsItem(
-                        id=request.peer.id, name=request.peer.name
-                    )
-                ],
-            ),
-        )
-        if sent is None:
+        try:
+            message_id = await post_message_id(
+                rest=self.rest,
+                room_id=request.room_id,
+                request=ChatMessageRequest(
+                    content=f"@{request.peer.name} {content}",
+                    mentions=[
+                        ChatMessageRequestMentionsItem(
+                            id=request.peer.id, name=request.peer.name
+                        )
+                    ],
+                ),
+            )
+        except (
+            MessagePostError,
+            ApiError,
+            ParsingError,
+            RoomExecutionStoppedError,
+        ) as exc:
+            kind = exc.kind if isinstance(exc, MessagePostError) else None
+            failure = AgentFailure(
+                _PROVIDER,
+                _sanitize_gateway_error_message(exc),
+                kind or type(exc).__name__,
+            )
+            logger.warning(
+                "A2A post in room %s failed: %s", request.room_id, failure.message
+            )
+            # Returning lets the official handler close its stream after
+            # delivering the terminal task instead of raising a second error.
+            await request.pending.fail("A2A request failed", failure=failure.to_dict())
+            return False
+        if message_id is None:
             # post_message refused blank content instead of posting -- fail
             # now rather than have _await_response wait out the full
             # response_timeout_s for a reply to a message that was never
             # sent (mirrors ACP's handle_prompt).
             raise ValueError(BLANK_CONTENT_ERROR)
         logger.debug(
-            "A2A request sent to Band: room=%s task=%s",
+            "A2A request sent to Band: room=%s task=%s message=%s",
             request.room_id,
             request.pending.task.id,
+            message_id,
         )
+        return True
 
     async def _await_response(self, request: GatewayRequest) -> bool:
         """Wait for a terminal Band reply; False when it timed out instead."""

@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
+from band.core.exceptions import MessageDeliveryUnknownError
 from band.runtime.tools import AgentTools
 
 
@@ -69,17 +72,16 @@ class TestAgentToolsExecuteToolCall:
         assert "Invalid arguments for band_send_message" in result
         assert "mentions" in result  # Should mention the missing field
 
-    async def test_execute_runtime_error(
+    async def test_execute_reports_uncertain_network_failure(
         self, mock_rest_client: MagicMock, participants: list[dict[str, str]]
     ) -> None:
-        """execute_tool_call() should return execution error."""
+        """A send whose response could have been lost remains uncertain."""
         mock_rest_client.agent_api_messages.create_agent_chat_message.side_effect = (
             Exception("Network error")
         )
         tools = AgentTools("room-123", mock_rest_client, participants)
 
-        result = await tools.execute_tool_call(
-            "band_send_message", {"content": "Hello!", "mentions": ["User One"]}
-        )
-
-        assert "Error executing" in result
+        with pytest.raises(MessageDeliveryUnknownError, match="delivery_unknown"):
+            await tools.execute_tool_call(
+                "band_send_message", {"content": "Hello!", "mentions": ["User One"]}
+            )

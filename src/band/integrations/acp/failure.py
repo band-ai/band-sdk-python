@@ -7,7 +7,9 @@ from enum import StrEnum
 from band_sdk_core import AgentFailure
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
+from band.client.rest import rest_exception_message
 from band.core.content import has_visible_content
+from band.core.exceptions import MessagePostError
 from band.core.protocols import FailureMetadataKey
 from band.core.redaction import redact_credentials, redact_credentials_deep
 from band.core.types import PlatformMessage, metadata_to_dict
@@ -65,21 +67,23 @@ def _fallback_failure(msg: PlatformMessage) -> AgentFailure:
     )
 
 
-def prompt_timeout_failure(timeout_seconds: float) -> AgentFailure:
-    """Stable Band-side failure when an ACP prompt waits too long."""
+def prompt_timeout_failure(
+    timeout_seconds: float, *, posted: bool = True
+) -> AgentFailure:
+    """Report which phase reached the deadline when delivery is known."""
     if timeout_seconds == int(timeout_seconds):
         seconds_label = str(int(timeout_seconds))
     else:
         seconds_label = f"{timeout_seconds:g}"
+    phase = "waiting for a Band peer reply" if posted else "before sending to Band"
     return AgentFailure(
         ACPFailureProvider.BAND,
-        f"Prompt timed out after {seconds_label}s waiting for a Band peer reply.",
+        f"Prompt timed out after {seconds_label}s {phase}.",
     )
 
 
 def prompt_exception_failure(exc: BaseException) -> AgentFailure:
     """Map prompt setup or transport errors to a redacted Core failure."""
-    message = str(exc).strip()
-    if not message:
-        message = type(exc).__name__
-    return AgentFailure(ACPFailureProvider.BAND, redact_credentials(message))
+    message = rest_exception_message(exc).strip() or type(exc).__name__
+    code = exc.kind if isinstance(exc, MessagePostError) else None
+    return AgentFailure(ACPFailureProvider.BAND, redact_credentials(message), code)
