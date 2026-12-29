@@ -77,7 +77,7 @@ devin mcp get band
 Check **Source** for the user configuration and **Command** for the path
 to your own `mcp.env`. The CLI capture below uses a temporary example path.
 
-<img src="images/cli-mcp.png" width="800" alt="devin mcp get band shows the user configuration file and the uvx command with agent scope">
+<img src="assets/cli-mcp.png" width="800" alt="devin mcp get band shows the user configuration file and the uvx command with agent scope">
 
 Registration alone doesn't verify the key. Try the read-only request below
 before sending a message. If your organization restricts MCP servers, ask
@@ -119,7 +119,7 @@ change and test results. Approve only information you intend to share.
    for the room participants before sharing anything. Check the requested
    tool permissions when prompted.
 
-   <img src="images/desktop-prompt.jpg" width="612" alt="Devin Local selected below an unsent prompt asking Band to list participants without sending a message">
+   <img src="assets/desktop-prompt.jpg" width="612" alt="Devin Local selected below an unsent prompt asking Band to list participants without sending a message">
 
 3. Use the [CLI review prompt](#use-devin-cli) in that same tab. When the
    reviewer answers in Band, bring the feedback back to the tab and ask
@@ -152,7 +152,7 @@ In Desktop, open **Customizations → Plugins → This computer** and select
 **band**. Look for `band` under **MCPs** with transport `stdio`. Both setup
 options provide the same tools. No custom skill or slash command is required.
 
-<img src="images/desktop-plugin.jpg" width="768" alt="Local Band plugin details showing its manifest and the band stdio MCP server">
+<img src="assets/desktop-plugin.jpg" width="768" alt="Local Band plugin details showing its manifest and the band stdio MCP server">
 
 ## Run the two-turn example
 
@@ -217,11 +217,26 @@ The runner starts Devin in a fresh private directory with generated tool
 permissions. It passes `--respect-workspace-trust false` only for that
 temporary workspace. Don't use that flag in your own repository.
 
+### What a live CLI review looks like
+
+In this `native` run, Devin sent the HTTP 500 draft to the reviewer through
+MCP. The runner passed the reply back to the same Devin session. After the
+second confirmation, Devin sent the HTTP 413 revision and the reviewer
+approved it. Follow review ID `37E97FDF53` through all four messages.
+
+<img src="assets/cli-review.png" width="850" alt="CLI transcript showing Devin proposing HTTP 500, the reviewer requesting 413, Devin sending the revision and the reviewer approving it">
+
+This excerpt shows the live command output with identifiers masked and
+lines wrapped for readability. Sign-in messages and confirmation prompts
+are omitted.
+
 ## Use Band as a custom agent in Desktop
 
 Choose this option to **talk to the reviewer yourself** in Desktop. Selecting
 Band opens a separate conversation. Your coding tab stays with Devin Local.
 The sample server creates a fresh room per session and invites the reviewer.
+Run `server.py` from this checkout. It uses the local SDK so Desktop and
+Band agree on the ACP version used to display replies.
 
 1. Complete the ACP setup above and leave the reviewer running. Stop the
    scripted ACP client before using its bridge identity in Desktop.
@@ -262,23 +277,33 @@ exec "/absolute/path/to/uv" run "/absolute/path/to/examples/devin/server.py"
 }
 ```
 
-4. In the Command Palette, run **Open Devin User Settings**. Under
-   **Agents**, search for `Band` and enable **Band Review**. The name
-   comes from the registry entry. The installation pictured here uses
-   **Band** as its display name.
+4. Run **Devin: Reload ACP Connections** from the Command Palette before
+   starting a conversation. Run **Open Devin User Settings**, find **Agents**,
+   search for `Band Review` and enable it.
 
-   <img src="images/desktop-agents.jpg" width="500" alt="Devin Settings filtered to Band with the green Enabled status">
+   <img src="assets/desktop-agents.jpg" width="688" alt="Devin Settings showing Band Review enabled under Agents">
 
-5. Start a new conversation, open the agent picker below the message box
-   and switch from **Devin Local** to **Band Review**. Use a disposable
-   workspace because the session includes its directory path.
+5. Open a new conversation. In the picker below the message box, choose
+   **Band Review**. If prompted, select an empty project folder you trust.
+   The session shares its directory path with the reviewer.
 
-   <img src="images/desktop-picker.jpg" width="616" alt="Agent picker showing Devin Local currently selected and Band as the other choice">
+   <img src="assets/desktop-picker.jpg" width="668" alt="Devin Local is selected. Band Review is the last option in the agent picker.">
 
-6. Send `[review DESK01] Rate limiting returns HTTP 503.` After the reviewer
-   responds, send `[revision DESK01] Return HTTP 429 with a Retry-After header.`
-   Look for `APPROVED DESK01` in Desktop. Take the agreed change back to
-   your Devin Local tab for implementation.
+6. Send `[review DESK03] Rate limiting returns HTTP 503.` Wait for
+   `CHANGES DESK03`. In the **same tab**, apply the feedback. For example,
+   send `[revision DESK03] Return HTTP 429 (Too Many Requests) with a Retry-After: 60 header.`
+
+### What a live Desktop review looks like
+
+The reviewer suggested a 60-second retry interval. The engineer used it
+in the revision and received `APPROVED DESK03` directly in Desktop.
+The gray boxes cover the account handle.
+
+<img src="assets/desktop-review.jpg" width="685" alt="Band Review in Desktop requests HTTP 429 with Retry-After, then approves the corrected proposal in the same conversation">
+
+Switch back to your **Devin Local** tab to implement and test the agreed
+change. If you reload the server while reviewing, start a fresh conversation
+with a new ID. An existing tab can lose its connection to the room.
 
 ## Disconnect or remove the demo
 

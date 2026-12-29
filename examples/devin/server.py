@@ -1,6 +1,8 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["band-sdk[acp]==9.3.2", "python-dotenv"]
+# dependencies = ["band-sdk[acp]", "python-dotenv"]
+# [tool.uv.sources]
+# band-sdk = { path = "../.." }
 # ///
 """Run an editor-facing Band ACP agent that invites one reviewer per session."""
 

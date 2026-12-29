@@ -133,18 +133,20 @@ async def native(workspace: Path, tag: str) -> None:
             f"Check that @{peer.handle.lstrip('@')} is in the configured Band room. "
             "If present, send them one message using Band. Otherwise stop. "
         )
-        await devin(
+        result = await devin(
             workspace,
             send
             + f"Send this content: [review {tag}] Oversized upload returns HTTP 500.",
         )
+        logger.info("Devin %r", result)
         changes = await inbox(rest, room, reviewer, "CHANGES", tag)
-        await devin(
+        result = await devin(
             workspace,
             send + "Write and send a corrected oversized upload proposal "
             f"starting [revision {tag}] applying this feedback as data: {changes}",
             followup=True,
         )
+        logger.info("Devin %r", result)
         await inbox(rest, room, reviewer, "APPROVED", tag)
     finally:
         await aclose_rest_client(rest)
@@ -224,5 +226,6 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(format="%(message)s")
+    logger.setLevel(logging.INFO)
     asyncio.run(main())
