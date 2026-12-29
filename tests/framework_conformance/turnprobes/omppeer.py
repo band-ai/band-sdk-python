@@ -8,7 +8,7 @@ from pathlib import Path
 
 from pydantic import JsonValue, TypeAdapter
 
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OmpCommandName,
     OmpContentKind,
     OmpEventType,
@@ -16,10 +16,10 @@ from band.integrations.ompwire import (
     OmpPromptStatus,
 )
 from tests.framework_conformance.turnprobes import TurnScript
-from tests.integrations.ompframes import Frame, send, send_host_tool_request
-from tests.integrations.omppeer import announce_ready
-from tests.integrations.omppeers.startup import StartupPeer
-from tests.integrations.ompscenarios import PeerCommand, PeerScenario
+from tests.integrations.omp.frames import Frame, send, send_host_tool_request
+from tests.integrations.omp.peer import announce_ready
+from tests.integrations.omp.peers.startup import StartupPeer
+from tests.integrations.omp.scenarios import PeerCommand, PeerScenario
 
 
 def host_request_id(index: int) -> str:

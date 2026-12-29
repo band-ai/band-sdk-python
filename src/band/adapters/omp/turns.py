@@ -31,13 +31,13 @@ from band.core.protocols import (
     send_event_safe,
 )
 from band.core.types import Emit, MessageType, PlatformMessage
-from band.integrations import omprpc
-from band.integrations.omprpc.decline import (
+from band.integrations.omp import rpc
+from band.integrations.omp.rpc.decline import (
     NATIVE_BACKLOG_YIELD_GUIDANCE,
     NATIVE_QUEUED_INPUT_GUIDANCE,
     NATIVE_REFUSED_DECLINE_GUIDANCE,
 )
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OmpEvent,
     OmpHostToolCall,
     OmpToolResult,
@@ -186,10 +186,10 @@ class OmpTurnMixin(OmpAdapterContract):
                 await self._join_disposal(room)
             finally:
                 reraise_delivery_cause(error)
-        except (asyncio.CancelledError, omprpc.OmpCompletionTimeout) as error:
+        except (asyncio.CancelledError, rpc.OmpCompletionTimeout) as error:
             try:
                 await self._join_disposal(room)
-            except (omprpc.OmpProcessError, CleanupIncompleteError):
+            except (rpc.OmpProcessError, CleanupIncompleteError):
                 # The turn's own cancellation or timeout stays the outcome; the
                 # room's closed admission keeps the unfinished cleanup contained.
                 raise error
@@ -366,7 +366,7 @@ class OmpTurnMixin(OmpAdapterContract):
             async with asyncio.timeout(room.client.completion_timeout_s):
                 await self._refresh_state(room)
         except TimeoutError as cause:
-            raise omprpc.OmpCompletionTimeout(
+            raise rpc.OmpCompletionTimeout(
                 "OMP post-turn state refresh timed out; the turn outcome is uncertain"
             ) from cause
         closing = "\n\n".join(turn.closing_text)

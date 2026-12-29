@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 
 from band.core.delivery import DeliveryFailedError
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OmpCommandName,
     OmpHostToolCall,
 )

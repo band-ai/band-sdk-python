@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from band.integrations.ompwire import OmpFrameType
+from band.integrations.omp.wire import OmpFrameType
 from band.runtime.tools import AgentTools
 from tests.adapters.hold import Hold
 from tests.adapters.lifecycle.runtime import ReplyingPlatform
@@ -27,7 +27,7 @@ from tests.adapters.omp.mailboxpeer import (
 )
 from tests.adapters.omp.retirementkit import native_overlay
 from tests.adapters.omp.turns import run_turn
-from tests.integrations.omprpc.processes import owned_rpc_process
+from tests.integrations.omp.rpc.processes import owned_rpc_process
 from tests.runtime.helpers import ALICE
 
 

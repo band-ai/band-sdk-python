@@ -26,7 +26,7 @@ from band.core.simple_adapter import SimpleAdapter
 from band.core.tool_filter import filter_tool_schemas
 from band.core.types import AdapterFeatures, Capability, Emit, FeatureKwargs
 from band.integrations.omp import finalize_omp_command
-from band.integrations.ompprocess import omp_rpc_command_in_workspace, omp_runtime_env
+from band.integrations.omp.process import omp_rpc_command_in_workspace, omp_runtime_env
 from band.runtime.custom_tools import CustomToolDef, custom_tools_to_schemas
 from band.runtime.mailbox import RoomMailbox
 from band.runtime.tools import (

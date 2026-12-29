@@ -19,8 +19,8 @@ from band.adapters.omp import (
 from band.adapters.omp.config import PermissionResolver
 from band.core.model_catalog import ModelSelection
 from band.integrations.omp import OMP_FORM_APPROVE
-from band.integrations.omprpc import OmpRpcClient
-from band.integrations.ompwire import OmpCommandName, OmpFrameType
+from band.integrations.omp.rpc import OmpRpcClient
+from band.integrations.omp.wire import OmpCommandName, OmpFrameType
 from band.runtime.mailbox import RoomMailbox
 from band.runtime.tools import BandTool, ToolCallOutcome
 from band.testing import FakeAgentTools
@@ -33,7 +33,7 @@ from tests.adapters.omp.mailboxpeer import (
     SECOND_MODEL,
 )
 from tests.adapters.omp.resolution import CleanupObservedAdapter
-from tests.integrations.omprpc.wirelog import checkpoint_frames
+from tests.integrations.omp.rpc.wirelog import checkpoint_frames
 from tests.paths import REPO_ROOT
 
 Result = TypeVar("Result")

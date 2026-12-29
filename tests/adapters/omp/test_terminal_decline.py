@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from band.core.protocols import TurnResultAlreadyReported
-from band.integrations.omprpc.errors import OmpPromptError
-from band.integrations.ompwire import OmpCommandName, OmpFrameType, OmpPromptStatus
+from band.integrations.omp.rpc.errors import OmpPromptError
+from band.integrations.omp.wire import OmpCommandName, OmpFrameType, OmpPromptStatus
 from band.runtime.tools import BandTool
 from band.testing import failure_reports
 from tests.adapters.hold import Hold

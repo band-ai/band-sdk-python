@@ -8,11 +8,11 @@ from pathlib import Path
 
 from pydantic import JsonValue
 
-from band.integrations.ompwire import OmpCommandName
-from tests.integrations.ompframes import Frame
-from tests.integrations.omppeer import announce_ready
-from tests.integrations.omppermissionpeer import PermissionOrder, PermissionPeer
-from tests.integrations.ompscenarios import PeerScenario
+from band.integrations.omp.wire import OmpCommandName
+from tests.integrations.omp.frames import Frame
+from tests.integrations.omp.peer import announce_ready
+from tests.integrations.omp.permissionpeer import PermissionOrder, PermissionPeer
+from tests.integrations.omp.scenarios import PeerScenario
 
 
 class SelectionPeer(PermissionPeer):

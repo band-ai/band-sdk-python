@@ -21,7 +21,7 @@ from band.adapters.omp.turnstate import OmpTurn
 from band.converters.omp import OmpSessionState
 from band.core.types import Emit
 from band.integrations.omp import OMP_FORM_APPROVE, OMP_FORM_DENY
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OmpContent,
     OmpContentKind,
     OmpEvent,

@@ -42,8 +42,8 @@ from band.integrations.omp import (
     OMP_FORM_APPROVE,
     is_omp_approval_choice,
 )
-from band.integrations.ompprocess import normalize_native_mcp_device_call
-from band.integrations.ompwire import (
+from band.integrations.omp.process import normalize_native_mcp_device_call
+from band.integrations.omp.wire import (
     OmpContent,
     OmpHostToolCall,
     OmpToolResult,

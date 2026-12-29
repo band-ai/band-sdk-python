@@ -46,10 +46,13 @@ from tests.adapters.omp.turns import (
     NativeTurnFactory,
     run_turn,
 )
-from tests.integrations.omprpc.completion import NO_CALLBACK_GRACE_S, snapshots_observed
-from tests.integrations.omprpc.gate import process_gate_session
-from tests.integrations.omprpc.spawn import OMP_PEER_COMMAND
-from tests.integrations.ompscenarios import PeerScenario
+from tests.integrations.omp.rpc.completion import (
+    NO_CALLBACK_GRACE_S,
+    snapshots_observed,
+)
+from tests.integrations.omp.rpc.gate import process_gate_session
+from tests.integrations.omp.rpc.spawn import OMP_PEER_COMMAND
+from tests.integrations.omp.scenarios import PeerScenario
 from tests.paths import REPO_ROOT
 from tests.toolkit.tasks import background
 from tests.toolkit.timecontrol import controlled_clock

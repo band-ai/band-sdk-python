@@ -8,13 +8,13 @@ import pytest
 
 from band.adapters.omp import OmpAdapterConfig
 from band.core.model_catalog import ModelSelection
-from band.integrations.ompwire import OmpCommandName
+from band.integrations.omp.wire import OmpCommandName
 from band.testing import FakeAgentTools, failure_reports
 from tests.adapters.omp.custody import owned_room
 from tests.adapters.omp.modelpeer import NativeFault
 from tests.adapters.omp.runtime import AdapterFactory
 from tests.adapters.omp.turns import run_turn
-from tests.integrations.omprpc.wirelog import sent_command_parameters
+from tests.integrations.omp.rpc.wirelog import sent_command_parameters
 
 
 class TestAutomaticThinking:

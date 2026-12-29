@@ -7,7 +7,7 @@ from band.adapters.omp.turnstate import OmpCall, OmpTurn
 from band.core.content import has_visible_content
 from band.core.protocols import send_event_safe
 from band.core.types import Emit, MessageType
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OMP_ASSISTANT_ROLE,
     OmpContentKind,
     OmpEvent,

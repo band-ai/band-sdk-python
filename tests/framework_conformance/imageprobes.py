@@ -33,7 +33,7 @@ from band.core.protocols import AgentToolsProtocol
 from band.core.turn import Turn
 from band.core.types import AdapterFeatures, Capability
 from band.integrations.mcp import BandMCPTransport
-from band.integrations.ompwire import OmpHostToolCall
+from band.integrations.omp.wire import OmpHostToolCall
 from band.runtime.tools import TOOL_DEFINITIONS, TOOL_MODELS, BandTool, ToolCallOutcome
 
 try:

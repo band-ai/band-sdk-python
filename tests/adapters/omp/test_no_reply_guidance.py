@@ -11,7 +11,7 @@ from band.adapters.omp.turns import (
     NATIVE_TURN_COMPLETION_GUIDANCE,
     ROOM_QUESTION_GUIDANCE,
 )
-from band.integrations.omprpc.decline import (
+from band.integrations.omp.rpc.decline import (
     NATIVE_BACKLOG_YIELD_GUIDANCE,
     NATIVE_QUEUED_INPUT_GUIDANCE,
     NATIVE_REFUSED_DECLINE_GUIDANCE,

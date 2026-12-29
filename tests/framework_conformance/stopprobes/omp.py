@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, patch
 from pydantic import JsonValue
 
 from band.client.streaming import ControlMode
-from band.integrations.ompwire import OmpCommandName
+from band.integrations.omp.wire import OmpCommandName
 from band.testing.fake_tools import FakeAgentTools
 from tests.framework_conformance.stopprobes import (
     ENDING_CONTROLS,
@@ -29,8 +29,8 @@ from tests.framework_conformance.stopprobes import (
 from tests.framework_conformance.turnprobes import ROOM_ID, turn_input
 
 if TYPE_CHECKING:
-    from band.integrations.omprpc.client import OmpScheduler
-    from band.integrations.ompwire import (
+    from band.integrations.omp.rpc.client import OmpScheduler
+    from band.integrations.omp.wire import (
         OmpEvent,
         OmpHostToolCall,
         OmpToolResult,

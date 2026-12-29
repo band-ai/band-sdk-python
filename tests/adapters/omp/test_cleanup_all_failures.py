@@ -8,7 +8,7 @@ import pytest
 
 from band.adapters.omp import OmpAdapter, OmpAdapterConfig
 from band.integrations.omp import OMP_CWD_FLAG
-from band.integrations.ompprocess import OMP_SESSION_DIR_FLAG
+from band.integrations.omp.process import OMP_SESSION_DIR_FLAG
 from band.testing import FakeAgentTools
 from tests.adapters.omp.custody import occupied_room_ids
 from tests.adapters.omp.lifecyclekit import FirstCloseFailsRuntime

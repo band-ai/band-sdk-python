@@ -13,7 +13,7 @@ from pytest import MonkeyPatch, raises
 
 from band.adapters.omp import OmpAdapter
 from band.core.model_catalog import ModelSelection
-from band.integrations.omprpc import OmpProcessError
+from band.integrations.omp.rpc import OmpProcessError
 from band.testing import FakeAgentTools, reported_failures
 from tests.adapters.hold import Hold
 from tests.adapters.omp.custody import claimed_workspace_rooms
@@ -39,7 +39,7 @@ from tests.adapters.omp.mailboxpeer import (
 from tests.adapters.omp.retirementkit import native_overlay
 from tests.adapters.omp.runtime import PendingRuntime
 from tests.adapters.omp.turns import run_turn
-from tests.integrations.omprpc.processes import owned_rpc_process
+from tests.integrations.omp.rpc.processes import owned_rpc_process
 
 ROOM = "room-123"
 

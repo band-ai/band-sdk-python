@@ -9,8 +9,8 @@ from pathlib import Path
 
 from pydantic import JsonValue
 
-from band.integrations.ompprocess import OMP_MCP_RECEIPT, omp_mcp_ready_command
-from band.integrations.ompwire import (
+from band.integrations.omp.process import OMP_MCP_RECEIPT, omp_mcp_ready_command
+from band.integrations.omp.wire import (
     OMP_FRAME_BYTES,
     OMP_NATIVE_PROTOCOL_VERSION,
     OMP_REASSEMBLED_BYTES,
@@ -21,8 +21,8 @@ from band.integrations.ompwire import (
     OmpPromptStatus,
 )
 from band.runtime.tools import BandTool
-from tests.integrations.ompframes import Frame, send
-from tests.integrations.omppeers.base import FOLLOW_UP_PROMPT, RpcPeer
+from tests.integrations.omp.frames import Frame, send
+from tests.integrations.omp.peers.base import FOLLOW_UP_PROMPT, RpcPeer
 
 DECLINE_CALL = "decline"
 SECOND_DECLINE_CALL = "decline-concurrent"

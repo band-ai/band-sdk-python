@@ -9,7 +9,7 @@ from pydantic import JsonValue
 
 from band.core.types import PERMISSION_CANCELLED_TEXT
 from band.integrations.omp import OMP_DEVICE_CONTENT_KEY, OMP_DEVICE_PATH_KEYS
-from band.integrations.ompwire import OmpContent, OmpContentKind, OmpToolResult
+from band.integrations.omp.wire import OmpContent, OmpContentKind, OmpToolResult
 
 PRIVATE_PAYLOAD_UNAVAILABLE = "[private payload unavailable]"
 

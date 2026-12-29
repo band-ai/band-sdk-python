@@ -8,7 +8,7 @@ import tempfile
 import pytest
 
 from band.integrations.omp import finalize_omp_command
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OMP_ASSISTANT_ROLE,
     OmpContent,
     OmpEvent,
@@ -35,10 +35,10 @@ class TestOmpRawRpc:
         self,
         baseline_settings: BaselineSettings,
     ) -> None:
-        from band.integrations.ompprocess import (  # noqa: PLC0415 -- the omp extra is absent from other adapter lanes
+        from band.integrations.omp.process import (  # noqa: PLC0415 -- the omp extra is absent from other adapter lanes
             omp_rpc_command_in_workspace,
         )
-        from band.integrations.omprpc import (  # noqa: PLC0415 -- the omp extra is absent from other adapter lanes
+        from band.integrations.omp.rpc import (  # noqa: PLC0415 -- the omp extra is absent from other adapter lanes
             OmpRpcClient,
         )
 
