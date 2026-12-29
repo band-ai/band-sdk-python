@@ -1,11 +1,7 @@
-"""
-Claude SDK adapter using SimpleAdapter pattern.
+"""Claude SDK adapter.
 
-Extracted from band.integrations.claude_sdk.agent.BandClaudeSDKAgent.
-
-Note: This adapter is more complex than Anthropic/PydanticAI because Claude SDK
-uses MCP servers which need access to tools by room_id. We store tools per-room
-when on_message is called so the MCP server can access them.
+Claude SDK uses MCP servers which need access to tools by room_id, so tools are
+stored per room when a turn starts and the MCP server reads them from there.
 """
 
 from __future__ import annotations
@@ -13,84 +9,52 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import math
-import os
 import re
-import tempfile
-import warnings
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
 from datetime import UTC, datetime
-from enum import StrEnum
 from functools import partial
-from pathlib import Path
-from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, NoReturn, Self, cast
-
-try:
-    from claude_agent_sdk import (  # type: ignore[import-not-found]
-        AssistantMessage,
-        ClaudeAgentOptions,
-        ClaudeSDKClient,
-        ResultMessage,
-        SystemMessage,
-        TextBlock,
-        ThinkingBlock,
-        ToolResultBlock,
-        ToolUseBlock,
-        UserMessage,
-    )
-    from claude_agent_sdk._errors import (
-        CLIConnectionError,  # type: ignore[import-not-found]
-    )
-    from claude_agent_sdk.types import (  # type: ignore[import-not-found]
-        CanUseTool,
-        EffortLevel,
-        HookContext,
-        HookInput,
-        HookJSONOutput,
-        HookMatcher,
-        McpHttpServerConfig,
-        McpServerConfig,
-        PermissionMode,
-        PermissionResultAllow,
-        PermissionResultDeny,
-        SdkPluginConfig,
-        SettingSource,
-        ThinkingConfigEnabled,
-        ToolPermissionContext,
-    )
-
-    from band.integrations.claude_sdk.activity import CLAUDE_TOOL_USE_META, Origin
-
-    _CLAUDE_SDK_AVAILABLE = True
-except ImportError:
-    _CLAUDE_SDK_AVAILABLE = False
-    if not TYPE_CHECKING:
-        # ClaudeSDKAdapterConfig's annotations name these; without them the
-        # config cannot be built, so the adapter's install hint is never reached.
-        EffortLevel = SettingSource = str
+from typing import Any, ClassVar, NoReturn, cast
 
 from band_sdk_core import AgentFailure, is_authorized_sender
-from pydantic import (
-    DirectoryPath,
-    Field,
-    NonNegativeFloat,
-    PositiveFloat,
-    PositiveInt,
-    PrivateAttr,
-    field_validator,
-    model_validator,
-)
 from typing_extensions import Unpack
 
+from band.adapters.claude_sdk.approvals import (
+    APPROVAL_POLICY_DECISION_TEMPLATE,
+    APPROVAL_REQUESTED_TEMPLATE,
+    APPROVAL_RESOLVED_TEMPLATE,
+    APPROVAL_TIMED_OUT_TEMPLATE,
+    APPROVAL_UNAUTHORIZED_MESSAGE,
+    APPROVAL_UNKNOWN_TOKEN_TEMPLATE,
+    NATIVE_TOOL_MATCHER,
+    RETIRED_SESSION_DENIAL,
+    TOOL_SEARCH,
+    ApprovalReply,
+    PendingApproval,
+    ask_before_native_tool,
+)
+from band.adapters.claude_sdk.commands import (
+    APPROVAL_COMMANDS,
+    LOCAL_COMMANDS,
+    ClaudeSDKCommand,
+)
+from band.adapters.claude_sdk.config import (
+    AUTO_FALLBACK_PERMISSION_MODE,
+    ApprovalDecision,
+    ClaudeApprovalOptions,
+    ClaudePermissionMode,
+    ClaudeSDKAdapterConfig,
+)
+from band.adapters.claude_sdk.launch import (
+    BAND_MCP_TOKEN_ENV,
+    BAND_MCP_TOKEN_REF,
+    LaunchSettings,
+)
 from band.converters.claude_sdk import (
     CLAUDE_SDK_RESUME_RECORD,
     ClaudeSDKHistoryConverter,
     ClaudeSDKSessionState,
 )
-from band.core.adapterconfig import BaseAdapterConfig
 from band.core.defaultmodels import ANTHROPIC_MODEL
 from band.core.delivery import (
     DeliveryFailedError,
@@ -109,23 +73,16 @@ from band.core.protocols import (
     AgentToolsProtocol,
     TurnResultAlreadyReported,
 )
-from band.core.retention import (
-    RoomRetentionConfig,
-    require_disabled_retention,
-)
 from band.core.retention.cleanup import await_owned_result
 from band.core.simple_adapter import BatchInputAdapter
 from band.core.turn import detached_turn
 from band.core.turn_lifecycle import (
-    TURN_SETTLE_GRACE_S,
     ApprovalInterruptMixin,
     BackendTurns,
-    TurnSettleTimeout,
     TurnTask,
     start_releasable_turn,
 )
 from band.core.types import (
-    ApprovalMode,
     Capability,
     Emit,
     FeatureKwargs,
@@ -135,17 +92,12 @@ from band.core.types import (
     distinct_sender_ids,
     ids_of,
 )
-from band.integrations.claude_sdk.dedup_tools import (
-    DEFAULT_DEDUP_TTL_SECONDS,
-    DedupingAgentTools,
-)
+from band.integrations.claude_sdk.dedup_tools import DedupingAgentTools
 from band.integrations.claude_sdk.prompts import generate_claude_sdk_agent_prompt
 from band.integrations.claude_sdk.session_manager import (
-    CLI_STARTUP_TIMEOUT_S,  # noqa: F401 -- re-exported for adapter configs
     ClaudeRoomSession,
     ClaudeSessionManager,
     TurnStream,
-    default_claude_retention,
 )
 from band.integrations.mcp import (
     BandMCPBackendSettings,
@@ -173,32 +125,49 @@ from band.runtime.formatters import (
 from band.runtime.prompts import SYSTEM_UPDATE_PREFIX
 from band.runtime.sessionresume import fetch_transcript
 from band.runtime.tools import (
-    ALL_TOOL_NAMES,
     BAND_MCP_SERVER_NAME,
-    BASE_TOOL_NAMES,
     MAX_INLINE_IMAGE_BYTES,
     MCP_TOOL_PREFIX,
-    MEMORY_TOOL_NAMES,
-    TASK_TOOL_NAMES,
     iter_tool_definitions,
-    mcp_tool_names,
     turn_effect,
 )
-from band.workspaces import RoomWorkspaces, WorkspaceResolver, is_host_absolute
+from band.workspaces import RoomWorkspaces, WorkspaceResolver
+
+try:
+    from claude_agent_sdk import (  # type: ignore[import-not-found]
+        AssistantMessage,
+        ClaudeAgentOptions,
+        ClaudeSDKClient,
+        ResultMessage,
+        SystemMessage,
+        TextBlock,
+        ThinkingBlock,
+        ToolResultBlock,
+        ToolUseBlock,
+        UserMessage,
+    )
+    from claude_agent_sdk._errors import (
+        CLIConnectionError,  # type: ignore[import-not-found]
+    )
+    from claude_agent_sdk.types import (  # type: ignore[import-not-found]
+        CanUseTool,
+        HookMatcher,
+        McpHttpServerConfig,
+        McpServerConfig,
+        PermissionMode,
+        PermissionResultAllow,
+        PermissionResultDeny,
+        ThinkingConfigEnabled,
+        ToolPermissionContext,
+    )
+
+    from band.integrations.claude_sdk.activity import CLAUDE_TOOL_USE_META, Origin
+
+    _CLAUDE_SDK_AVAILABLE = True
+except ImportError:
+    _CLAUDE_SDK_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
-
-
-# Tool names as constants (MCP naming convention: mcp__{server}__{tool})
-# Derived from TOOL_MODELS — single source of truth
-BAND_BASE_TOOLS: list[str] = mcp_tool_names(BASE_TOOL_NAMES)
-BAND_MEMORY_TOOLS: list[str] = mcp_tool_names(MEMORY_TOOL_NAMES)
-BAND_TASK_TOOLS: list[str] = mcp_tool_names(TASK_TOOL_NAMES)
-# All tools: chat + contacts + memory + files + tasks (27 total). For
-# chat-only tools (7), see band.integrations.claude_sdk.tools.BAND_CHAT_TOOLS.
-BAND_ALL_TOOLS: list[str] = mcp_tool_names(ALL_TOOL_NAMES)
-
-_BAND_TOOLS: list[str] = BAND_ALL_TOOLS
 
 # claude_agent_sdk's stdio transport defaults max_buffer_size to 1 MiB and
 # fatally drops the whole CLI connection (not just the one tool call) if a
@@ -210,8 +179,10 @@ _BAND_TOOLS: list[str] = BAND_ALL_TOOLS
 CLAUDE_SDK_MAX_BUFFER_BYTES = MAX_INLINE_IMAGE_BYTES * 2
 
 _PROVIDER = "claude_sdk"
+
 #: What a Claude turn that failed in the provider reports to the room.
 _TURN_FAILURE = AgentFailure(_PROVIDER, GENERIC_PROVIDER_FAILURE_MESSAGE)
+
 #: Opens the room's history in the prompt that seeds a new conversation.
 ROOM_MEMORY_HEADER = (
     "Your memory of this room so far — real earlier messages from you and "
@@ -220,467 +191,9 @@ ROOM_MEMORY_HEADER = (
     "conversation directly from them:"
 )
 
-# Flags the SDK emits from the options the adapter builds (pinned against the
-# SDK's real command by test_cli_options.py).
-SDK_OWNED_CLI_FLAGS: frozenset[str] = frozenset(
-    {
-        "add-dir",
-        "allowedTools",
-        "append-system-prompt",
-        "effort",
-        "fallback-model",
-        "input-format",
-        "max-thinking-tokens",
-        "mcp-config",
-        "model",
-        "output-format",
-        "permission-mode",
-        "permission-prompt-tool",
-        "plugin-dir",
-        "resume",
-        "setting-sources",
-        "settings",
-        "thinking-display",
-        "verbose",
-    }
-)
-# Flags the adapter never sets that would still unhook the Band tools, bypass
-# its permission gating or host-config isolation, or break per-room sessions.
-BAND_UNSAFE_CLI_FLAGS: frozenset[str] = frozenset(
-    {
-        "allowed-tools",
-        "disallowedTools",
-        "disallowed-tools",
-        "tools",
-        "strict-mcp-config",
-        "system-prompt",
-        "system-prompt-file",
-        "agents",
-        "bare",
-        "dangerously-skip-permissions",
-        "allow-dangerously-skip-permissions",
-        "continue",
-        "fork-session",
-        "session-id",
-        "print",
-    }
-)
-RESERVED_CLI_FLAGS: frozenset[str] = SDK_OWNED_CLI_FLAGS | BAND_UNSAFE_CLI_FLAGS
-
-# The CLI expands ``${VAR}`` in MCP header values from its own environment, so
-# the Band MCP server's token travels there, not in the argv others can read.
-BAND_MCP_TOKEN_ENV = "BAND_MCP_TOKEN"
-BAND_MCP_TOKEN_REF = f"${{{BAND_MCP_TOKEN_ENV}}}"
-
-# Flag settings every launch carries over any host settings: the host's other
-# Claude sessions cannot prompt the agent, and claude.ai connectors, which come
-# from the login rather than a setting source, stay off.
-ISOLATION_SETTINGS: Mapping[str, object] = MappingProxyType(
-    {"crossSessionInbound": "refuse", "disableClaudeAiConnectors": True}
-)
-ISOLATION_OVERRIDE_WARNING = (
-    "Claude settings keys %s are enforced by the adapter; the host's values are ignored"
-)
-LAUNCH_FILE_MISSING_WARNING = "Claude launch settings file %s was removed; rewriting it"
-
-
-class SettingsRejection(StrEnum):
-    """Why host Claude settings or env are refused; messages lead with the source."""
-
-    UNREADABLE = "cannot be read"
-    NOT_UTF8 = "is not UTF-8 text"
-    NOT_JSON = "is not valid JSON"
-    NOT_OBJECT = "must be a JSON object"
-    BAND_TOKEN = (
-        f"may not set {BAND_MCP_TOKEN_ENV}, which carries the Band MCP server's token"
-    )
-    NOT_INLINE_OR_ABSOLUTE = "must be inline JSON or an absolute file path"
-
-
-def _reject_band_mcp_token(env: Mapping[str, object], where: str) -> None:
-    if BAND_MCP_TOKEN_ENV in env:
-        raise ValueError(f"{where} {SettingsRejection.BAND_TOKEN}")
-
-
-def _finite_number(text: str) -> float:
-    """Parse a JSON number that writes back as JSON; ``1e400`` overflows to
-    ``inf``, which ``json.dumps`` writes as the non-JSON ``Infinity``."""
-    number = float(text)
-    if not math.isfinite(number):
-        raise ValueError(f"non-finite number {text}")
-    return number
-
-
-def _is_inline_json(settings: str) -> bool:
-    return settings.lstrip().startswith("{")
-
-
-def _settings_object(text: str, source: str) -> dict[str, Any]:
-    """Parse ``text`` as the JSON object Claude settings must be, rejecting
-    what the CLI's own parser rejects."""
-    try:
-        value = json.loads(
-            text, parse_constant=_finite_number, parse_float=_finite_number
-        )
-    except ValueError as error:
-        raise ValueError(f"{source} {SettingsRejection.NOT_JSON}: {error}") from error
-    if not isinstance(value, dict):
-        raise ValueError(f"{source} {SettingsRejection.NOT_OBJECT}")
-    if isinstance(env := value.get("env"), dict):
-        _reject_band_mcp_token(env, f"{source} env")
-    return value
-
-
-def _read_settings_file(path: str) -> dict[str, Any]:
-    source = f"Claude settings file {path}"
-    try:
-        text = Path(path).read_text(encoding="utf-8")
-    except OSError as error:
-        raise ValueError(
-            f"{source} {SettingsRejection.UNREADABLE}: {error.strerror}"
-        ) from error
-    except UnicodeDecodeError as error:
-        raise ValueError(f"{source} {SettingsRejection.NOT_UTF8}") from error
-    return _settings_object(text, source)
-
-
-def _flag_settings(host: Mapping[str, Any]) -> str:
-    """The CLI's ``--settings`` JSON: host settings under the isolation keys."""
-    if overridden := sorted(
-        key
-        for key, value in ISOLATION_SETTINGS.items()
-        if key in host and host[key] != value
-    ):
-        logger.warning(ISOLATION_OVERRIDE_WARNING, overridden)
-    return json.dumps({**host, **ISOLATION_SETTINGS})
-
-
-class LaunchSettings:
-    """The ``--settings`` value every CLI launch of one adapter start reads.
-
-    Isolation alone holds no secrets and travels inline. Host settings may, so
-    they go to a file only this user can read, kept off argv where ``ps``
-    shows it. A launch rewrites the file if it is gone, because a temp-dir
-    cleaner can remove it under a long-running agent.
-    """
-
-    def __init__(self, host: Mapping[str, Any]) -> None:
-        self._json = _flag_settings(host)
-        self._private = bool(host)
-        self._file: Path | None = None
-
-    def for_launch(self) -> str:
-        if not self._private:
-            return self._json
-        if self._file is not None and not self._file.exists():
-            logger.warning(LAUNCH_FILE_MISSING_WARNING, self._file)
-            self._file = None
-        if self._file is None:
-            self._file = self._write()
-        return str(self._file)
-
-    def remove(self) -> None:
-        if self._file is not None:
-            self._file.unlink(missing_ok=True)
-            self._file = None
-
-    def _write(self) -> Path:
-        descriptor, name = tempfile.mkstemp(
-            prefix="band-claude-settings-", suffix=".json"
-        )
-        path = Path(name)
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8") as file:
-                file.write(self._json)
-        except BaseException:
-            # A partial file holds part of the host's secrets and is untracked.
-            path.unlink(missing_ok=True)
-            raise
-        return path
-
-
-class ClaudeCLIOptions(BaseAdapterConfig):
-    """How the Claude CLI process is launched; never how Band is wired into it.
-
-    Attributes:
-        cli_path: ``claude`` executable to launch instead of the one bundled
-            with ``claude-agent-sdk``.
-        plugin_dirs: Local Claude Code plugin folders to load; their skills
-            load without changing ``cwd`` or ``setting_sources``.
-        add_dirs: Additional directories Claude may access (``--add-dir``).
-        env: Extra environment variables for the CLI process only; the host's
-            ``os.environ`` is left untouched. ``BAND_MCP_TOKEN`` is reserved
-            for the Band MCP server's token.
-        extra_args: Additional CLI flags by bare name, ``{"flag": "value"}``
-            or ``{"flag": None}`` for a bare flag. Flags in
-            ``RESERVED_CLI_FLAGS`` are rejected.
-        settings: Host Claude settings, as inline JSON or an absolute
-            settings file path. The adapter layers them under
-            ``ISOLATION_SETTINGS``, whose keys always win, into the CLI's
-            single ``--settings`` value (see ``LaunchSettings``). A file is
-            read when the adapter starts, so edits apply on the next start,
-            and a missing or malformed file fails that start. Like ``env``,
-            their ``env`` may not set ``BAND_MCP_TOKEN``. They must also
-            satisfy Claude Code's settings schema, which this SDK does not
-            check: the CLI skips a ``--settings`` value it cannot load as a
-            whole, isolation keys included, and under the SDK it reports
-            nothing. Selecting settings does not open user
-            or project setting sources. The contents are trusted operator
-            configuration: permission rules, hooks and plugins inside keep
-            Claude Code's own precedence, which this SDK does not validate.
-    """
-
-    cli_path: str | None = None
-    plugin_dirs: tuple[str, ...] = ()
-    add_dirs: tuple[str, ...] = ()
-    env: dict[str, str] = Field(default_factory=dict)
-    extra_args: dict[str, str | None] = Field(default_factory=dict)
-    settings: str | None = None
-    _inline_settings: dict[str, Any] | None = PrivateAttr(default=None)
-
-    @field_validator("extra_args")
-    @classmethod
-    def _reject_unsafe_flags(
-        cls, extra_args: dict[str, str | None]
-    ) -> dict[str, str | None]:
-        if dashed := sorted(flag for flag in extra_args if flag.startswith("-")):
-            raise ValueError(f"extra_args keys are bare flag names: {dashed}")
-        if reserved := sorted(RESERVED_CLI_FLAGS.intersection(extra_args)):
-            raise ValueError(
-                f"extra_args may not set adapter-owned CLI flags: {reserved}"
-            )
-        return extra_args
-
-    @field_validator("env")
-    @classmethod
-    def _reject_reserved_env(cls, env: dict[str, str]) -> dict[str, str]:
-        _reject_band_mcp_token(env, "env")
-        return env
-
-    @model_validator(mode="after")
-    def _check_settings(self) -> Self:
-        match self.settings:
-            case str(inline) if _is_inline_json(inline):
-                self._inline_settings = _settings_object(
-                    inline, "inline Claude settings"
-                )
-            case str(path) if not is_host_absolute(path):
-                raise ValueError(f"settings {SettingsRejection.NOT_INLINE_OR_ABSOLUTE}")
-        return self
-
-    def host_settings(self) -> dict[str, Any]:
-        """The host's settings: the parsed inline JSON, or the file read now."""
-        if self._inline_settings is not None:
-            return dict(self._inline_settings)
-        if self.settings is None:
-            return {}
-        return _read_settings_file(self.settings)
-
-    def sdk_fields(self) -> dict[str, Any]:
-        """The ``ClaudeAgentOptions`` fields these options own."""
-        return {
-            "cli_path": self.cli_path,
-            "plugins": [
-                SdkPluginConfig(type="local", path=path) for path in self.plugin_dirs
-            ],
-            "add_dirs": list(self.add_dirs),
-            "env": dict(self.env),
-            "extra_args": dict(self.extra_args),
-        }
-
-
 # Upper bound on draining the interrupted turn's final result after a
 # timeout, so the next turn on the same client does not read it as its own.
 _TIMEOUT_DRAIN_SECONDS = 10.0
-
-
-ApprovalDecision = Literal["accept", "decline"]
-
-
-class ClaudePermissionMode(StrEnum):
-    """Claude Code's permission modes, exactly ``claude_agent_sdk``'s
-    ``PermissionMode`` values (pinned by tests/adapters/claude_sdk/test_config.py).
-
-    See https://code.claude.com/docs/en/permission-modes.
-    """
-
-    DEFAULT = "default"
-    ACCEPT_EDITS = "acceptEdits"
-    PLAN = "plan"
-    BYPASS_PERMISSIONS = "bypassPermissions"
-    # Denies every prompt without calling can_use_tool, so no approval policy
-    # ever gets to decide.
-    DONT_ASK = "dontAsk"
-    AUTO = "auto"
-
-
-# The mode the CLI starts in when the account or model can't run AUTO.
-AUTO_FALLBACK_PERMISSION_MODE = ClaudePermissionMode.DEFAULT
-
-
-class ClaudeApprovalOptions(BaseAdapterConfig):
-    """Chat-based approval of Claude's native tool calls (Bash, Write, ...).
-
-    Band's own tools are never gated.
-
-    Attributes:
-        mode: ``"manual"`` asks the room (``/approve``, ``/decline``);
-            ``"auto_accept"`` and ``"auto_decline"`` decide without asking.
-        text_notifications: Post a room message for each auto decision.
-        wait_timeout_s: Seconds a manual approval waits before
-            ``timeout_decision`` applies. The wait counts toward the
-            adapter's ``turn_timeout_s``.
-        timeout_decision: Decision applied when a manual approval times out.
-        max_pending_per_room: Pending approvals kept per room; the oldest is
-            declined when a new one would exceed it.
-        authorized_senders: Sender ids allowed to ``/approve`` and
-            ``/decline``. ``None`` admits any room participant.
-    """
-
-    mode: ApprovalMode
-    text_notifications: bool = True
-    wait_timeout_s: PositiveFloat = 300.0
-    timeout_decision: ApprovalDecision = "decline"
-    max_pending_per_room: PositiveInt = 50
-    authorized_senders: frozenset[str] | None = None
-
-
-class ClaudeSDKAdapterConfig(BaseAdapterConfig):
-    """Runtime configuration for Claude Code sessions.
-
-    ``effort`` and ``setting_sources`` are typed as ``claude_agent_sdk``'s own
-    literals, so the installed SDK decides which values are valid.
-
-    Attributes:
-        model: Full model ID or family alias (``"sonnet"``, ``"opus"``,
-            ``"haiku"``, ``"inherit"``). ``None`` pins
-            ``band.core.defaultmodels.ANTHROPIC_MODEL``.
-        fallback_model: Model the CLI uses when ``model`` is unavailable.
-        retention: Room residency settings. Idle retention is unavailable;
-            ``transition_timeout_s`` bounds each CLI startup and close a caller
-            waits on, and defaults to ``CLI_STARTUP_TIMEOUT_S``.
-        custom_section: Extra instructions appended to the system prompt.
-        max_thinking_tokens: Extended-thinking budget; ``None`` disables it.
-        effort: Response effort level; ``None`` uses the model default.
-        permission_mode: Claude Code permission mode, forwarded to the CLI
-            (see :class:`ClaudePermissionMode`). ``DONT_ASK`` cannot be
-            combined with ``approvals``.
-        cwd: Explicit shared working directory; omit for isolated room workspaces.
-        setting_sources: Host settings the CLI loads (skills, subagents,
-            settings under ``~/.claude`` and ``./.claude``). Empty by default
-            so the agent's capabilities are defined by the adapter, not by
-            whatever config sits on the host.
-        turn_timeout_s: Seconds a turn may run before it is interrupted and
-            a ``timeout`` failure is posted to the room; ``None`` leaves turns
-            unbounded. Every timeout replaces the room's CLI process (the next
-            turn resumes the conversation on a fresh one), which also ends any
-            background task that room's CLI was running.
-        send_message_dedup_ttl_seconds: Window in which identical
-            ``band_send_message`` calls collapse into one post, absorbing CLI
-            or MCP transport retries; ``0`` disables it.
-        cli: How the Claude CLI process is launched.
-        approvals: Chat-based approval of native tool calls; ``None`` leaves
-            approvals to ``permission_mode``.
-    """
-
-    model: str | None = None
-    fallback_model: str | None = None
-    retention: RoomRetentionConfig = Field(default_factory=default_claude_retention)
-    custom_section: str | None = None
-    max_thinking_tokens: PositiveInt | None = None
-    effort: EffortLevel | None = None
-    permission_mode: ClaudePermissionMode = ClaudePermissionMode.ACCEPT_EDITS
-    cwd: DirectoryPath | None = None
-    setting_sources: tuple[SettingSource, ...] = ()
-    turn_timeout_s: PositiveFloat | None = None
-    turn_settle_timeout_s: TurnSettleTimeout = TURN_SETTLE_GRACE_S
-    send_message_dedup_ttl_seconds: NonNegativeFloat = DEFAULT_DEDUP_TTL_SECONDS
-    cli: ClaudeCLIOptions = Field(default_factory=ClaudeCLIOptions)
-    approvals: ClaudeApprovalOptions | None = None
-
-    @field_validator("retention")
-    @classmethod
-    def _require_safe_retention(
-        cls, retention: RoomRetentionConfig
-    ) -> RoomRetentionConfig:
-        return require_disabled_retention(
-            retention,
-            reason=(
-                "Claude idle retention is unavailable: native idle and background-task "
-                "inventories do not account for asynchronous managed hooks; disconnect "
-                "can cancel that work."
-            ),
-        )
-
-    @model_validator(mode="after")
-    def _check_approvals_can_decide(self) -> Self:
-        if self.approvals is None:
-            return self
-        if self.permission_mode == ClaudePermissionMode.DONT_ASK:
-            raise ValueError(
-                f"permission_mode={ClaudePermissionMode.DONT_ASK.value!r} denies tool calls "
-                "without consulting approvals; set approvals=None"
-            )
-        if (
-            self.turn_timeout_s is not None
-            and self.approvals.wait_timeout_s >= self.turn_timeout_s
-        ):
-            raise ValueError(
-                "approvals.wait_timeout_s must be less than turn_timeout_s, "
-                "or the turn times out before the approval does"
-            )
-        return self
-
-
-# Chat-facing approval prompt/resolution text (mirrors
-# band.adapters.opencode.approvals.wording's constant style) -- named so callers
-# (e.g. E2E smokes) can anchor on the exact wording instead of re-typing it.
-
-
-class ClaudeSDKCommand(StrEnum):
-    """The `/<word>` room commands handled locally instead of sent to Claude --
-    the single source for parsing, dispatch, and room-facing prompt text."""
-
-    APPROVE = "approve"
-    DECLINE = "decline"
-    APPROVALS = "approvals"
-    STATUS = "status"
-
-
-APPROVAL_REQUESTED_TEMPLATE = (
-    "Approval requested ({summary}). Token: `{token}`.\n"
-    f"Reply `/{ClaudeSDKCommand.APPROVE} {{token}}` or "
-    f"`/{ClaudeSDKCommand.DECLINE} {{token}}`.\n"
-    f"Use `/{ClaudeSDKCommand.APPROVALS}` to list pending approvals."
-)
-APPROVAL_RESOLVED_TEMPLATE = "Approval `{token}` resolved as **{decision}**."
-APPROVAL_TIMED_OUT_TEMPLATE = "Approval `{token}` timed out. Decision: **{decision}**."
-# An auto_accept / auto_decline decision, announced without asking anyone.
-APPROVAL_POLICY_DECISION_TEMPLATE = (
-    "Approval requested ({summary}). Policy decision: **{decision}**."
-)
-APPROVAL_UNKNOWN_TOKEN_TEMPLATE = (
-    "Unknown approval token `{token}`. Available: {available}."
-)
-APPROVAL_UNAUTHORIZED_MESSAGE = "You are not authorized to approve or decline tool use."
-# A permission request from a CLI whose residency was retired or replaced.
-RETIRED_SESSION_DENIAL = "This Claude session was retired"
-
-# Commands recognised as local (not forwarded to Claude)
-_APPROVAL_CMDS = frozenset(
-    {ClaudeSDKCommand.APPROVE, ClaudeSDKCommand.DECLINE, ClaudeSDKCommand.APPROVALS}
-)
-# Membership by plain string: Python 3.11's Enum rejects `"word" in ClaudeSDKCommand`.
-_LOCAL_CMDS = frozenset(ClaudeSDKCommand)
-
-# Claude Code's lookup for deferred tool definitions -- including Band's own, which
-# it must load before it can reply. It only reads definitions, so gating it would
-# make a room approve every lookup before the agent could answer.
-TOOL_SEARCH = "ToolSearch"
-# Band's MCP tools and ToolSearch are intentionally always available;
-# Approvals only gate Claude Code's side-effecting native tools.
-NATIVE_TOOL_MATCHER = rf"^(?!{re.escape(MCP_TOOL_PREFIX)}|{re.escape(TOOL_SEARCH)}$).+"
-
 
 # Patterns that look like secrets/tokens in shell commands
 _REDACT_RE = re.compile(
@@ -713,67 +226,6 @@ def _redact_image_data(content: str | list[dict[str, Any]] | None) -> Any:
         else block
         for block in content
     ]
-
-
-async def _pre_tool_use_continue_hook(
-    _hook_input: HookInput,
-    _tool_name: str | None,
-    _context: HookContext,
-) -> HookJSONOutput:
-    """PreToolUse hook that forces every native tool call to ``can_use_tool``.
-
-    ``hookSpecificOutput.permissionDecision: "ask"`` is what actually routes a
-    tool call to the ``can_use_tool`` callback (verified against
-    ``claude_agent_sdk.types.ToolPermissionContext.decision_reason``'s own
-    docstring). A bare ``continue_: True`` carries no permission decision, so
-    the CLI falls back to its own ``permission_mode``-driven default instead
-    of ever consulting ``can_use_tool`` -- silently skipping chat-based manual
-    approval for native tools (Bash/Write/Edit) under the adapter's default
-    ``ClaudePermissionMode.ACCEPT_EDITS``.
-    """
-    return {
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "ask",
-        }
-    }
-
-
-@dataclass(frozen=True)
-class ApprovalReply:
-    """A room member's ``/approve`` or ``/decline`` for one pending approval."""
-
-    decision: ApprovalDecision
-    sender_id: str
-
-
-@dataclass
-class PendingApproval:
-    """A tool-use approval request waiting for a chat-room decision.
-
-    ``future`` resolves to ``None`` when eviction or room teardown forces a
-    decline without any reply.
-    """
-
-    tool_name: str
-    tool_input: dict[str, Any]
-    summary: str
-    created_at: datetime
-    future: asyncio.Future[ApprovalReply | None]
-
-
-def __getattr__(name: str) -> Any:
-    if name == "BAND_TOOLS":
-        warnings.warn(
-            "BAND_TOOLS is deprecated, use BAND_ALL_TOOLS instead. "
-            f"Note: this contains all {len(_BAND_TOOLS)} tools (chat + contacts + memory + files). "
-            "For chat-only tools, use "
-            "band.integrations.claude_sdk.tools.BAND_CHAT_TOOLS.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return _BAND_TOOLS
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class ClaudeSDKAdapter(
@@ -989,7 +441,7 @@ class ClaudeSDKAdapter(
                 "PreToolUse": [
                     HookMatcher(
                         matcher=NATIVE_TOOL_MATCHER,
-                        hooks=[_pre_tool_use_continue_hook],
+                        hooks=[ask_before_native_tool],
                     ),
                 ],
             }
@@ -1076,7 +528,7 @@ class ClaudeSDKAdapter(
             return False
         cmd, args = command
         sender = {"id": msg.sender_id, "name": msg.sender_name or msg.sender_type}
-        if cmd in _APPROVAL_CMDS:
+        if cmd in APPROVAL_COMMANDS:
             await self._handle_approval_command(
                 tools=tools, room_id=msg.room_id, command=cmd, args=args, sender=sender
             )
@@ -2385,7 +1837,7 @@ class ClaudeSDKAdapter(
         if not stripped.startswith("/"):
             return None
         token, _, rest = stripped.partition(" ")
-        if (word := token[1:].lower()) in _LOCAL_CMDS:
+        if (word := token[1:].lower()) in LOCAL_COMMANDS:
             return (ClaudeSDKCommand(word), rest.strip())
         return None
 

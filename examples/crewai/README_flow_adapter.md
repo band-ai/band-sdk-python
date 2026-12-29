@@ -307,7 +307,7 @@ uv run pytest tests/adapters/crewai \
   tests/converters/test_crewai_flow.py \
   tests/integrations/crewai -q
 
-uv run ruff check src/band/adapters/crewai_flow.py \
+uv run ruff check src/band/adapters/crewai_flow \
   src/band/converters/crewai_flow.py \
   src/band/integrations/crewai/tools.py
 ```

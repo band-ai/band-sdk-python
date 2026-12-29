@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from band.adapters.claude_sdk import _CLAUDE_SDK_AVAILABLE as _HAS_CLAUDE_SDK
+from band.adapters.claude_sdk.adapter import _CLAUDE_SDK_AVAILABLE as _HAS_CLAUDE_SDK
 from band.core.types import ALL_CAPABILITIES, AdapterFeatures
 from band.integrations.crewai.tools import PLATFORM_TOOLS
 from band.runtime.tools import (
@@ -95,9 +95,9 @@ def _assert_derives_from_registry(file_path: Path, integration_label: str) -> No
 
 
 class TestClaudeSDKAdapterToolDrift:
-    """Claude SDK adapter (adapters/claude_sdk.py) must cover all tools."""
+    """Claude SDK adapter (adapters/claude_sdk/) must cover all tools."""
 
-    _FILE = SRC_ROOT / "adapters" / "claude_sdk.py"
+    _FILE = SRC_ROOT / "adapters" / "claude_sdk" / "toolnames.py"
 
     def test_derives_base_tools_from_central_registry(self):
         """Verify the adapter imports BASE_TOOL_NAMES instead of hardcoding."""

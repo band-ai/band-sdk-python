@@ -6,8 +6,9 @@ import asyncio
 
 import pytest
 
-from band.adapters.claude_sdk import ClaudeSDKAdapterConfig, TurnResultAlreadyReported
+from band.adapters.claude_sdk import ClaudeSDKAdapterConfig
 from band.core.exceptions import ProviderUnavailableError
+from band.core.protocols import TurnResultAlreadyReported
 from band.runtime.activity import tool_call_activity
 from band.testing.activity import ActivityRecorder
 from tests.adapters.claude_sdk.activity.kit import native_tool_uses

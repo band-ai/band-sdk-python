@@ -13,8 +13,8 @@ from band.adapters.claude_sdk import (
     ClaudeApprovalOptions,
     ClaudeSDKAdapter,
     ClaudeSDKAdapterConfig,
-    TurnResultAlreadyReported,
 )
+from band.core.protocols import TurnResultAlreadyReported
 from band.core.types import Emit
 from tests.adapters.claude_sdk.fakecli import EndTurn, Thinking
 from tests.adapters.claude_sdk.helpers import (

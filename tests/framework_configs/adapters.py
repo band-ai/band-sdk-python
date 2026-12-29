@@ -17,12 +17,12 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 from band.adapters.claude_sdk import (
-    _CLAUDE_SDK_AVAILABLE as _HAS_CLAUDE_SDK,
-)
-from band.adapters.claude_sdk import (
     ClaudePermissionMode,
     ClaudeSDKAdapter,
     ClaudeSDKAdapterConfig,
+)
+from band.adapters.claude_sdk.adapter import (
+    _CLAUDE_SDK_AVAILABLE as _HAS_CLAUDE_SDK,
 )
 from band.adapters.codex import CodexAdapter, CodexAdapterConfig
 from band.adapters.copilot_sdk import (
