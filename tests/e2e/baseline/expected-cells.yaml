@@ -334,6 +334,10 @@ smoke/inspection/test_memory.py:
   test_memory_subject_scope: core
   test_memory_subject_scope_inferred: core
 smoke/inspection/test_memory_organization_scope.py::TestMemoryOrganizationScope:
+  test_organization_read_is_rejected_without_an_organization:
+    na:
+    - reason: the baseline's owner belongs to an organization
+      adapters: [suite]
   test_organization_read_is_served_without_the_agents_private_row: all
 smoke/inspection/test_next_actionable_semantics.py:
   test_activity_acknowledgement_recovers_without_stop_push: core

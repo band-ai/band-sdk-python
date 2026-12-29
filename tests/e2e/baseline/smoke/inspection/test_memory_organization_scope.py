@@ -1,23 +1,30 @@
 """Organization-scope memory reads over the agent API.
 
-The account the nightly provisions under belongs to an organization, so the
-scope is served. A direct REST call against a provisioned-but-never-run
-identity: no LLM turn, deterministic. Nothing is written at organization
-scope, where every member of the owner's real organization could read it.
+An agent reads organization-wide only when its owner belongs to an
+organization, so each claim runs under the owner it is about. Direct REST
+calls against a provisioned-but-never-run identity: no LLM turn, deterministic.
+Nothing is written at organization scope, where every member of the owner's
+real organization could read it.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from band.client.rest import DEFAULT_REQUEST_OPTIONS, AgentMemoryCreateRequest
+from band.client.rest import (
+    DEFAULT_REQUEST_OPTIONS,
+    AgentMemoryCreateRequest,
+    UnprocessableEntityError,
+)
 from band.core.memory_types import (
     MemoryListScope,
     MemorySegment,
     MemoryStoreScope,
     MemorySystem,
     MemoryType,
+    is_organization_scope_rejection,
 )
+from tests.e2e.baseline.fixtures.platform import requires_owner_without_organization
 from tests.e2e.baseline.settings import BaselineSettings
 from tests.e2e.baseline.smoke.samples.sample_agents import unique_marker
 from tests.e2e.baseline.toolkit.provisioning import (
@@ -31,6 +38,7 @@ ORGANIZATION_WIDE = "org"
 
 
 class TestMemoryOrganizationScope:
+    @pytest.mark.usefixtures("owner_in_organization")
     @pytest.mark.asyncio(loop_scope="session")
     async def test_organization_read_is_served_without_the_agents_private_row(
         self,
@@ -67,3 +75,23 @@ class TestMemoryOrganizationScope:
 
         assert [memory.content for memory in own_agent_rows.data or []] == [marker]
         assert [memory.content for memory in organization_rows.data or []] == []
+
+    @requires_owner_without_organization
+    @pytest.mark.asyncio(loop_scope="session")
+    async def test_organization_read_is_rejected_without_an_organization(
+        self,
+        resource_manager: ResourceManager,
+        baseline_settings: BaselineSettings,
+    ) -> None:
+        """The organization-wide read names the missing organization instead of answering empty."""
+        agent = await resource_manager.provision_agent("org-scope-rejected")
+        memories = agent_rest_client(agent, baseline_settings).agent_api_memories
+
+        with pytest.raises(UnprocessableEntityError) as rejection:
+            await memories.list_agent_memories(
+                memory_scope=ORGANIZATION_WIDE,
+                scope=MemoryListScope.ORGANIZATION.value,
+                request_options=DEFAULT_REQUEST_OPTIONS,
+            )
+
+        assert is_organization_scope_rejection(rejection.value.body)
