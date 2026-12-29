@@ -61,6 +61,7 @@ from band.platform.event import (
     ReconnectedEvent,
 )
 from band.runtime.activity import ActivityObserver, TurnActivity
+from band.runtime.activity.workingstate import WorkingStateReporter, project_working
 from band.runtime.callbacks import ParticipantAddedCallback, ParticipantRemovedCallback
 from band.runtime.context import ConversationContext
 from band.runtime.context_serialization import context_item_to_dict
@@ -78,7 +79,6 @@ from band.runtime.scheduler import ResyncRequest, Scheduler
 from band.runtime.selection import Disposition
 from band.runtime.sessionconfig import SessionConfig
 from band.runtime.tools.agent import AgentTools
-from band.runtime.working_state import WorkingStateReporter, project_working
 
 if TYPE_CHECKING:
     from band.platform.link import BandLink

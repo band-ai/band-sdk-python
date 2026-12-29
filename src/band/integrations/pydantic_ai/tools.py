@@ -25,7 +25,7 @@ from pydantic_core import SchemaValidator, core_schema
 from band.core.protocols import AgentToolsProtocol
 from band.core.tool_filter import sanitize_tool_schema
 from band.core.types import AdapterFeatures, MessageType
-from band.runtime.toolactivity import WRAPPED_TOOL_ACTIVITY, tool_activity
+from band.runtime.activity.toolactivity import WRAPPED_TOOL_ACTIVITY, tool_activity
 from band.runtime.tools import (
     BandTool,
     ToolDefinition,

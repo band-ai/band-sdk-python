@@ -197,6 +197,11 @@ from band.integrations.codex.types import (
     CodexWindowsSandboxReadiness,
 )
 from band.runtime.activity import permission_wait
+from band.runtime.activity.toolactivity import (
+    end_activity,
+    start_memory_activity,
+    start_native_tool_activity,
+)
 from band.runtime.custom_tools import (
     CustomToolDef,
 )
@@ -210,11 +215,6 @@ from band.runtime.formatters import (
 )
 from band.runtime.prompts import COMMUNICATION_INSTRUCTIONS, render_system_prompt
 from band.runtime.sessionresume import SessionSeed, fetch_transcript
-from band.runtime.toolactivity import (
-    end_activity,
-    start_memory_activity,
-    start_native_tool_activity,
-)
 from band.workspaces import RoomWorkspaces
 
 logger = logging.getLogger(__name__)

@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Any
 
 from band.core.protocols import AgentToolsProtocol
-from band.runtime.toolactivity import (
+from band.runtime.activity.toolactivity import (
     WRAPPED_TOOL_ACTIVITY,
     end_activity,
     start_native_tool_activity,

@@ -12,8 +12,8 @@ from band.core.protocols import AgentToolsProtocol
 from band.core.turn_lifecycle import TaskRole, TurnTask, bind_turn_task, resource_tools
 from band.platform.event import PlatformEvent
 from band.runtime.activity import permission_wait
+from band.runtime.activity.toolactivity import start_native_tool_activity
 from band.runtime.execution import ExecutionContext
-from band.runtime.toolactivity import start_native_tool_activity
 from band.runtime.tools.agent import AgentTools
 from tests.activitysupport import IDLE_BODY, tool_body
 from tests.adapters.hold import Hold

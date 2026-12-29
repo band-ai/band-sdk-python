@@ -20,7 +20,7 @@ from band.core.turn_lifecycle import (
     terminal_deadline,
 )
 from band.runtime.activity import activity_observer_of
-from band.runtime.toolactivity import require_activity_authority
+from band.runtime.activity.toolactivity import require_activity_authority
 
 logger = logging.getLogger(__name__)
 

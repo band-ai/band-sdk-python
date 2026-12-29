@@ -13,7 +13,7 @@ from typing import Any
 
 from band_rest.types.agent_activity_detail import AgentActivityDetail
 
-from band.runtime.activity import (
+from band.runtime.activity.detail import (
     MEMORY,
     ActivityObserver,
     activity_observer_of,

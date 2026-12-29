@@ -31,10 +31,10 @@ from band.core.types import (
 )
 from band.integrations.langgraph import langchain_tools
 from band.integrations.langgraph.activity import LangChainToolEvent, observe_tool_event
+from band.runtime.activity.toolactivity import end_activity
 from band.runtime.custom_tools import declared_effect, get_custom_tool_name
 from band.runtime.formatters import format_current_inputs
 from band.runtime.prompts import SYSTEM_UPDATE_PREFIX, render_system_prompt
-from band.runtime.toolactivity import end_activity
 from band.runtime.tools import (
     BandTool,
     TurnEffect,

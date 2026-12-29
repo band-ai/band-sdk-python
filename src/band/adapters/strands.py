@@ -57,6 +57,11 @@ from band.core.types import (
     ToolEventKey,
     TurnUsage,
 )
+from band.runtime.activity.toolactivity import (
+    end_activity,
+    start_native_tool_activity,
+    tool_activity,
+)
 from band.runtime.custom_tools import (
     CustomToolDef,
     declared_effects,
@@ -66,11 +71,6 @@ from band.runtime.custom_tools import (
 )
 from band.runtime.formatters import format_current_inputs
 from band.runtime.prompts import render_system_prompt, with_system_updates
-from band.runtime.toolactivity import (
-    end_activity,
-    start_native_tool_activity,
-    tool_activity,
-)
 from band.runtime.tools import (
     ALL_TOOL_NAMES,
     ToolCallOutcome,

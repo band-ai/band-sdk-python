@@ -8,9 +8,9 @@ from collections.abc import Awaitable, Callable
 import pytest
 
 from band.runtime.activity import permission_wait
+from band.runtime.activity.toolactivity import end_activity, start_tool_activity
 from band.runtime.custom_tools import execute_custom_tool
 from band.runtime.execution import ExecutionContext
-from band.runtime.toolactivity import end_activity, start_tool_activity
 from tests.activitysupport import PERMISSION_BODY, REASONING_BODY, tool_body
 from tests.integrations.activitykit import LookupInput
 from tests.runtime.permissionactivity.kit import HeldTurn, RoomActivityPlatform

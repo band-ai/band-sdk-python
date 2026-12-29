@@ -15,7 +15,7 @@ from band.integrations.omp.wire import (
     OmpMessage,
     OmpToolResult,
 )
-from band.runtime.toolactivity import (
+from band.runtime.activity.toolactivity import (
     end_activity,
     start_memory_activity,
     start_native_tool_activity,

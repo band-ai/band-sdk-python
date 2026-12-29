@@ -44,13 +44,13 @@ from band.integrations.omp.wire import (
     OmpUIRequest,
     OmpUIResponse,
 )
+from band.runtime.activity.toolactivity import end_activity, suppress_tool_activity
 from band.runtime.custom_tools import find_custom_tool
 from band.runtime.prompts import (
     COMMUNICATION_INSTRUCTIONS,
     render_system_prompt,
 )
 from band.runtime.sessionresume import fetch_transcript
-from band.runtime.toolactivity import end_activity, suppress_tool_activity
 from band.runtime.tools import BandTool, TurnEffect
 from band.runtime.turn import declined_turn_refusal, record_effect
 

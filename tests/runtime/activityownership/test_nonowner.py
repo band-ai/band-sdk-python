@@ -8,8 +8,8 @@ import pytest
 from band.core.turn_lifecycle import TurnTask, bind_turn_task
 from band.platform.event import PlatformEvent
 from band.runtime.activity import permission_wait
+from band.runtime.activity.toolactivity import start_tool_activity
 from band.runtime.execution import ExecutionContext
-from band.runtime.toolactivity import start_tool_activity
 from band.runtime.tools.agent import AgentTools
 from tests.activitysupport import IDLE_BODY, REASONING_BODY, tool_body
 from tests.runtime.activityownership.kit import (

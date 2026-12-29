@@ -18,7 +18,7 @@ from pydantic.json_schema import GenerateJsonSchema
 
 from band.core.exceptions import HOST_CONTROL_ERRORS, InvalidToolArgumentsError
 from band.core.protocols import AgentToolsProtocol
-from band.runtime.toolactivity import native_tool_activity
+from band.runtime.activity.toolactivity import native_tool_activity
 from band.runtime.tools.registry import ALL_TOOL_NAMES
 from band.runtime.tools.schema import (
     ToolCallOutcome,

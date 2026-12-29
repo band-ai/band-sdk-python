@@ -33,7 +33,9 @@ class TestFailedActivityReport:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         listing = mock_rest_client.agent_api_participants.list_agent_chat_participants
-        with caplog.at_level(logging.WARNING, logger="band.runtime.toolactivity"):
+        with caplog.at_level(
+            logging.WARNING, logger="band.runtime.activity.toolactivity"
+        ):
             participants = await tools.get_participants()
 
         assert participants == listing.return_value.data

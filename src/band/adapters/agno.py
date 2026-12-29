@@ -33,10 +33,10 @@ from band.core.types import (
 from band.integrations.agno.activity import RunActivity, observing_run
 from band.integrations.agno.context import current_tools
 from band.integrations.agno.entrypoints import observe_tool
+from band.runtime.activity.toolactivity import end_activity, start_memory_activity
 from band.runtime.capabilities import with_hub_room_contacts
 from band.runtime.formatters import format_current_inputs
 from band.runtime.prompts import SYSTEM_UPDATE_PREFIX, render_system_prompt
-from band.runtime.toolactivity import end_activity, start_memory_activity
 from band.runtime.tools import (
     decode_image_blocks,
     get_band_tool_category,

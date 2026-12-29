@@ -44,12 +44,12 @@ from band.core.protocols import AgentToolsProtocol
 from band.core.tool_filter import sanitize_tool_schema
 from band.core.types import Capability, EventMessageType, MessageType
 from band.integrations.mcp.request import request_context
+from band.runtime.activity.toolactivity import tool_activity
 from band.runtime.custom_tools import (
     CustomToolDef,
     get_custom_tool_name,
     run_custom_tool,
 )
-from band.runtime.toolactivity import tool_activity
 from band.runtime.tools import (
     CHAT_ID_FIELD_NAME,
     CHAT_ID_MAX_LENGTH,

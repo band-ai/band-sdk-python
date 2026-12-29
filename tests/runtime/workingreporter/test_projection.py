@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from band.runtime.working_state import project_working
+from band.runtime.activity.workingstate import project_working
 
 
 class TestWorkingProjection:
