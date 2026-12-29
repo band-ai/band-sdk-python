@@ -102,6 +102,20 @@ class UserOps:
         response = await self._client.human_api_profile.get_my_profile()
         return response.data
 
+    async def has_organization(self) -> bool:
+        """Whether the driving user belongs to an organization.
+
+        The platform answers a user without one with ``data: null``. The
+        generated Human API has no organization operation yet, so this follows
+        the same authenticated raw-REST boundary as :meth:`delete_room`.
+        """
+        wrapper = self._client._client_wrapper
+        url = f"{wrapper.get_base_url().rstrip('/')}/api/v1/me/organization"
+        async with httpx.AsyncClient(timeout=30.0) as http:
+            response = await http.get(url, headers=wrapper.get_headers())
+            response.raise_for_status()
+            return response.json()["data"] is not None
+
     async def has_contact(self, user_id: str) -> bool:
         """Check the entire paginated roster for an existing relationship."""
         page = 1
