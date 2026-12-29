@@ -2,7 +2,7 @@
 
 The runner behind step 3 of [bug-hunting-via-example](SKILL.md).
 
-For this repository, use `scripts/runner.py` when the scenario fits its proven seam. It reuses the baseline toolkit for fresh provisioning, user-token REST/WebSocket driving, event barriers, and scoped cleanup. It launches each selected example from an isolated temporary working directory with its own generated `agent_config.yaml`, so examples that share a config key cannot accidentally share an identity.
+`scripts/runner.py` reuses the baseline toolkit for fresh provisioning, user-token REST/WebSocket driving, event barriers, and scoped cleanup. It launches each selected example from an isolated temporary working directory with its own generated `agent_config.yaml`, so examples that share a config key cannot accidentally share an identity.
 
 Create a temporary declarative plan; do not add adapter branches to the runner:
 

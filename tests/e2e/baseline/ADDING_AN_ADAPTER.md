@@ -227,7 +227,8 @@ names, no prefix (see the codex/opencode/letta fields).
 
 ### 4c. Document the new env vars
 
-Add them to the **Environment variables** section of `README.md` so the
+Add them to the **Environment variables** section of
+`tests/e2e/baseline/README.md` so the
 next developer/agent knows the knob exists.
 
 ---
@@ -285,7 +286,7 @@ by contrast, always means a missing enum member or builder.
       `tools` handled (forward or reject).
 - [ ] **Step 3** — `test_adapter_registry.py` green (guard satisfied).
 - [ ] **Step 4** *(only if new config)* — new `Dep` + `_DEPS` entry; new
-      credential/model field in `settings.py`; env vars documented in `README.md`.
+      credential/model field in `settings.py`; env vars documented in `tests/e2e/baseline/README.md`.
 - [ ] **Step 5** — custom tools forwarded or `_reject_tools(...)`.
 - [ ] **Step 6** — adapter (and capability) matrix smoke green with the backend present.
 - [ ] `uv run --all-packages ruff check . && uv run --all-packages ruff format --check . && uv run --all-packages pyrefly check`.
@@ -308,7 +309,7 @@ adapter should conform to the generic builder contract instead.
 | `toolkit/builders.py` | **always** — the `@adapter` builder function (registered via the side-effect import) |
 | `toolkit/deps.py` | only for a brand-new `Dep` + availability check |
 | `settings.py` | only for a new credential or model id field |
-| `README.md` | document any new env vars |
+| `tests/e2e/baseline/README.md` | document any new env vars |
 | `guards/test_adapter_registry.py` | nothing — it's the guard that grades your work |
 
 See `tests/e2e/baseline/README.md` for how tests *use* the matrix once you've
