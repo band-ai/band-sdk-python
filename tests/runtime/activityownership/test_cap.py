@@ -11,8 +11,8 @@ from band.runtime.execution import ExecutionContext
 from band.runtime.toolactivity import start_tool_activity
 from band.runtime.tools.agent import AgentTools
 from tests.activitysupport import IDLE_BODY, REASONING_BODY, tool_body
-from tests.conftest import make_message_event
 from tests.runtime.activityownership.kit import ActivityPlatform, deliver_event
+from tests.support.events import make_message_event
 
 CAP_SECONDS = 10.0
 # Keep-alives at 3, 6 and 9 s; the one due at 12 s finds the cap passed.

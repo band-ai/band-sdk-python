@@ -9,7 +9,7 @@ from __future__ import annotations
 from band.adapters.codex import CodexAdapter
 from band.integrations.codex import CodexJsonRpcError
 from band.testing.fake_tools import FakeAgentTools
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FIRST_THREAD_ID,
     FakeCodexClient,
     make_codex_adapter,

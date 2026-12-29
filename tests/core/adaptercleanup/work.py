@@ -24,9 +24,9 @@ from tests.adaptercleanup import (
     TeardownAdapter,
     host_for,
 )
-from tests.conftest import make_message_event
 from tests.runtime.helpers import ROOM_ID
 from tests.runtime.oneshot.kit import msg_body
+from tests.support.events import make_message_event
 
 WORK_ID = "work"
 

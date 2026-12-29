@@ -14,9 +14,9 @@ from band.core.turn_lifecycle import CYCLE_CANCEL_GRACE_SECONDS, TurnTask
 from band.runtime.execution import ExecutionContext
 from tests.adaptercleanup import CleanupPlatform
 from tests.adapters.hold import Hold
-from tests.conftest import make_message_event
 from tests.runtime.executioninterrupt.kit import auxiliary_context
 from tests.runtime.helpers import rest_client_over
+from tests.support.events import make_message_event
 from tests.toolkit.timecontrol import ControlledClock, controlled_clock
 
 WORK_ID = "work"

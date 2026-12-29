@@ -8,8 +8,6 @@ import pytest
 
 from band.core.turn_lifecycle import CYCLE_CANCEL_GRACE_SECONDS
 from band.runtime.execution import ExecutionContext
-from tests.conftest import make_message_event
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.helpers import ROOM_ID, LifecyclePlatform, synthetic_message
 from tests.runtime.scheduler.driver import attempt_delivery
 from tests.runtime.turnadmission.kit import (
@@ -20,6 +18,8 @@ from tests.runtime.turnadmission.kit import (
     started,
     stop_room,
 )
+from tests.runtime.waiting import wait_for_condition
+from tests.support.events import make_message_event
 
 # Inside the begin grace, so the observer finishing still lets the turn begin.
 WITHIN_GRACE = CYCLE_CANCEL_GRACE_SECONDS / 2

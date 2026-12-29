@@ -21,7 +21,7 @@ from band_mcp.shared import StandaloneResolver
 from mcp.server.fastmcp import FastMCP
 
 from band.integrations.mcp.engine import build_engine
-from tests.mcp.conftest import FakeHumanTools
+from tests.mcp.humantools import FakeHumanTools
 
 
 async def _call(

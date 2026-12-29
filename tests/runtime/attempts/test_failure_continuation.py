@@ -6,7 +6,7 @@ import pytest
 
 from band.client.streaming import DeliveryStatus
 from tests.platform.settlement.kit import ROOM_ID
-from tests.runtime.attempts.conftest import EXECUTION_BUDGET
+from tests.runtime.attempts.kit import EXECUTION_BUDGET
 from tests.runtime.recovery.kit import (
     CONTROL,
     Ending,

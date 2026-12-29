@@ -9,8 +9,8 @@ import pytest
 
 from band.client.streaming.session_decider import VERDICT_LOG
 from band.client.streaming.session_decider import logger as decider_logger
-from tests.conftest import CLOSED_1008, KEPT_DROPPING
 from tests.sessionpolicies import LOW_RAPID_THRESHOLD, session_policy
+from tests.support.disconnects import CLOSED_1008, KEPT_DROPPING
 from tests.websocket.client.sessiondecider.kit import DeciderProbe, verdict
 
 

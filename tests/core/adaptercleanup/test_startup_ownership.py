@@ -18,7 +18,7 @@ from tests.adaptercleanup import (
 )
 from tests.adapters.hold import Hold
 from tests.core.agentlifecycle.kit import make_runtime
-from tests.runtime.conftest import make_link_mock
+from tests.runtime.linkkit import make_link_mock
 
 
 class TestStartupOwnership:

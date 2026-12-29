@@ -11,15 +11,15 @@ from band.core.protocols import (
 )
 from band.integrations.codex import CodexJsonRpcError, RpcEvent
 from band.testing import reported_failures
-from tests.adapters.codex.kit import (
-    ToolSchemaFakeTools,
-    send_bootstrap,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     event_notification,
     make_codex_adapter,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    ToolSchemaFakeTools,
+    send_bootstrap,
 )
 
 

@@ -7,7 +7,6 @@ import pytest
 from band.platform.link import BandLink
 from band.runtime.execution import ExecutionContext
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import make_message_event
 from tests.preprocessing.kit import ControlPolicy
 from tests.runtime.deferral.kit import ApprovalAdapter
 from tests.runtime.helpers import (
@@ -18,6 +17,7 @@ from tests.runtime.helpers import (
     rest_client_over,
 )
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 # (hosting, content, rewritten, consumed) -> the ids the policy saw and the ids settled.
 POLICY_OUTCOMES = [

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from tests.conftest import make_message_event
 from tests.runtime.helpers import (
     ROOM_ID,
     run_through,
@@ -12,6 +11,7 @@ from tests.runtime.scheduler.driver import attempt_delivery
 from tests.runtime.verdict.kit import (
     ScriptedAdapter,
 )
+from tests.support.events import make_message_event
 
 
 class TestAnExemptAdapterIsNeverJudged:

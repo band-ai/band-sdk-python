@@ -6,13 +6,7 @@ from typing import Any
 
 import pytest
 
-from tests.integrations.desktop_app.conftest import (
-    DEAD,
-    LIVE,
-    TOM,
-    ids,
-    message,
-)
+from tests.integrations.desktop_app.kit import DEAD, LIVE, TOM, ids, message
 from tests.toolkit.clock import binary_clock_resolution
 
 # All I/O is in memory, so long-poll deadlines can advance virtually.

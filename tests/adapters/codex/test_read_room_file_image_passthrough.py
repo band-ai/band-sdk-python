@@ -7,13 +7,13 @@ from typing import Any
 import pytest
 
 from band.runtime.tools import ToolCallOutcome
+from tests.adapters.codex.codexturns import (
+    tool_call_request,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     ToolSchemaFakeTools,
     run_codex_turn,
-)
-from tests.adapters.codexturns import (
-    tool_call_request,
-    turn_completed,
 )
 
 

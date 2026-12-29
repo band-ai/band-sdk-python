@@ -12,14 +12,14 @@ from band.testing import (
     events_of_type,
     reported_failures,
 )
-from tests.adapters.codex.kit import (
-    CodexRoom,
-    run_codex_turn,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     final_text,
     tool_call_request,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    CodexRoom,
+    run_codex_turn,
 )
 
 

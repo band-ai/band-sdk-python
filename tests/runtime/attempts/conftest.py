@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 import pytest_asyncio
 
 from band.runtime.sessionconfig import SessionConfig
+from tests.runtime.attempts.kit import EXECUTION_BUDGET
 from tests.runtime.recovery.kit import (
     Ending,
     Harness,
@@ -13,8 +14,6 @@ from tests.runtime.recovery.kit import (
     Shape,
     wired_harness,
 )
-
-EXECUTION_BUDGET = 3
 
 
 @pytest_asyncio.fixture(loop_scope="function")

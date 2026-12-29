@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from band.runtime.messages import PlatformMessage
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import mirror_settlement_results
+from tests.support.links import mirror_settlement_results
 
 _FAST = SessionConfig(working_keep_alive_seconds=4.0)
 

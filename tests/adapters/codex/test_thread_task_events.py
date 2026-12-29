@@ -12,6 +12,7 @@ from band.adapters.codex.narration import task_event_content
 from band.core.types import MessageType
 from band.integrations.codex.types import CodexMetadataKey
 from band.testing import events_of_type
+from tests.adapters.codex.codexturns import FIRST_THREAD_ID, FakeCodexClient
 from tests.adapters.codex.kit import (
     ROOM_ID,
     ToolSchemaFakeTools,
@@ -19,7 +20,6 @@ from tests.adapters.codex.kit import (
     answered_turn,
     recorded_thread,
 )
-from tests.adapters.codexturns import FIRST_THREAD_ID, FakeCodexClient
 
 
 def thread_events(tools: ToolSchemaFakeTools) -> list[tuple[str, dict[str, Any]]]:

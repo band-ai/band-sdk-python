@@ -20,7 +20,7 @@ from unittest.mock import AsyncMock, MagicMock
 from band.platform.link import BandLink
 from band.runtime.presence import RoomPresence
 from band.testing import JoinOutcome, fake_phoenix_server
-from tests.runtime.conftest import chat_row
+from tests.runtime.presencekit import chat_row
 
 
 def make_link(server_url: str) -> BandLink:

@@ -11,6 +11,10 @@ from band.adapters.codex import CodexAdapterConfig
 from band.core.exceptions import CleanupIncompleteError, InputNotAccepted
 from band.core.retention import RoomRetentionConfig
 from band.integrations.codex.types import CodexRequestMethod
+from tests.adapters.codex.codexturns import (
+    make_codex_adapter,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     CLOSE_BOUND_S,
     ROOM_ID,
@@ -20,11 +24,7 @@ from tests.adapters.codex.kit import (
     residency_of,
     send_bootstrap,
 )
-from tests.adapters.codexturns import (
-    make_codex_adapter,
-    turn_completed,
-)
-from tests.conftest import eager_tasks, requires_eager_tasks
+from tests.support.eagertasks import eager_tasks, requires_eager_tasks
 
 
 class TestRoomRetirement:

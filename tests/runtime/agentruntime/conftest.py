@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from band.runtime.runtime import AgentRuntime
-from tests.conftest import mirror_settlement_results
 from tests.runtime.helpers import RoomCleanup, StartGate
+from tests.support.links import mirror_settlement_results
 
 
 @pytest.fixture

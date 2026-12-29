@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from tests.runtime.conftest import make_link_mock, platform_msg
+from tests.runtime.linkkit import make_link_mock, platform_msg
 from tests.runtime.oneshot.kit import make_adapter_mock, make_invoker, msg_body
 
 

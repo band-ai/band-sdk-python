@@ -6,7 +6,6 @@ import asyncio
 
 import pytest
 
-from tests.conftest import eager_tasks, requires_eager_tasks
 from tests.integrations.omppeers.base import COMPLETE
 from tests.integrations.omprpc.callbackkit import (
     ImmediateCallbacks,
@@ -16,6 +15,7 @@ from tests.integrations.omprpc.callbackkit import (
 from tests.integrations.omprpc.callbackpeer import FINISH, NEW_RESULT, CallbackKind
 from tests.integrations.omprpc.events import EventRecorder, follow_up_texts
 from tests.integrations.omprpc.wirelog import checkpoint_frames
+from tests.support.eagertasks import eager_tasks, requires_eager_tasks
 
 
 class TestCallbackStartup:

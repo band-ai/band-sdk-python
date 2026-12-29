@@ -3,8 +3,12 @@ from __future__ import annotations
 import asyncio
 
 from band.testing.activity import ActivityRecorder, shown_tool
+from tests.adapters.codex.codexturns import (
+    final_text,
+    tool_call_request,
+    turn_completed,
+)
 from tests.adapters.codex.kit import ToolSchemaFakeTools, run_codex_turn
-from tests.adapters.codexturns import final_text, tool_call_request, turn_completed
 from tests.integrations.activitykit import LookupInput
 
 

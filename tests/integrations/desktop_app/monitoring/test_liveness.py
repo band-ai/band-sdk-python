@@ -7,11 +7,7 @@ from typing import Any
 import pytest
 
 from band.integrations.desktop_app.tools import MonitorCaller, RoomTool
-from tests.integrations.desktop_app.conftest import (
-    ROOM_ID,
-    Clock,
-    message,
-)
+from tests.integrations.desktop_app.kit import ROOM_ID, Clock, message
 from tests.integrations.desktop_app.monitoring.kit import STALE_GRACE_S
 from tests.toolkit.clock import binary_clock_resolution
 

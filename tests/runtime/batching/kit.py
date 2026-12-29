@@ -23,16 +23,17 @@ from band.preprocessing.default import DefaultPreprocessor
 from band.runtime.execution import ExecutionContext
 from band.runtime.messages import PlatformMessage
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import make_message_event, make_participant_mock
 from tests.core.agentlifecycle.kit import make_runtime
 from tests.roomhistory import stored
-from tests.runtime.conftest import Waiting
 from tests.runtime.helpers import (
     AGENT_ID,
     EPOCH,
     ROOM_ID,
     agent_hooks,
 )
+from tests.runtime.waiting import Waiting
+from tests.support.events import make_message_event
+from tests.support.restdoubles import make_participant_mock
 
 CONTACTS_NOTICE = "alice is now a contact"
 FIRST_INPUT_AT = EPOCH + timedelta(seconds=1)

@@ -25,12 +25,12 @@ from tests.adapters.opencode.approvals.kit import (
     raise_permission,
     raise_question,
 )
-from tests.adapters.opencode.conftest import ParkRoom
 from tests.adapters.opencode.helpers import (
     ASK_DEADLINE_S,
     PERMISSION_ASK,
     QUESTION_ASK,
     AskFactory,
+    ParkRoom,
     RawOpencodeEvent,
     notice_to,
     replies_sent,

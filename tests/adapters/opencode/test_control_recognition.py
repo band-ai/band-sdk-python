@@ -17,13 +17,13 @@ from band.adapters.opencode.approvals.wording import (
 )
 from band.testing import FakeAgentTools
 from tests.adapters.audiences import ROOM_MEMBERS
-from tests.adapters.opencode.conftest import ParkRoom
 from tests.adapters.opencode.helpers import (
     ASK_DEADLINE_S,
     PERMISSION_ASK,
     QUESTION_ASK,
     TWO_QUESTIONS_ASK,
     HeldPermissionReplyClient,
+    ParkRoom,
     RawOpencodeEvent,
     answered_questions,
     client_asking,

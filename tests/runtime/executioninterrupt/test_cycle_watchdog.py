@@ -9,11 +9,12 @@ from band.core.protocols import GENERIC_PROVIDER_FAILURE_MESSAGE
 from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import BlockingHandler, make_message_event
 from tests.runtime.executioninterrupt.kit import (
     assert_fresh_cycle_still_propagates_shutdown_cancel,
 )
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.blockinghandler import BlockingHandler
+from tests.support.events import make_message_event
 
 _WATCHDOG_TEST_DEADLINE = 0.05
 # Long enough that a handler blocking on it never finishes naturally within a test.

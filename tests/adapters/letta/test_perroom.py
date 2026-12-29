@@ -19,7 +19,7 @@ from band.core.types import Capability, Emit
 from band.testing import FakeAgentTools, reported_failures
 from tests.adapters.audiences import ROOM_MEMBERS
 from tests.adapters.letta.kit import REPLY_SETTLING_CALLS, sent_contents
-from tests.adapters.lettakit import (
+from tests.adapters.letta.lettakit import (
     make_assistant_message,
     make_letta_response,
     make_mock_agent,

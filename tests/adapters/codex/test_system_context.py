@@ -19,13 +19,13 @@ from band.integrations.codex.types import CodexRequestMethod, CodexTurnStatus
 from band.preprocessing.default import DefaultPreprocessor
 from band.runtime.execution import ExecutionContext
 from band.runtime.formatters import build_participants_message
+from tests.adapters.codex.codexturns import FakeCodexClient, turn_completed
 from tests.adapters.codex.kit import (
     ROOM_ID,
     ToolSchemaFakeTools,
     answered_turn,
 )
-from tests.adapters.codexturns import FakeCodexClient, turn_completed
-from tests.conftest import make_message_event
+from tests.support.events import make_message_event
 
 FIRST_UPDATE = "First contact update"
 SECOND_UPDATE = "Second contact update"

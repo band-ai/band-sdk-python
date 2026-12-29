@@ -17,9 +17,9 @@ from band.runtime.toolactivity import start_native_tool_activity
 from band.runtime.tools.agent import AgentTools
 from tests.activitysupport import IDLE_BODY, tool_body
 from tests.adapters.hold import Hold
-from tests.conftest import make_message_event
 from tests.runtime.activityownership.kit import ActivityPlatform, deliver_event
 from tests.runtime.helpers import IDLE, KEEP_ALIVE
+from tests.support.events import make_message_event
 
 CAP_SECONDS = 4.0
 BACKGROUND_TOOL = "Read"

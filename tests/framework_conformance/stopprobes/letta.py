@@ -70,7 +70,7 @@ def held_adapter(
     timeout_s: float | None = None,
     delete_agents: bool = False,
 ) -> Any:
-    from tests.adapters.lettakit import (  # noqa: PLC0415 -- letta extra, absent from some lane venvs
+    from tests.adapters.letta.lettakit import (  # noqa: PLC0415 -- letta extra, absent from some lane venvs
         RecordingLettaClient,
         ready_letta_adapter,
     )
@@ -164,7 +164,7 @@ def effects(client: Any) -> list[str]:
 async def late_mcp_call_during_held_cancel() -> list[str]:
     """The stopped run's origin is revoked while its cancel is pending: a late
     tool call from it reaches no room, and the replacement turn is refused."""
-    from tests.adapters.lettakit import (  # noqa: PLC0415 -- letta extra, absent from some lane venvs
+    from tests.adapters.letta.lettakit import (  # noqa: PLC0415 -- letta extra, absent from some lane venvs
         band_mcp_registrations,
     )
 

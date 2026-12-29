@@ -13,9 +13,9 @@ from band.platform.event import PlatformEvent
 from band.runtime.execution import ExecutionContext, ExecutionState
 from tests.core.agentlifecycle.kit import make_runtime
 from tests.platform.settlement.kit import link_over
-from tests.runtime.conftest import Waiting
 from tests.runtime.delivery.kit import RestPeer, session_config
 from tests.runtime.helpers import AGENT_ID, ROOM_ID, STOP_SECONDS, rest_client_over
+from tests.runtime.waiting import Waiting
 
 # The host's control handler, as the execution context was given it.
 ControlCallback = Callable[[ExecutionContext, PlatformEvent], Awaitable[bool]]

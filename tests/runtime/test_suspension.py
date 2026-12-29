@@ -10,8 +10,8 @@ from band.client.streaming import DeliveryStatus
 from band.runtime.execution import ExecutionContext
 from tests.runtime.admission.barriers import OFF, Call, Model, Platform, started_room
 from tests.runtime.batching.kit import Turns
-from tests.runtime.conftest import Waiting
 from tests.runtime.delivery.kit import RestPeer, room_over, started_session
+from tests.runtime.waiting import Waiting
 
 pytestmark = pytest.mark.looptime
 

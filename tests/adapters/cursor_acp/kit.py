@@ -26,7 +26,6 @@ from band.runtime.tools.registry import BAND_MCP_SERVER_NAME, mcp_tool_spelling
 from band.runtime.tools.types import BandTool
 from band.testing import FakeAgentTools
 from tests.adapters.waiting import UNTIL_TIMEOUT_S
-from tests.conftest import make_message_event
 from tests.integrations.acp.acp_toolkit.agent import (
     FakeACPAgent,
     Gate,
@@ -38,6 +37,7 @@ from tests.integrations.acp.acp_toolkit.harness import (
 )
 from tests.runtime.activityownership.kit import ActivityPlatform, deliver_event
 from tests.runtime.helpers import ALICE, ROOM_ID
+from tests.support.events import make_message_event
 from tests.testing.support import seeded_participant
 
 ALLOW_ONCE = "allow-once"

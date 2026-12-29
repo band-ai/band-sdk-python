@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from band.integrations.desktop_app.service import AgentTranscriptTools
 from band.integrations.desktop_app.settings import RoomViewTuning
-from tests.integrations.desktop_app.conftest import (
+from tests.integrations.desktop_app.kit import (
     ROOM_ID,
     TOM,
     ids,

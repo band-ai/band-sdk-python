@@ -12,7 +12,7 @@ from band_sdk_core import DeadReason
 from band.client.streaming.disconnect import WebSocketDisconnectReason
 from band.client.streaming.session_decider import connect_failed_message
 from band.client.streaming.session_decider import logger as decider_logger
-from tests.conftest import CLOSED_1008
+from tests.support.disconnects import CLOSED_1008
 from tests.websocket.client.kit import upgrade_error_body, upgrade_exception
 from tests.websocket.client.sessiondecider.kit import (
     REDACTED,

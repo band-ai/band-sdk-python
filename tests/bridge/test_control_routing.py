@@ -7,8 +7,8 @@ import contextlib
 from unittest.mock import AsyncMock, MagicMock
 
 from band.client.streaming import AgentControlPayload
-from tests.bridge.conftest import FakeForwarder
 from tests.bridge.kit import (
+    FakeForwarder,
     MultiRoomHangingForwarder,
     await_cancelled,
     build_runner,

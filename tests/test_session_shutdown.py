@@ -16,9 +16,7 @@ import pytest
 
 from band.runtime.execution import ExecutionContext
 from band.runtime.sessionconfig import SessionConfig
-
-# Import test helpers from conftest
-from tests.conftest import make_message_event
+from tests.support.events import make_message_event
 
 
 class TestIsRunningProperty:

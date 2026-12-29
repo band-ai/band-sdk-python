@@ -10,7 +10,7 @@ import pytest
 from band.adapters.letta import LettaAdapter, LettaAdapterConfig
 from band.core.exceptions import ProviderUnavailableError
 from band.testing import FakeAgentTools
-from tests.adapters.lettakit import RecordingLettaClient, ready_letta_adapter
+from tests.adapters.letta.lettakit import RecordingLettaClient, ready_letta_adapter
 from tests.framework_conformance.turnprobes import ALICE, ROOM_ID, turn_input
 
 AGENT_ID = "agent-1"

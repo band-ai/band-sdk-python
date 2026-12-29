@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 
+from tests.adapters.codex.codexturns import (
+    event_request,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     DECLINED,
     ROOM_ID,
     CodexRoom,
-)
-from tests.adapters.codexturns import (
-    event_request,
-    turn_completed,
 )
 
 

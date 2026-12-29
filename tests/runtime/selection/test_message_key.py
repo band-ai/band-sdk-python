@@ -6,7 +6,7 @@ import pytest
 
 from band.platform.event import MessageEvent
 from band.runtime.selection import MessageKey
-from tests.conftest import make_message_event
+from tests.support.events import make_message_event
 
 
 class TestMessageKey:

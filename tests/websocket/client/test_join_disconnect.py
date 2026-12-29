@@ -11,10 +11,10 @@ from websockets.frames import CloseCode
 from band.client.streaming import WebSocketClient
 from band.client.streaming.disconnect import WebSocketDisconnectReason
 from band.testing import FakePhoenixServer, fake_phoenix_server
-from tests.conftest import CLOSED_1008
 from tests.identifiers import AGENT_ID
 from tests.platform.linkclose.kit import CONTROL_TOPIC
 from tests.sessionpolicies import session_policy
+from tests.support.disconnects import CLOSED_1008
 from tests.toolkit.clock import binary_clock_resolution
 from tests.toolkit.tasks import background
 from tests.websocket.client.disconnect import DisconnectGate, reject_supersede

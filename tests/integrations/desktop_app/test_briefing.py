@@ -6,7 +6,7 @@ from typing import Any
 
 from band.integrations.desktop_app.tools import RoomTool
 from band.runtime.tools.inputs.chat import MENTION_GUIDANCE
-from tests.integrations.desktop_app.conftest import ROOM_ID, TOM, message
+from tests.integrations.desktop_app.kit import ROOM_ID, TOM, message
 
 
 class TestBriefing:

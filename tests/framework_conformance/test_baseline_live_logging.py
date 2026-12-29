@@ -11,9 +11,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.e2e.baseline.conftest import (
-    _HTTP_CLIENT_LOGGERS,
-    pytest_configure,
+from tests.e2e.baseline.conftest import pytest_configure
+from tests.e2e.baseline.toolkit.logs import (
+    HTTP_CLIENT_LOGGERS,
     quiet_http_client_loggers,
 )
 from tests.paths import REPO_ROOT
@@ -37,7 +37,7 @@ def _log_config(level: str | None, ini: bool) -> SimpleNamespace:
 
 
 def _levels() -> dict[str, int]:
-    return {name: logging.getLogger(name).level for name in _HTTP_CLIENT_LOGGERS}
+    return {name: logging.getLogger(name).level for name in HTTP_CLIENT_LOGGERS}
 
 
 _BASELINE_LOG_ITEM = (
@@ -78,7 +78,7 @@ def _pytest_with_baseline_collected(
 class TestBaselineLiveLogging:
     def test_http_clients_stay_quiet_only_while_a_baseline_test_runs(self) -> None:
         previous = _levels()
-        quiet = dict.fromkeys(_HTTP_CLIENT_LOGGERS, logging.WARNING)
+        quiet = dict.fromkeys(HTTP_CLIENT_LOGGERS, logging.WARNING)
         try:
             pytest_configure(_log_config("INFO", False))  # type: ignore[arg-type]
             assert _levels() == previous
@@ -102,7 +102,7 @@ class TestBaselineLiveLogging:
     def test_collecting_a_skipped_baseline_test_leaves_http_loggers_alone(
         self, tmp_path: Path
     ) -> None:
-        names = ", ".join(repr(name) for name in _HTTP_CLIENT_LOGGERS)
+        names = ", ".join(repr(name) for name in HTTP_CLIENT_LOGGERS)
         probe = tmp_path / "test_http_level.py"
         probe.write_text(
             "import logging\n"

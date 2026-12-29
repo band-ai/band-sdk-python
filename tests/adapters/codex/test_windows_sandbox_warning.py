@@ -19,8 +19,8 @@ from band.integrations.codex.types import (
     CodexRequestMethod,
     CodexWindowsSandboxReadiness,
 )
+from tests.adapters.codex.codexturns import FakeCodexClient, turn_completed
 from tests.adapters.codex.kit import StartCodex, ToolSchemaFakeTools, send_bootstrap
-from tests.adapters.codexturns import FakeCodexClient, turn_completed
 
 # The package logger: every Codex module logs beneath it.
 CODEX_LOGGER = codex_package.__name__

@@ -5,7 +5,6 @@ from __future__ import annotations
 from band.platform.link import BandLink
 from band.runtime.delivery import TurnOutcome
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import make_message_event
 from tests.runtime.deferral.kit import FailureThenBusyAdapter
 from tests.runtime.helpers import (
     AGENT_ID,
@@ -15,6 +14,7 @@ from tests.runtime.helpers import (
     run_through,
 )
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 
 class TestBusyFailureBudget:

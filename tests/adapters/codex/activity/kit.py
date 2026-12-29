@@ -12,19 +12,19 @@ from band.adapters.codex import CodexAdapterConfig
 from band.integrations.codex import RpcEvent
 from band.integrations.codex.types import CodexItemType
 from band.testing.activity import ActivityRecorder
-from tests.adapters.codex.kit import (
-    CodexRoom,
-    ToolSchemaFakeTools,
-    parked_on_approval,
-    send_bootstrap,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FIRST_THREAD_ID,
     FakeCodexClient,
     event_notification,
     final_text,
     make_codex_adapter,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    CodexRoom,
+    ToolSchemaFakeTools,
+    parked_on_approval,
+    send_bootstrap,
 )
 
 IN_PROGRESS = "inProgress"

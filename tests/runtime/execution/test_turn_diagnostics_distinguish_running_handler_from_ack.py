@@ -11,11 +11,9 @@ from band.runtime.execution import (
     ExecutionContext,
 )
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import (
-    make_message_event,
-)
 from tests.runtime.helpers import LifecyclePlatform, rest_client_over
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 
 class TestTurnDiagnosticsDistinguishRunningHandlerFromAck:

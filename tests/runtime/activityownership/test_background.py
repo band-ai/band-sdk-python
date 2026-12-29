@@ -17,12 +17,12 @@ from band.runtime.execution import ExecutionContext
 from band.runtime.toolactivity import start_native_tool_activity
 from band.runtime.tools.agent import AgentTools
 from tests.activitysupport import IDLE_BODY, REASONING_BODY, tool_body
-from tests.conftest import make_message_event
 from tests.runtime.activityownership.kit import (
     ActivityPlatform,
     deliver_event,
     direct_tools,
 )
+from tests.support.events import make_message_event
 
 
 @pytest.mark.looptime

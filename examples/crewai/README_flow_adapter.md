@@ -303,13 +303,9 @@ Do not assume an empty `mentions` list means broadcast. For final responses, emp
 Useful checks while editing this adapter:
 
 ```bash
-uv run pytest tests/adapters/test_crewai_flow_adapter.py \
-  tests/adapters/test_crewai_flow_phase3.py \
-  tests/adapters/test_crewai_flow_phase4.py \
-  tests/adapters/test_crewai_flow_phase5.py \
-  tests/adapters/test_crewai_flow_state_source.py \
+uv run pytest tests/adapters/crewai \
   tests/converters/test_crewai_flow.py \
-  tests/integrations/test_crewai_tools.py -q
+  tests/integrations/crewai -q
 
 uv run ruff check src/band/adapters/crewai_flow.py \
   src/band/converters/crewai_flow.py \

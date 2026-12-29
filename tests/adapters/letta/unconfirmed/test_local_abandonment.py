@@ -10,6 +10,7 @@ from band.client.streaming import ControlMode
 from band.core.protocols import FAILURE_CODE_TIMEOUT, TurnResultAlreadyReported
 from band.runtime.tools import CHAT_ID_FIELD_NAME, BandTool
 from band.testing import reported_failures
+from tests.adapters.letta.lettakit import band_mcp_registrations
 from tests.adapters.letta.unconfirmed.kit import (
     MODES,
     StreamingMode,
@@ -17,7 +18,6 @@ from tests.adapters.letta.unconfirmed.kit import (
     new_tools,
     refused_as_unavailable,
 )
-from tests.adapters.lettakit import band_mcp_registrations
 from tests.framework_conformance.stopprobes import (
     TURN_TIMEOUT_SECONDS,
     cancel_turn,

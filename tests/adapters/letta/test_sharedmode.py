@@ -10,7 +10,7 @@ from band.adapters.letta import LettaAdapter, LettaAdapterConfig, RoomContext
 from band.converters.letta import LettaSessionState
 from band.testing import FakeAgentTools
 from tests.adapters.audiences import ROOM_MEMBERS
-from tests.adapters.lettakit import (
+from tests.adapters.letta.lettakit import (
     make_assistant_message,
     make_mock_agent,
     make_mock_async_stream,

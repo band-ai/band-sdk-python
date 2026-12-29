@@ -10,8 +10,8 @@ import pytest
 from band.core.types import AgentInput
 from band.preprocessing.default import DefaultPreprocessor
 from band.runtime.execution import ExecutionContext
-from tests.conftest import make_message_event
 from tests.roomhistory import stored
+from tests.support.events import make_message_event
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
 CURRENT = START + timedelta(seconds=1)

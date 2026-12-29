@@ -20,8 +20,10 @@ from acp.schema import (
 
 from band.integrations.acp.server import ACPServer
 from band.integrations.acp.server_adapter import BandACPServerAdapter
-from tests.integrations.acp.conftest import wait_for_prompt_post
-from tests.integrations.acp.serverkit import wait_for_pending_prompt
+from tests.integrations.acp.serverkit import (
+    wait_for_pending_prompt,
+    wait_for_prompt_post,
+)
 from tests.paths import host_absolute_path
 
 WORKSPACE = host_absolute_path("workspace")

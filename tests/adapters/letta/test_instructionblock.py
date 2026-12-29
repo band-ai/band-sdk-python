@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from band.adapters.letta import LettaAdapter
-from tests.adapters.lettakit import default_enforcement
+from tests.adapters.letta.lettakit import default_enforcement
 
 
 class TestInstructionBlockUpdate:

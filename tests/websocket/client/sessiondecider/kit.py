@@ -15,7 +15,7 @@ from websockets.exceptions import InvalidStatus
 
 from band.client.streaming import SupersedePayload, WebSocketDisconnectReason
 from band.client.streaming.session_decider import SessionDecider, SupersedeVerdict
-from tests.conftest import RETRYABLE_SUPERSEDE, TERMINAL_SUPERSEDE
+from tests.support.disconnects import RETRYABLE_SUPERSEDE, TERMINAL_SUPERSEDE
 from tests.websocket.client.kit import upgrade_error_body, upgrade_exception
 
 SECRET = "synthetic-decider-secret"

@@ -11,9 +11,9 @@ from band.runtime.runtime import AgentRuntime
 from band.runtime.sessionconfig import SessionConfig
 from tests.platform.settlement.kit import MISSING_ATTEMPT, ROOM_ID, link_over
 from tests.runtime.batching.kit import Turns
-from tests.runtime.conftest import Waiting
 from tests.runtime.helpers import AGENT_ID
 from tests.runtime.parking.harness import RoomPeer
+from tests.runtime.waiting import Waiting
 
 CONFIG = SessionConfig(
     max_message_retries=3,

@@ -7,18 +7,18 @@ import pytest
 from band.adapters.codex import CodexAdapterConfig
 from band.adapters.codex.approvals import session_approval_key
 from band.integrations.codex.types import CodexApprovalMethod, CodexSessionState
-from tests.adapters.codex.kit import (
-    ROOM_ID,
-    ToolSchemaFakeTools,
-    make_platform_message,
-    send_bootstrap,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     await_released_turn,
     event_request,
     make_codex_adapter,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    ROOM_ID,
+    ToolSchemaFakeTools,
+    make_platform_message,
+    send_bootstrap,
 )
 from tests.adapters.dispatch import deliver_message
 

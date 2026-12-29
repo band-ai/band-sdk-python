@@ -5,9 +5,9 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 from band.preprocessing.default import DefaultPreprocessor
-from tests.conftest import make_message_event
 from tests.runtime.batching.kit import CONTACTS_NOTICE, offered_context, seeded_room
 from tests.runtime.helpers import AGENT_ID, ROOM_ID
+from tests.support.events import make_message_event
 
 
 class TestBatchPreprocessing:

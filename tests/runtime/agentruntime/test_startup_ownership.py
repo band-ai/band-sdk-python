@@ -7,19 +7,19 @@ import asyncio
 import pytest
 
 from band.runtime.runtime import AgentRuntime
-from tests.conftest import (
-    make_message_event,
-    make_room_added_event,
-    make_room_removed_event,
-)
 from tests.runtime.agentruntime.kit import (
     QueueLink,
     joined,
     settled,
     until_admitted,
 )
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.helpers import RoomCleanup, StartGate
+from tests.runtime.waiting import wait_for_condition
+from tests.support.events import (
+    make_message_event,
+    make_room_added_event,
+    make_room_removed_event,
+)
 
 
 class TestAgentRuntimeStartupOwnership:

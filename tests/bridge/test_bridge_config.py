@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from bridge_core.config import BridgeConfig
 
-from tests.bridge.conftest import make_http_agent
+from tests.bridge.kit import make_http_agent
 
 
 class TestBridgeConfig:

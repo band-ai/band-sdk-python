@@ -12,10 +12,10 @@ from band.runtime.custom_tools import execute_custom_tool
 from band.runtime.execution import ExecutionContext
 from band.runtime.toolactivity import end_activity, start_tool_activity
 from tests.activitysupport import PERMISSION_BODY, REASONING_BODY, tool_body
-from tests.conftest import make_message_event
 from tests.integrations.activitykit import LookupInput
 from tests.runtime.permissionactivity.kit import HeldTurn, RoomActivityPlatform
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 
 @pytest.mark.looptime

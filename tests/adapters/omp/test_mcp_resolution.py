@@ -24,7 +24,7 @@ from tests.adapters.omp.models import requests_named
 from tests.adapters.omp.readiness import ReceiptRuntime
 from tests.adapters.omp.resolution import checkpoint, remote
 from tests.adapters.omp.turns import run_turn
-from tests.integrations.acp.conftest import make_platform_message
+from tests.integrations.acp.serverkit import make_platform_message
 
 
 class TestMcpResolution:

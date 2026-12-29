@@ -9,8 +9,8 @@ import pytest
 from band.adapters.codex import CodexAdapter
 from band.core.protocols import TurnResultAlreadyReported
 from band.integrations.codex.types import CodexRequestMethod
+from tests.adapters.codex.codexturns import FakeCodexClient
 from tests.adapters.codex.kit import PROCESS_EXITED, CodexRoom, answered_turn
-from tests.adapters.codexturns import FakeCodexClient
 
 LISTED_MODEL = "model-a"
 CHOSEN_MODEL = "model-b"

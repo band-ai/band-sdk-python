@@ -5,14 +5,14 @@ from __future__ import annotations
 import asyncio
 
 from band.runtime.runtime import AgentRuntime
-from tests.conftest import (
+from tests.runtime.agentruntime.kit import QueueLink
+from tests.runtime.helpers import RoomCleanup
+from tests.runtime.waiting import wait_for_condition
+from tests.support.events import (
     make_message_event,
     make_room_added_event,
     make_room_removed_event,
 )
-from tests.runtime.agentruntime.kit import QueueLink
-from tests.runtime.conftest import wait_for_condition
-from tests.runtime.helpers import RoomCleanup
 
 
 class TestHeldCleanupIsolation:

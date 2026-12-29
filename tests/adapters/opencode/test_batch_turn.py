@@ -12,13 +12,13 @@ from band.adapters.opencode.approvals.wording import (
 from band.core.exceptions import InputNotAccepted
 from band.testing import FakeAgentTools
 from tests.adapters.audiences import ROOM_MEMBERS
-from tests.adapters.opencode.conftest import ParkRoom
 from tests.adapters.opencode.helpers import (
     ALICE,
     CAROL,
     HELPER,
     PERMISSION_ASK,
     FakeOpencodeClient,
+    ParkRoom,
     batch_input,
     deliver_turn,
     event_permission,

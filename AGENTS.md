@@ -289,7 +289,8 @@ tests/
 ├── e2e/            # End-to-end tests (requires live platform + LLM keys)
 │   └── baseline/   # The only E2E suite: reusable toolkit + smokes (see baseline/README.md)
 ├── skills/         # Tests for .claude/skills scripts (paths via tests/paths.py anchors)
-└── conftest.py     # Shared fixtures
+├── support/        # Helpers several suites import (events, link and REST doubles)
+└── conftest.py     # Suite-wide fixtures and hooks; nothing imports from a conftest
 ```
 
 Every test must run either in PR CI or in the nightly E2E workflow
@@ -305,6 +306,13 @@ outside `src/band` (`band-bridge` -> `tests/bridge`, `docker/band_python_kit` ->
 non-package code is never collected by CI's bare
 `uv run --all-packages pytest`; address the code under test through an anchor in
 `tests/paths.py` instead.
+
+A framework's tests live under its source name: `tests/adapters/<name>/` and
+`tests/integrations/<name>/`, with concerns as subpackages (`crewai/turnend/`)
+rather than sibling directories. A package-wide `importorskip` belongs only in
+a subpackage whose every test needs the real dependency
+(`tests/integrations/crewai/native/`); higher up, it silently skips the mocked
+tests in the `dev` job.
 
 **One test class per file, one concern per class.** Each `test_*.py` holds
 exactly one `class Test...` named for the behavior it covers — no

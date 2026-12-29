@@ -11,7 +11,6 @@ from band.client.streaming import DeliveryStatus
 from band.core.exceptions import InputNotAccepted
 from band.platform.event import MessageEvent, PlatformEvent
 from band.runtime.execution import ExecutionContext
-from tests.conftest import make_participant_added_event, make_participant_removed_event
 from tests.platform.settlement.kit import link_over
 from tests.runtime.delivery.kit import RestPeer, session_config
 from tests.runtime.helpers import (
@@ -21,6 +20,10 @@ from tests.runtime.helpers import (
     WAIT_SECONDS,
     rest_client_over,
     synthetic_message,
+)
+from tests.support.events import (
+    make_participant_added_event,
+    make_participant_removed_event,
 )
 
 

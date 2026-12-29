@@ -16,7 +16,7 @@ from tests.adapters.copilot_sdk.fakes import (
     requires_copilot_sdk,
     run_message,
 )
-from tests.runtime.conftest import wait_for_condition
+from tests.runtime.waiting import wait_for_condition
 
 pytestmark = [requires_copilot_sdk, pytest.mark.looptime]
 

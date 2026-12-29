@@ -16,8 +16,8 @@ from band.runtime.selection import (
     merge,
     select_prefix,
 )
-from tests.conftest import make_message_event
 from tests.runtime.batching.kit import EPOCH
+from tests.support.events import make_message_event
 
 
 def candidate(

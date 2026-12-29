@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from mcp.shared.memory import create_connected_server_and_client_session
 
-from tests.mcp.conftest import FakeHumanTools
 from tests.mcp.engine.peers import _human_send_message_engine
 from tests.mcp.engine.protocol import _call, _list_tool
+from tests.mcp.humantools import FakeHumanTools
 
 
 class TestHumanDispatch:

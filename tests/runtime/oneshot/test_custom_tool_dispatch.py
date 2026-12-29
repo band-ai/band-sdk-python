@@ -11,7 +11,7 @@ from band_rest import (
 )
 
 from band.adapters.anthropic import AnthropicAdapter
-from tests.runtime.conftest import make_link_mock, platform_msg
+from tests.runtime.linkkit import make_link_mock, platform_msg
 from tests.runtime.oneshot.kit import VaultCodeInput, make_invoker, msg_body
 
 

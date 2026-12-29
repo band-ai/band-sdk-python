@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import pytest
 
-from tests.adapters.opencode.conftest import ParkRoom
 from tests.adapters.opencode.helpers import (
     PERMISSION_ASK,
     QUESTION_ASK,
     TWO_QUESTIONS_ASK,
+    ParkRoom,
     RawOpencodeEvent,
     client_asking,
     event_message_updated,

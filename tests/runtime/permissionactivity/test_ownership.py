@@ -13,7 +13,6 @@ from band.runtime.toolactivity import start_tool_activity
 from band.runtime.tools.agent import AgentTools
 from band.testing.activity import ActivityRecorder
 from tests.activitysupport import PERMISSION_BODY, REASONING_BODY
-from tests.conftest import make_message_event
 from tests.runtime.permissionactivity.kit import (
     HeldTurn,
     RoomActivityPlatform,
@@ -21,6 +20,7 @@ from tests.runtime.permissionactivity.kit import (
     fail_resolution,
 )
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 
 @pytest.mark.looptime

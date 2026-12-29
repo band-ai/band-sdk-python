@@ -11,6 +11,13 @@ from band.core.protocols import TurnResultAlreadyReported
 from band.core.types import Emit, MessageType
 from band.integrations.codex.types import CodexItemType
 from band.testing import events_of_type
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    event_notification,
+    make_codex_adapter,
+    tool_call_request,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     ROOM_ID,
     ToolSchemaFakeTools,
@@ -18,13 +25,6 @@ from tests.adapters.codex.kit import (
     resume_records,
     run_codex_turn,
     send_bootstrap,
-)
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    event_notification,
-    make_codex_adapter,
-    tool_call_request,
-    turn_completed,
 )
 from tests.adapters.dispatch import deliver_event
 

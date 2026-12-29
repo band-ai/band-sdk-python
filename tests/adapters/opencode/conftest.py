@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 
 import pytest
 import pytest_asyncio
@@ -15,6 +15,7 @@ from tests.adapters.opencode.helpers import (
     AskFactory,
     BandMCPCalls,
     FakeOpencodeClient,
+    ParkRoom,
     batch_input,
     deliver_turn,
     make_platform_message,
@@ -56,9 +57,6 @@ def fake_band_mcp_backends() -> Iterator[BackendStarts]:
 def mcp_backend(fake_band_mcp_backends: BackendStarts) -> BandMCPCalls:
     """Band tool calls the model makes over the adapter's MCP backend."""
     return BandMCPCalls(fake_band_mcp_backends)
-
-
-ParkRoom = Callable[..., Awaitable[OpencodeAdapter]]
 
 
 @pytest.fixture

@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from band.client.streaming import DeliveryStatus, MessageMetadata
-from tests.conftest import make_message_event
 from tests.runtime.delivery.kit import RestPeer, started_session
 from tests.runtime.helpers import AGENT_ID, ROOM_ID, SENDER_ID
+from tests.support.events import make_message_event
 
 pytestmark = pytest.mark.looptime
 

@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
-from tests.runtime.conftest import chat_row, make_link_mock
+from tests.runtime.linkkit import make_link_mock
+from tests.runtime.presencekit import chat_row
 
 
 def serving_link(*room_ids: str) -> MagicMock:

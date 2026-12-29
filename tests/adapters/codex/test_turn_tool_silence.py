@@ -20,6 +20,7 @@ from tests.adapters.codex.activity.kit import (
     item_completed,
     item_started,
 )
+from tests.adapters.codex.codexturns import FIRST_THREAD_ID, FakeCodexClient
 from tests.adapters.codex.kit import ROOM_ID, ToolSchemaFakeTools, answered_turn
 from tests.adapters.codex.silentturn import (
     CEILING_S,
@@ -34,7 +35,6 @@ from tests.adapters.codex.timedturn import (
     failures,
     running_turn,
 )
-from tests.adapters.codexturns import FIRST_THREAD_ID, FakeCodexClient
 
 TOOL_IDLE_S = 900.0
 TOOL_LIMIT = "turn_tool_idle_timeout_s"

@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from band.adapters.letta import LettaAdapterConfig, LettaMCPConfig
-from tests.adapters.lettakit import make_mock_agent, ready_letta_adapter
+from tests.adapters.letta.lettakit import make_mock_agent, ready_letta_adapter
 
 
 async def _agent_create_kwargs(

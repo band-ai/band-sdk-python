@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from band.adapters.codex import CodexAdapterConfig
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     make_codex_adapter,
 )

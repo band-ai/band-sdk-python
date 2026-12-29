@@ -26,9 +26,9 @@ Do this before the first line of test code:
    and extend or parametrize it rather than duplicating it. Reuse the nearest
    `conftest.py` fixtures, the package `kit.py` doubles and peers, the shipped
    fakes in `band.testing` (`FakeAgentTools`), the event factories in
-   `tests/conftest.py` (`make_message_event`, ...), the waits in
-   `tests/runtime/conftest.py` (`wait_for_condition`, `Waiting`), and the
-   shared modules in `tests/` (`paths.py`, `ports.py`, `identifiers.py`, ...).
+   `tests/support/events.py` (`make_message_event`, ...), the waits in
+   `tests/runtime/waiting.py` (`wait_for_condition`, `Waiting`), and the
+   shared modules in `tests/support/` and `tests/` (`paths.py`, `ports.py`, ...).
 3. **Pick the boundary.** Decide which real components the test drives and
    where the single double sits ([real boundary](#drive-the-real-boundary-inject-dont-patch)).
 4. **Decide what correct looks like** before running the code.
@@ -153,9 +153,13 @@ When a suite outgrows one file, make it a package: `conftest.py` for
 fixtures, a plain helper module (`kit.py`, a Hypothesis `lifecycle.py`) for
 shared doubles, and one test file per concern. Keep domain fixtures in the
 package's own `conftest.py`; the root `tests/conftest.py` holds only what
-the whole suite shares. A test package's `__init__.py` is empty or holds only
-a docstring: shared types, probes and helpers go in a named helper module
-(`kit.py`, `probe.py`), never in `__init__.py`.
+the whole suite shares. A conftest holds fixtures and hooks, and nothing
+imports from it (`tests/test_conftest_imports.py`): a helper two modules need
+goes in a helper module of the package whose concern it is, where other
+packages may import it, or in `tests/support/` when no one package owns it. A
+test package's `__init__.py` is empty or holds only a docstring: shared types,
+probes and helpers go in a named helper module (`kit.py`, `probe.py`), never in
+`__init__.py`.
 
 A helper module in that package is not a collected test. Its module
 docstring names the role (kit, peer, lifecycle model). It does not define a
