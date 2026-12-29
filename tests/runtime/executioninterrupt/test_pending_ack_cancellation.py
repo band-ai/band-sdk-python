@@ -28,7 +28,7 @@ class TestPendingAckCancellationGap:
     still routes redelivery through the ack-retry path instead of replaying
     the handler. Scoped to in-process cancellation with the same live
     ClaimRegistry still reachable -- not a process-restart durability
-    guarantee (see execution.py's ``_abort_cycle``/step-4 docs).
+    guarantee.
     """
 
     @staticmethod

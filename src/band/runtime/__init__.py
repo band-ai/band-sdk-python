@@ -24,7 +24,8 @@ from band.runtime.agentconfig import AgentConfig
 from band.runtime.callbacks import MessageHandler
 from band.runtime.context import ConversationContext
 
-# Types
+# Types. ``execution`` loads before ``formatters`` and ``tools``: they import from
+# its submodules, and it imports from them.
 from band.runtime.execution import Execution, ExecutionContext, ExecutionHandler
 
 # Utilities

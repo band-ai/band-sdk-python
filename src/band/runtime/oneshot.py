@@ -652,7 +652,7 @@ class OneShotInvoker:
                 case {"decision": "self_echo"}:
                     # Defensive: the platform shouldn't return our own
                     # messages here, but the SDK guards against it
-                    # (execution.py self-message skip). An echo never halts
+                    # (DeliveryLifecycle's self-echo skip). An echo never halts
                     # the drain, so it consumes a cap iteration and continues.
                     continue
                 case {"decision": "out_of_snapshot", "message_id": stale_id}:
