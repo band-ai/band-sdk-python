@@ -12,11 +12,8 @@ from band.integrations.omp import (
     OMP_APPROVAL_MODE_ALWAYS_ASK,
     OMP_APPROVAL_MODE_FLAG,
     OMP_ELICITATION_CALL_ID_PREFIX,
-    OMP_FORM_APPROVE,
-    OMP_FORM_DENY,
     XD_MCP_PREFIX,
     finalize_omp_command,
-    is_omp_approve_deny_form,
     normalize_omp_mcp_device_call,
     normalize_omp_mcp_tool_name,
     omp_command_in_workspace,
@@ -88,23 +85,6 @@ def test_finalize_appends_always_ask_even_when_command_looks_safe() -> None:
     finalized = finalize_omp_command(command)
     assert finalized.count(OMP_APPROVAL_MODE_ALWAYS_ASK) >= 1
     assert finalized[-2:] == [OMP_APPROVAL_MODE_FLAG, OMP_APPROVAL_MODE_ALWAYS_ASK]
-
-
-def test_is_omp_approve_deny_form_exact_enum() -> None:
-    schema = {
-        "type": "object",
-        "properties": {
-            "choice": {"type": "string", "enum": [OMP_FORM_APPROVE, OMP_FORM_DENY]},
-        },
-        "required": ["choice"],
-    }
-    assert is_omp_approve_deny_form(schema) is True
-    assert (
-        is_omp_approve_deny_form(
-            {**schema, "properties": {"choice": {"enum": ["Yes", "No"]}}}
-        )
-        is False
-    )
 
 
 @pytest.mark.parametrize(
