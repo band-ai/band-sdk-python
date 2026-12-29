@@ -49,6 +49,10 @@ _ERROR_MORE_DATA = 234
 _STATUS_READ_SIZE = 256
 _PATH_BUFFER_SIZE = 260
 
+_PS_GROUP_STATES = ("/bin/ps", "-A", "-o", "pgid=", "-o", "stat=")
+_PS_ZOMBIE = "Z"
+_PS_TIMEOUT_S = 5.0
+
 _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 _JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x00000008
 _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
@@ -720,6 +724,36 @@ def session_pid_reused(process: asyncio.subprocess.Process) -> bool:
     return True
 
 
+def _group_states(pgid: int) -> list[str]:
+    """Return the ``ps`` state of each visible group member, or none if it fails."""
+    try:
+        listing = subprocess.run(
+            _PS_GROUP_STATES,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=_PS_TIMEOUT_S,
+        ).stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        logger.warning("Could not list process group %s: %s", pgid, error)
+        return []
+    rows = (line.split() for line in listing.splitlines())
+    return [state for group, state in rows if int(group) == pgid]
+
+
+def _group_has_exited(pgid: int) -> bool:
+    """True when the group is gone or holds only zombies."""
+    if states := _group_states(pgid):
+        return all(state.startswith(_PS_ZOMBIE) for state in states)
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        pass
+    return False
+
+
 async def kill_process_tree(process: asyncio.subprocess.Process) -> None:
     """Force-stop the owned Unix process group, including after root exit.
 
@@ -728,8 +762,14 @@ async def kill_process_tree(process: asyncio.subprocess.Process) -> None:
     """
     if os.name == "nt" or session_pid_reused(process):
         return
-    with suppress(ProcessLookupError):
+    try:
         os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+    except PermissionError:
+        # macOS also denies a group whose members are all unreaped zombies.
+        if not await asyncio.to_thread(_group_has_exited, process.pid):
+            raise
 
 
 async def close_stdin(process: asyncio.subprocess.Process) -> None:
