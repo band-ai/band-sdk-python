@@ -127,7 +127,7 @@ Integration"), in this order, running the named suites after each step:
    "Test helpers and peers". Exercise real components for protocol, callback
    context, and lifecycle claims; do not reproduce those mechanisms in fakes.
 5. **Registration** in both `__init__.py`s, pyproject extra + dev list.
-6. **Example(s)** following `AGENTS.md` → "Example Files" (PEP 723 headers
+6. **Example(s)** following `examples/AGENTS.md` (PEP 723 headers
    and the rest), `ValueError` for missing config,
    run-from-repo-root noted, and a README with prerequisites, feature-flag
    and model guidance, and a symptom→cause→fix troubleshooting table.
