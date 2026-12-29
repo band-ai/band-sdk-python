@@ -20,7 +20,7 @@ from starlette.routing import Route
 pytest.importorskip("psutil", reason="psutil not installed (band-sdk[omp])")
 
 from band.adapters.omp import OMP_TOOL_APPROVAL_HEADER, OmpAdapter, OmpAdapterConfig
-from band.adapters.omp.config import OmpPermissionRequest
+from band.adapters.omp.config import OmpPermissionRequest, PermissionResolver
 from band.integrations.omp import (
     DEFAULT_OMP_MODEL,
     OMP_FORM_APPROVE,
@@ -67,6 +67,11 @@ ASK_TOOL = "ask"
 READ_TOOL = "read"
 PROBE_COMMAND = "band-sdk-headless-probe"
 STARTUP_BUDGET_S = 90
+ROOM_ID = "permission-probe"
+REPLY_ARGUMENTS: dict[str, object] = {
+    "content": "Scripted Band reply",
+    "mentions": ["user"],
+}
 
 
 class NativeTool(BaseModel):
@@ -200,6 +205,54 @@ class ReplyProvider:
         )
 
 
+async def run_band_reply(
+    tmp_path: Path,
+    omp_home: Path,
+    resolve_permission: PermissionResolver | None = None,
+) -> FakeAgentTools:
+    """Run one turn whose scripted model replies through the Band tool."""
+    server = ManagedUvicornServer(
+        Starlette(
+            routes=[
+                Route(
+                    "/v1/responses",
+                    ReplyProvider(REPLY_ARGUMENTS).respond,
+                    methods=["POST"],
+                )
+            ]
+        ),
+        host="127.0.0.1",
+        port=0,
+    )
+    agent_home = tmp_path / "agent"
+    agent_home.mkdir()
+    tools = FakeAgentTools()
+    async with running(server):
+        (agent_home / "models.yml").write_text(
+            f"providers:\n  openai:\n    baseUrl: http://127.0.0.1:{server.bound_port}/v1\n",
+            encoding="utf-8",
+        )
+        adapter = OmpAdapter(
+            OmpAdapterConfig(
+                cwd=str(tmp_path),
+                model=DEFAULT_OMP_MODEL,
+                api_key=UNUSED_API_KEY,
+                env={
+                    "HOME": str(omp_home),
+                    "USERPROFILE": str(omp_home),
+                    "PI_CODING_AGENT_DIR": str(agent_home),
+                },
+            ),
+            resolve_permission=resolve_permission,
+        )
+        try:
+            async with asyncio.timeout(STARTUP_BUDGET_S):
+                await run_turn(adapter, tools, room_id=ROOM_ID)
+        finally:
+            await adapter.on_cleanup(ROOM_ID)
+    return tools
+
+
 class TestHeadlessNativeOmp:
     async def test_band_sessions_offer_no_interactive_ask_tool(
         self, band_session: NativeSession
@@ -249,68 +302,42 @@ class TestHeadlessNativeOmp:
     async def test_band_reply_reaches_native_approval_and_dispatch(
         self, tmp_path: Path, omp_home: Path
     ) -> None:
-        arguments: dict[str, object] = {
-            "content": "Scripted Band reply",
-            "mentions": ["user"],
-        }
-        server = ManagedUvicornServer(
-            Starlette(
-                routes=[
-                    Route(
-                        "/v1/responses",
-                        ReplyProvider(arguments).respond,
-                        methods=["POST"],
-                    )
-                ]
-            ),
-            host="127.0.0.1",
-            port=0,
-        )
-        agent_home = tmp_path / "agent"
-        agent_home.mkdir()
         permissions: list[OmpPermissionRequest] = []
 
         async def approve(request: OmpPermissionRequest) -> str:
             permissions.append(request)
             return OMP_FORM_APPROVE
 
-        async with running(server):
-            (agent_home / "models.yml").write_text(
-                f"providers:\n  openai:\n    baseUrl: http://127.0.0.1:{server.bound_port}/v1\n",
-                encoding="utf-8",
-            )
-            adapter = OmpAdapter(
-                OmpAdapterConfig(
-                    cwd=str(tmp_path),
-                    model=DEFAULT_OMP_MODEL,
-                    api_key=UNUSED_API_KEY,
-                    env={
-                        "HOME": str(omp_home),
-                        "USERPROFILE": str(omp_home),
-                        "PI_CODING_AGENT_DIR": str(agent_home),
-                    },
-                ),
-                resolve_permission=approve,
-            )
-            room_id = "permission-probe"
-            tools = FakeAgentTools()
-            try:
-                async with asyncio.timeout(STARTUP_BUDGET_S):
-                    await run_turn(adapter, tools, room_id=room_id)
-            finally:
-                await adapter.on_cleanup(room_id)
+        tools = await run_band_reply(tmp_path, omp_home, resolve_permission=approve)
 
+        # Newer OMP versions offer more choices between these two.
         assert [
-            (request.room_id, request.title.splitlines()[0], request.options)
+            (
+                request.room_id,
+                request.title.splitlines()[0],
+                request.options[0],
+                request.options[-1],
+            )
             for request in permissions
         ] == [
             (
-                room_id,
+                ROOM_ID,
                 f"{OMP_TOOL_APPROVAL_HEADER}{BandTool.SEND_MESSAGE}",
-                (OMP_FORM_APPROVE, OMP_FORM_DENY),
+                OMP_FORM_APPROVE,
+                OMP_FORM_DENY,
             )
         ]
         assert tools.tool_calls == [
-            {"tool_name": BandTool.SEND_MESSAGE, "arguments": arguments}
+            {"tool_name": BandTool.SEND_MESSAGE, "arguments": REPLY_ARGUMENTS}
+        ]
+        assert tools.turn.replied
+
+    async def test_band_reply_is_approved_without_a_resolver(
+        self, tmp_path: Path, omp_home: Path
+    ) -> None:
+        tools = await run_band_reply(tmp_path, omp_home)
+
+        assert tools.tool_calls == [
+            {"tool_name": BandTool.SEND_MESSAGE, "arguments": REPLY_ARGUMENTS}
         ]
         assert tools.turn.replied

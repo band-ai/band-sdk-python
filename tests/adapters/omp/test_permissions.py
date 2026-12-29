@@ -9,10 +9,16 @@ import pytest
 from band.adapters.omp import OMP_PERMISSION_TOOL, OmpAdapter, OmpAdapterConfig
 from band.adapters.omp.turnstate import OmpTurn
 from band.core.types import Emit
-from band.integrations.omp import OMP_FORM_APPROVE, OMP_FORM_DENY
+from band.integrations.omp import (
+    OMP_FORM_APPROVE,
+    OMP_FORM_DENY,
+    OMP_SESSION_APPROVAL_SUFFIX,
+)
 from band.integrations.omp.wire import OmpUIMethod, OmpUIRequest
 from band.testing import FakeAgentTools
 from tests.adapters.omp.records import tool_call_records
+
+SESSION_APPROVAL = f"Approve band_send_message{OMP_SESSION_APPROVAL_SUFFIX}"
 
 
 class TestPermissions:
@@ -32,10 +38,30 @@ class TestPermissions:
                 False,
                 False,
             ),
+            (
+                OmpUIMethod.SELECT,
+                [OMP_FORM_APPROVE, SESSION_APPROVAL, OMP_FORM_DENY],
+                OMP_FORM_APPROVE,
+                False,
+                False,
+            ),
+            (
+                OmpUIMethod.SELECT,
+                [OMP_FORM_APPROVE, "Revise", OMP_FORM_DENY],
+                None,
+                True,
+                True,
+            ),
             (OmpUIMethod.SELECT, ["personal", "work"], None, True, True),
             ("notify", [OMP_FORM_APPROVE, OMP_FORM_DENY], None, True, False),
         ],
-        ids=["default-approve", "unrelated-options", "non-select"],
+        ids=[
+            "default-approve",
+            "session-approval-offered",
+            "unknown-extra-choice",
+            "unrelated-options",
+            "non-select",
+        ],
     )
     async def test_permission_defaults_match_offered_native_choices(
         self,
