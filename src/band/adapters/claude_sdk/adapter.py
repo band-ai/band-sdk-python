@@ -2008,3 +2008,4 @@ class ClaudeSDKAdapter(
             return
         for entry in registry.cancel_all():
             entry.payload.future.set_result(None)
+        # Keep the seq counter to avoid token collisions with suspended coroutines
