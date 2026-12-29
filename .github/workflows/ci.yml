@@ -232,7 +232,7 @@ jobs:
       run: |
         uv run --all-packages pyrefly check \
           src/band/adapters/crewai.py \
-          src/band/adapters/crewai_flow.py \
+          src/band/adapters/crewai_flow \
           src/band/converters/crewai.py \
           src/band/converters/crewai_flow.py \
           src/band/integrations/crewai/
