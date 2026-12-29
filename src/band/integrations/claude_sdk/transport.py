@@ -1,13 +1,19 @@
-"""Claude subprocess construction, including SDK permission normalization."""
+"""Claude subprocess construction, including permission prompt routing."""
 
 from __future__ import annotations
 
-from claude_agent_sdk import ClaudeAgentOptions
-from claude_agent_sdk._internal.transport import Transport
+from dataclasses import replace
+
+from claude_agent_sdk import ClaudeAgentOptions, Transport
 from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
-from claude_agent_sdk.types import _configure_can_use_tool
 
 
 def create_transport(options: ClaudeAgentOptions) -> Transport:
-    """Keep permission routing identical to the SDK's default transport."""
-    return SubprocessCLITransport(prompt="", options=_configure_can_use_tool(options))
+    """Build the CLI transport, sending permission prompts to ``can_use_tool``.
+
+    The client routes prompts over stdio only for a transport it builds itself.
+    It still validates the original options when it connects.
+    """
+    if options.can_use_tool is not None:
+        options = replace(options, permission_prompt_tool_name="stdio")
+    return SubprocessCLITransport(prompt="", options=options)

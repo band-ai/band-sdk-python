@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 from claude_agent_sdk import ClaudeAgentOptions
 from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
-from claude_agent_sdk.types import Message, _configure_can_use_tool
+from claude_agent_sdk.types import Message
 
 from band.adapters.claude_sdk import (
     APPROVAL_REQUESTED_TEMPLATE,
@@ -38,6 +38,7 @@ from band.integrations.claude_sdk.session_manager import (
     ClaudeRoomSession,
     ClaudeSessionManager,
 )
+from band.integrations.claude_sdk.transport import create_transport
 from band.integrations.mcp.backends import BandMCPBackend
 from band.runtime.formatters import format_message_for_llm
 from band.runtime.tools import BAND_MCP_SERVER_NAME, MCP_TOOL_PREFIX
@@ -91,10 +92,9 @@ async def exchange(session: ClaudeRoomSession, prompt: str) -> list[Message]:
 
 
 def sdk_cli_argv(options: ClaudeAgentOptions) -> list[str]:
-    """The argv the SDK's own connect path would launch the CLI with."""
-    transport = SubprocessCLITransport(
-        prompt="", options=_configure_can_use_tool(options)
-    )
+    """The argv a room's owned transport would launch the CLI with."""
+    transport = create_transport(options)
+    assert isinstance(transport, SubprocessCLITransport)
     # _build_command refuses to run until connect() has located the binary.
     transport._cli_path = "claude"
     return transport._build_command()
