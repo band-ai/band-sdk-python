@@ -5,7 +5,11 @@ from __future__ import annotations
 import pytest
 
 from band.adapters.omp import OMP_TOOL_APPROVAL_HEADER, OmpPermissionRequest
-from band.integrations.omp import OMP_FORM_APPROVE, OMP_FORM_DENY
+from band.integrations.omp import (
+    OMP_FORM_APPROVE,
+    OMP_FORM_DENY,
+    OMP_SESSION_APPROVAL_SUFFIX,
+)
 from tests.e2e.baseline.smoke.samples.omppermission import (
     FORM_PROBE_TITLE,
     deny_probe_allow_completion,
@@ -19,6 +23,15 @@ class TestNativeProbePolicy:
             (
                 f"{OMP_TOOL_APPROVAL_HEADER}band_send_message\nArguments: {{}}",
                 (OMP_FORM_APPROVE, OMP_FORM_DENY),
+                OMP_FORM_APPROVE,
+            ),
+            (
+                f"{OMP_TOOL_APPROVAL_HEADER}band_send_message\nArguments: {{}}",
+                (
+                    OMP_FORM_APPROVE,
+                    f"Approve band_send_message{OMP_SESSION_APPROVAL_SUFFIX}",
+                    OMP_FORM_DENY,
+                ),
                 OMP_FORM_APPROVE,
             ),
             (

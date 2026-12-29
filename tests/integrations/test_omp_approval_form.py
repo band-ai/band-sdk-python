@@ -25,14 +25,40 @@ class TestOmpApprovalForm:
                 ],
                 True,
             ),
+            (
+                [
+                    OMP_FORM_APPROVE,
+                    f"Always{OMP_SESSION_APPROVAL_SUFFIX}",
+                    OMP_FORM_DENY,
+                ],
+                False,
+            ),
+            (
+                [
+                    f"Approve write{OMP_SESSION_APPROVAL_SUFFIX}",
+                    OMP_FORM_APPROVE,
+                    OMP_FORM_DENY,
+                ],
+                False,
+            ),
             ([OMP_FORM_APPROVE, "Revise", OMP_FORM_DENY], False),
+            ([OMP_FORM_APPROVE, 1, OMP_FORM_DENY], False),
             (["Yes", "No"], False),
             (None, False),
         ],
-        ids=["per-call", "session-offered", "unknown-extra", "unrelated", "no-enum"],
+        ids=[
+            "per-call",
+            "session-offered",
+            "other-session-choice",
+            "session-choice-first",
+            "unknown-extra",
+            "not-text",
+            "unrelated",
+            "no-enum",
+        ],
     )
     def test_only_approval_choices_are_recognized(
-        self, choices: list[str] | None, is_approval: bool
+        self, choices: list[object] | None, is_approval: bool
     ) -> None:
         schema = {
             "type": "object",

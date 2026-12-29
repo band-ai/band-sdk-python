@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from uuid import uuid4
 
 from band.core.defaultmodels import OPENAI_MODEL
@@ -201,17 +201,25 @@ def _schema_as_mapping(requested_schema: object) -> Mapping[str, object] | None:
     return None
 
 
-def is_omp_approval_choice(choices: Iterable[object]) -> bool:
+def _is_session_approval(choice: str) -> bool:
+    return choice.startswith(f"{OMP_FORM_APPROVE} ") and choice.endswith(
+        OMP_SESSION_APPROVAL_SUFFIX
+    )
+
+
+def is_omp_approval_choice(choices: Sequence[object]) -> bool:
     """Whether the choices are OMP's tool approval: allow this call, or deny it.
 
-    OMP 19 may also offer to approve the tool for the rest of the session.
+    OMP 19 may offer "Approve <tool> for this session" between the two.
     """
-    per_call = [
-        choice
-        for choice in choices
-        if not str(choice).endswith(OMP_SESSION_APPROVAL_SUFFIX)
-    ]
-    return per_call == [OMP_FORM_APPROVE, OMP_FORM_DENY]
+    per_call = (OMP_FORM_APPROVE, OMP_FORM_DENY)
+    match choices:
+        case [approve, deny]:
+            return (approve, deny) == per_call
+        case [approve, str(session), deny]:
+            return (approve, deny) == per_call and _is_session_approval(session)
+        case _:
+            return False
 
 
 def approve_deny_form_field(requested_schema: object) -> str | None:
