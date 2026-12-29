@@ -137,6 +137,9 @@ one and only place you express lane association:
 | `Dep.OPENCODE_SERVER` | `opencode` | `dev` |
 | `Dep.CREWAI` | `crewai` | `dev-crewai` |
 
+These are the common cases; `dep_lane` and the
+[lane table](README.md#ci-lanes-a-lane--one-ci-job) cover every lane.
+
 An adapter belongs to exactly one lane: two deps naming different non-default lanes
 is an error (`adapter_lane` raises). If your adapter needs a **brand-new** lane (its
 own venv, server, or isolation — e.g. provider rate-limit flakiness), don't invent
@@ -224,7 +227,8 @@ names, no prefix (see the codex/opencode/letta fields).
 
 ### 4c. Document the new env vars
 
-Add them to the **Environment Variables** section of the root `CLAUDE.md` so the
+Add them to the **Environment variables** section of
+`tests/e2e/baseline/README.md` so the
 next developer/agent knows the knob exists.
 
 ---
@@ -282,10 +286,10 @@ by contrast, always means a missing enum member or builder.
       `tools` handled (forward or reject).
 - [ ] **Step 3** — `test_adapter_registry.py` green (guard satisfied).
 - [ ] **Step 4** *(only if new config)* — new `Dep` + `_DEPS` entry; new
-      credential/model field in `settings.py`; env vars documented in `CLAUDE.md`.
+      credential/model field in `settings.py`; env vars documented in `tests/e2e/baseline/README.md`.
 - [ ] **Step 5** — custom tools forwarded or `_reject_tools(...)`.
 - [ ] **Step 6** — adapter (and capability) matrix smoke green with the backend present.
-- [ ] `uv run ruff check . && uv run ruff format . && uv run pyrefly check`.
+- [ ] `uv run --all-packages ruff check . && uv run --all-packages ruff format --check . && uv run --all-packages pyrefly check`.
 
 ## What you do NOT touch
 
@@ -305,7 +309,7 @@ adapter should conform to the generic builder contract instead.
 | `toolkit/builders.py` | **always** — the `@adapter` builder function (registered via the side-effect import) |
 | `toolkit/deps.py` | only for a brand-new `Dep` + availability check |
 | `settings.py` | only for a new credential or model id field |
-| `CLAUDE.md` (root) | document any new env vars |
+| `tests/e2e/baseline/README.md` | document any new env vars |
 | `guards/test_adapter_registry.py` | nothing — it's the guard that grades your work |
 
 See `tests/e2e/baseline/README.md` for how tests *use* the matrix once you've

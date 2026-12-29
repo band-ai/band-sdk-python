@@ -89,8 +89,8 @@ lens 4 and run three passes.
 
 2. **Test-case assumptions.** Is the test itself wrong — does it assume a flow, ordering,
    timing, or result that doesn't match the actual (and correct) system behavior? Are its
-   assertions checking the right thing? Check timing assumptions against `AGENTS.md`
-   "Test Synchronization" and the [test conventions' controlled-clock
+   assertions checking the right thing? Check timing assumptions against `tests/AGENTS.md`
+   "Synchronization" and the [test conventions' controlled-clock
    boundary](../band-python-test-conventions/SKILL.md#time-is-a-hung-test-guard-not-proof).
    Prefer gates and awaited completion over timers for time-agnostic claims.
    For a unit test that fails only in CI or only sometimes, check order and
