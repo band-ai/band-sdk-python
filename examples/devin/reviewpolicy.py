@@ -14,3 +14,7 @@ APPROVED = "APPROVED"
 UPLOAD_STATUS = "413"
 RATE_STATUS = "429"
 RETRY_HEADER = "Retry-After"
+
+
+def marker(stage: str, tag: str) -> str:
+    return f"[{stage} {tag}]"

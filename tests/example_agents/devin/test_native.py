@@ -33,10 +33,13 @@ class TestNative:
             )
 
     @pytest.mark.asyncio
-    async def test_approval_follows_the_revision_even_across_pages(
-        self, mock_rest_client: MagicMock
+    @pytest.mark.looptime
+    @pytest.mark.parametrize("page_start", [1, 3], ids=["same-page", "across-pages"])
+    async def test_waits_for_approval_after_the_revision_on_last_page(
+        self, mock_rest_client: MagicMock, page_start: int
     ) -> None:
         messages = history(
+            ("reviewer", "text", "CHANGES XYZ use 413"),
             ("reviewer", "text", "APPROVED ABC 413 premature"),
             ("devin", "text", "[revision ABC] HTTP 413"),
             ("other", "text", "APPROVED ABC 413 unrelated"),
@@ -46,21 +49,41 @@ class TestNative:
             ("reviewer", "text", "APPROVED ABC HTTP 413"),
         )
         fetch = mock_rest_client.agent_api_context.get_agent_chat_context
+        last = SimpleNamespace(has_more=False, next_cursor=None)
         fetch.side_effect = [
             SimpleNamespace(
-                data=messages[:2],
+                data=messages[:page_start],
                 metadata=SimpleNamespace(has_more=True, next_cursor="next"),
             ),
-            SimpleNamespace(
-                data=messages[2:],
-                metadata=SimpleNamespace(has_more=False, next_cursor=None),
-            ),
+            SimpleNamespace(data=messages[page_start:-1], metadata=last),
+            SimpleNamespace(data=messages[page_start:], metadata=last),
         ]
         reply = await runner.inbox(
             mock_rest_client, "room", "reviewer", "APPROVED", "ABC", "devin"
         )
         assert reply == "APPROVED ABC HTTP 413"
-        assert fetch.await_args.kwargs["cursor"] == "next"
+        assert [request.kwargs.get("cursor") for request in fetch.await_args_list] == [
+            None,
+            "next",
+            "next",
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("cursor", [None, "next"], ids=["missing", "repeated"])
+    async def test_rejects_a_page_that_cannot_advance(
+        self, mock_rest_client: MagicMock, cursor: str | None
+    ) -> None:
+        fetch = mock_rest_client.agent_api_context.get_agent_chat_context
+        fetch.side_effect = [
+            SimpleNamespace(
+                data=[], metadata=SimpleNamespace(has_more=True, next_cursor=value)
+            )
+            for value in ("next", cursor)
+        ]
+        with pytest.raises(ValueError, match="did not advance"):
+            await runner.inbox(
+                mock_rest_client, "room", "reviewer", "APPROVED", "ABC", "devin"
+            )
 
     def test_incomplete_feedback_cannot_advance_the_review(self) -> None:
         with pytest.raises(ValueError, match="policy details"):
