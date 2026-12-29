@@ -66,15 +66,15 @@ from band.core.types import Capability, MessageType
 from band.core.validation import at_least_one_of
 from band.platform.posting import post_event, post_message
 from band.runtime.activity import ActivityObserver
+from band.runtime.activity.toolactivity import reports_tool_activity, tool_activity
 from band.runtime.capabilities import with_hub_room_contacts
 from band.runtime.context_serialization import context_item_to_dict
-from band.runtime.cycle import TurnScope
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.participants import (
     log_roster_call,
     participant_snapshot,
     validate_participants_snapshot,
 )
-from band.runtime.toolactivity import reports_tool_activity, tool_activity
 from band.runtime.tools.registry import (
     TOOL_DEFINITIONS,
     TOOL_MODELS,

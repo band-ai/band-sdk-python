@@ -19,8 +19,8 @@ from band.core.timestamps import assume_utc
 from band.core.types import PlatformMessage as AdapterMessage
 from band.core.types import metadata_to_dict
 from band.platform.event import MessageEvent
+from band.runtime.execution.originals import backlog_event, payload
 from band.runtime.messages import PlatformMessage
-from band.runtime.originals import backlog_event, payload
 
 
 @dataclass(frozen=True, order=True)

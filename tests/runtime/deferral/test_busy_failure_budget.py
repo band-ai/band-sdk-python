@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from band.platform.link import BandLink
-from band.runtime.delivery import TurnOutcome
+from band.runtime.execution.delivery import TurnOutcome
 from band.runtime.sessionconfig import SessionConfig
 from tests.runtime.deferral.kit import FailureThenBusyAdapter
 from tests.runtime.helpers import (

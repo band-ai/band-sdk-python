@@ -10,7 +10,7 @@ import pytest
 from band.client.streaming import ParticipantRemovedPayload
 from band.platform.event import ParticipantRemovedEvent, ReconnectedEvent
 from band.runtime.execution import ExecutionContext
-from band.runtime.scheduler import ResyncOutcome
+from band.runtime.execution.scheduler import ResyncOutcome
 from tests.runtime.helpers import (
     ROOM_ID,
     ResponseGate,

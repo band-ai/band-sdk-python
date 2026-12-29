@@ -19,8 +19,8 @@ from band.core.protocols import AgentToolsProtocol
 from band.core.simple_adapter import SimpleAdapter
 from band.core.types import PlatformMessage
 from band.platform.event import ContactEvent
-from band.runtime.contact_tools import ContactTools
 from band.runtime.contacts import ContactEventConfig, ContactEventStrategy
+from band.runtime.contacts.tools import ContactTools
 from tests.e2e.baseline.toolkit.provisioning import (
     PeerActor,
     ProvisionedAgent,

@@ -6,7 +6,7 @@ from band.platform.link import BandLink
 from band.runtime.execution import (
     ExecutionContext,
 )
-from band.runtime.scheduler import ResyncOutcome
+from band.runtime.execution.scheduler import ResyncOutcome
 from band.runtime.sessionconfig import SessionConfig
 from tests.runtime.helpers import LifecyclePlatform, rest_client_over
 

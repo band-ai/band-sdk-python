@@ -87,6 +87,11 @@ from band.core.types import (
     ids_of,
 )
 from band.integrations.pydantic_ai.tools import build_band_pydantic_ai_tools
+from band.runtime.activity.toolactivity import (
+    WRAPPED_TOOL_ACTIVITY,
+    native_tool_activity,
+    tool_activity,
+)
 from band.runtime.custom_tools import (
     CustomToolDef,
     declared_effect,
@@ -96,11 +101,6 @@ from band.runtime.custom_tools import (
 )
 from band.runtime.formatters import format_current_inputs
 from band.runtime.prompts import SYSTEM_UPDATE_PREFIX, render_system_prompt
-from band.runtime.toolactivity import (
-    WRAPPED_TOOL_ACTIVITY,
-    native_tool_activity,
-    tool_activity,
-)
 from band.runtime.tools import (
     TurnEffect,
     image_block_placeholder,

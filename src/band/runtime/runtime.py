@@ -18,7 +18,6 @@ from band.core.exceptions import BandConfigError
 from band.platform.event import MessageEvent, PlatformEvent
 from band.runtime.callbacks import ParticipantAddedCallback, ParticipantRemovedCallback
 from band.runtime.control import ControlDeduplicator, apply_control, control_targets
-from band.runtime.cycle import TurnScope
 from band.runtime.execution import (
     BatchExecutionHandler,
     Execution,
@@ -26,6 +25,7 @@ from band.runtime.execution import (
     ExecutionHandler,
     require_batch_execution_handler,
 )
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.presence import RoomPresence
 from band.runtime.rooms import RoomExecutions, request_resync
 from band.runtime.sessionconfig import SessionConfig

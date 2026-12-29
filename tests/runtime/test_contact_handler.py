@@ -14,13 +14,13 @@ from band.platform.event import (
     ContactRequestUpdatedEvent,
     MessageEvent,
 )
-from band.runtime.contact_handler import (
+from band.runtime.contacts import ContactEventConfig, ContactEventStrategy
+from band.runtime.contacts.handler import (
     HUB_ROOM_SYSTEM_PROMPT,
     MAX_DEDUP_CACHE_SIZE,
     ContactEventHandler,
 )
-from band.runtime.contact_tools import ContactTools
-from band.runtime.contacts import ContactEventConfig, ContactEventStrategy
+from band.runtime.contacts.tools import ContactTools
 
 
 @pytest.fixture

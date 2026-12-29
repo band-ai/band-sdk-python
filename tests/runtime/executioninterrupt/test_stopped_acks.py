@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from band.core.exceptions import RoomExecutionStoppedError
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.delivery import TurnOutcome
 from tests.runtime.executioninterrupt.kit import (
     backlog_message,
 )

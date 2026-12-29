@@ -19,13 +19,13 @@ from band.core.exceptions import HOST_CONTROL_ERRORS, BandToolError
 from band.core.protocols import AgentToolsProtocol
 from band.core.tool_filter import filter_tool_schemas
 from band.core.types import AdapterFeatures, Capability
+from band.runtime.activity.toolactivity import WRAPPED_TOOL_ACTIVITY
 from band.runtime.capabilities import with_hub_room_contacts
 from band.runtime.custom_tools import (
     CustomToolDef,
     get_custom_tool_name,
     run_custom_tool,
 )
-from band.runtime.toolactivity import WRAPPED_TOOL_ACTIVITY
 from band.runtime.tools import (
     format_tool_validation_error,
     get_band_tool_category,

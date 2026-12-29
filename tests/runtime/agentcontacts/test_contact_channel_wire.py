@@ -10,8 +10,8 @@ from phoenix_channels_python_client import SystemEvent
 
 from band.client.streaming import WireEvent
 from band.platform.event import ContactEvent
-from band.runtime.contact_tools import ContactTools
 from band.runtime.contacts import ContactEventConfig, ContactEventStrategy
+from band.runtime.contacts.tools import ContactTools
 from band.testing import fake_phoenix_server
 from tests.identifiers import AGENT_ID
 from tests.runtime.agentcontacts.kit import contact_agent

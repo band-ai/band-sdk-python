@@ -55,13 +55,13 @@ from band.integrations.slack.block_kit import (
 from band.integrations.slack.server import build_router
 from band.integrations.slack.types import SlackApp, SlackRoomBinding
 from band.platform.posting import post_event
+from band.runtime.activity.toolactivity import tool_activity
 from band.runtime.startup import (
     accept_adapter,
     arm_adapter,
     dispose_adapter,
     dispose_framework,
 )
-from band.runtime.toolactivity import tool_activity
 from band.runtime.tools import AgentTools, ToolCallOutcome, TurnEffect
 from band.runtime.tools.schema import is_failed_tool_output
 

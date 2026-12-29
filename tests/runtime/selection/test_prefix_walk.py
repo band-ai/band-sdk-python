@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from band.runtime.selection import (
+from band.runtime.execution.selection import (
     Candidate,
     Disposition,
     Selection,

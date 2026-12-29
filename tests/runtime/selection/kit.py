@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from band.runtime.selection import Candidate, Disposition, MessageKey
+from band.runtime.execution.selection import Candidate, Disposition, MessageKey
 from tests.support.events import make_message_event
 
 

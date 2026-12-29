@@ -35,9 +35,9 @@ from band.core.turn_lifecycle import TurnTask
 from band.core.types import delivery_status_for_agent
 from band.platform.event import MessageEvent, PlatformEvent
 from band.platform.link import BandLink
-from band.runtime.cycle import AttemptPhase, TurnScope
-from band.runtime.originals import is_ordinary, message_id, payload
-from band.runtime.selection import Candidate
+from band.runtime.execution.cycle import AttemptPhase, TurnScope
+from band.runtime.execution.originals import is_ordinary, message_id, payload
+from band.runtime.execution.selection import Candidate
 from band.runtime.sessionconfig import SessionConfig
 
 logger = logging.getLogger(__name__)

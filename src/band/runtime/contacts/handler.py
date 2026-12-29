@@ -39,8 +39,8 @@ from band.platform.event import (
     MessageEvent,
 )
 from band.platform.posting import post_event
-from band.runtime.contact_tools import ContactTools
-from band.runtime.contacts import ContactEventConfig, ContactEventStrategy
+from band.runtime.contacts.config import ContactEventConfig, ContactEventStrategy
+from band.runtime.contacts.tools import ContactTools
 from band.runtime.handles import normalize_handle
 
 if TYPE_CHECKING:

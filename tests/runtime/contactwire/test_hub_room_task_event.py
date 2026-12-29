@@ -7,7 +7,7 @@ from pytest_httpx import HTTPXMock
 from band.client.streaming import ContactRequestReceivedPayload
 from band.core.types import MessageType
 from band.platform.event import ContactRequestReceivedEvent
-from band.runtime.contact_handler import ContactEventHandler
+from band.runtime.contacts.handler import ContactEventHandler
 from tests.fakeplatform import CHATS_URL, STAMP
 from tests.runtime.contactwire.kit import HUB_ROOM_ID, HubRoom, sent
 

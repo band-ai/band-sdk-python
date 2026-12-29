@@ -10,9 +10,9 @@ from pytest_httpx import HTTPXMock
 
 from band.client.rest import aclose_rest_client
 from band.platform.link import BandLink
-from band.runtime.contact_handler import ContactEventHandler
-from band.runtime.contact_tools import ContactTools
 from band.runtime.contacts import ContactEventConfig, ContactEventStrategy
+from band.runtime.contacts.handler import ContactEventHandler
+from band.runtime.contacts.tools import ContactTools
 from tests.fakeplatform import CHATS_URL, REST_URL
 from tests.identifiers import AGENT_ID
 from tests.runtime.contactwire.kit import HUB_ROOM_CREATED, HubRoom

@@ -17,8 +17,8 @@ import pytest
 
 from band.client.rest import AsyncRestClient
 from band.platform.link import BandLink
-from band.runtime.cycle import TurnScope
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.messages import PlatformMessage
 from band.runtime.sessionconfig import SessionConfig
 from tests.runtime.helpers import AGENT_ID, ROOM_ID

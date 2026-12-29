@@ -7,8 +7,8 @@ import asyncio
 import pytest
 
 from band.client.streaming import ControlMode
-from band.runtime.cycle import TurnScope
-from band.runtime.scheduler import ResyncOutcome
+from band.runtime.execution.cycle import TurnScope
+from band.runtime.execution.scheduler import ResyncOutcome
 from tests.runtime.helpers import (
     ROOM_ID,
     ResponseGate,
