@@ -252,8 +252,9 @@ dev = [
     "slack-sdk>=3.27.0",
     # Include Gemini SDK for testing
     "google-genai>=1.75.0",
-    # Include google-adk for testing
-    "google-adk>=1.10.0,<3",
+    # ADK 2 caps OpenTelemetry. Without this floor a newer OpenTelemetry makes the
+    # resolver silently fall back to ADK 1.
+    "google-adk>=2.14.1,<3",
     # Google ADK currently requires this pre-release transitively.
     "opentelemetry-resourcedetector-gcp>=1.12.0a0,!=1.13.0",
     # Include Agno for testing
