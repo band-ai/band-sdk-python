@@ -10,15 +10,14 @@ from dataclasses import dataclass
 
 import psutil
 
-from band.integrations.omprpc.custody import kill_retained_process, process_is_alive
+from band.integrations.omprpc.custody import kill_retained_process, wait_for_exit
 from tests.integrations.ompgate import GATE_COMMAND, GateRole, ProcessReceipt
 
 
 def kill_gate_processes(processes: list[psutil.Process]) -> None:
     for process in processes:
         kill_retained_process(process)
-    _, remaining = psutil.wait_procs(processes, timeout=5)
-    if alive := [process.pid for process in remaining if process_is_alive(process)]:
+    if alive := [process.pid for process in wait_for_exit(processes, timeout=5)]:
         raise RuntimeError(f"Process gate cleanup left live processes: {alive}")
 
 

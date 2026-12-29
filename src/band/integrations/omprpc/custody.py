@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Collection
+
 import psutil
+
+EXIT_POLL_INTERVAL_S = 0.01
 
 
 def process_is_alive(process: psutil.Process) -> bool:
@@ -18,5 +23,22 @@ def kill_retained_process(process: psutil.Process) -> None:
     if process_is_alive(process):
         try:
             process.kill()
-        except psutil.NoSuchProcess:
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            # Windows denies access to a process that is already exiting. One that
+            # stays alive is reported by the wait that follows.
             pass
+
+
+def wait_for_exit(
+    processes: Collection[psutil.Process], timeout: float
+) -> list[psutil.Process]:
+    """Wait for the processes to exit and return those still alive.
+
+    ``psutil.wait_procs`` raises when Windows denies access to an exiting process.
+    """
+    deadline = time.monotonic() + timeout
+    while alive := [process for process in processes if process_is_alive(process)]:
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(EXIT_POLL_INTERVAL_S)
+    return alive

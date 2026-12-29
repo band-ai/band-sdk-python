@@ -143,6 +143,22 @@ class RetainedProcess(psutil.Process):
         self.replacement.kill()
 
 
+class ExitingProcess(psutil.Process):
+    """Refuse access once killed, as Windows does while a process is exiting."""
+
+    def __init__(self, pid: int, *, kill_is_denied: bool) -> None:
+        super().__init__(pid)
+        self.kill_is_denied = kill_is_denied
+
+    def kill(self) -> None:
+        super().kill()
+        if self.kill_is_denied:
+            raise psutil.AccessDenied(self.pid)
+
+    def wait(self, timeout: float | None = None) -> int | None:
+        raise psutil.AccessDenied(self.pid)
+
+
 def signal_scope(processes: list[psutil.Process]) -> None:
     scope = OmpProcessScope()
     scope.processes.update(processes)

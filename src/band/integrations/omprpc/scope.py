@@ -11,7 +11,11 @@ from uuid import uuid4
 import psutil
 
 from band.integrations.codex.winspawn import session_pid_reused
-from band.integrations.omprpc.custody import kill_retained_process, process_is_alive
+from band.integrations.omprpc.custody import (
+    kill_retained_process,
+    process_is_alive,
+    wait_for_exit,
+)
 from band.integrations.omprpc.errors import OmpProcessError
 
 _PROCESS_SCOPE_VALUE = "1"
@@ -92,7 +96,7 @@ class OmpProcessScope:
         alive = [process for process in self.processes if process_is_alive(process)]
         while alive:
             self.signal()
-            psutil.wait_procs(alive, timeout=max(0.0, deadline - time.monotonic()))
+            wait_for_exit(alive, timeout=deadline - time.monotonic())
             self.capture(root)
             alive = [process for process in self.processes if process_is_alive(process)]
             if alive and time.monotonic() >= deadline:
