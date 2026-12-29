@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import sys
 from argparse import ArgumentParser
 from pathlib import Path
 from typing import Any
 
 import pytest
 from claude_agent_sdk import ClaudeAgentOptions
-from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 from claude_agent_sdk.types import (
     PermissionResultAllow,
     ToolPermissionContext,
@@ -24,7 +22,6 @@ from band.adapters.claude_sdk import (
     ClaudeSDKAdapterConfig,
 )
 from band.core.types import Emit
-from band.integrations.claude_sdk.transport import create_transport
 from tests.adapters.claude_sdk.helpers import (
     SEND_MESSAGE_MCP_NAME,
     OpenRoom,
@@ -35,7 +32,7 @@ from tests.paths import host_absolute_path
 
 
 def _emitted_flags(options: ClaudeAgentOptions) -> set[str]:
-    """The ``--flags`` the SDK's own connect path would launch the CLI with."""
+    """The ``--flags`` a room's owned transport would launch the CLI with."""
     return {
         token.removeprefix("--").partition("=")[0]
         for token in sdk_cli_argv(options)
@@ -43,22 +40,29 @@ def _emitted_flags(options: ClaudeAgentOptions) -> set[str]:
     }
 
 
+def _permission_prompt_tool(options: ClaudeAgentOptions) -> str | None:
+    """Where the launched CLI sends its permission prompts."""
+    parser = ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--permission-prompt-tool")
+    routing, _ = parser.parse_known_args(sdk_cli_argv(options)[1:])
+    return routing.permission_prompt_tool
+
+
 class TestCliOptions:
-    def test_owned_transport_preserves_sdk_permission_routing(self) -> None:
+    def test_permission_prompts_reach_the_callback(self) -> None:
         async def allow(
             tool_name: str, tool_input: dict[str, Any], context: ToolPermissionContext
         ) -> PermissionResultAllow:
             return PermissionResultAllow()
 
-        options = ClaudeAgentOptions(cli_path=sys.executable, can_use_tool=allow)
-        transport = create_transport(options)
-        assert isinstance(transport, SubprocessCLITransport)
-        parser = ArgumentParser(allow_abbrev=False)
-        parser.add_argument("--permission-prompt-tool")
-        routing, _ = parser.parse_known_args(transport._build_command()[1:])
-        assert routing.permission_prompt_tool == "stdio"
+        options = ClaudeAgentOptions(can_use_tool=allow)
+
+        assert _permission_prompt_tool(options) == "stdio"
+        # The client rejects a callback combined with an explicit prompt tool.
         assert options.permission_prompt_tool_name is None
-        assert options.can_use_tool is allow
+
+    def test_permission_prompts_are_not_routed_without_a_callback(self) -> None:
+        assert _permission_prompt_tool(ClaudeAgentOptions()) is None
 
     async def test_cli_options_reach_the_cli(
         self, claude_room: OpenRoom, tmp_path: Path
