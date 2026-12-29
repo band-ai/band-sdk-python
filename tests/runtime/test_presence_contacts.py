@@ -56,20 +56,6 @@ def sample_contact_request_event():
 
 
 @pytest.fixture
-def sample_contact_added_event():
-    """Sample ContactAddedEvent."""
-    return ContactAddedEvent(
-        payload=ContactAddedPayload(
-            id="contact-123",
-            handle="@bob",
-            name="Bob",
-            type="User",
-            inserted_at="2024-01-01T00:00:00Z",
-        )
-    )
-
-
-@pytest.fixture
 def sample_message_event():
     """Sample MessageEvent for a room."""
     return MessageEvent(

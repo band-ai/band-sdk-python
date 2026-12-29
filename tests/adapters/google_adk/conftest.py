@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -17,7 +16,6 @@ from google.auth.exceptions import DefaultCredentialsError
 from google.genai import Client, types
 from google.oauth2.credentials import Credentials
 
-from band.core.types import PlatformMessage
 from tests.adapters.genaikit import (
     ScriptedAdapter,
 )
@@ -194,22 +192,6 @@ def scripted_adapter(google_http: GoogleHTTPPeer) -> ScriptedAdapter:
         return adapter
 
     return build
-
-
-@pytest.fixture
-def sample_message():
-    """Create a sample platform message."""
-    return PlatformMessage(
-        id="msg-123",
-        room_id="room-123",
-        content="Hello, agent!",
-        sender_id="user-456",
-        sender_type="User",
-        sender_name="Alice",
-        message_type="text",
-        metadata={},
-        created_at=datetime.now(UTC),
-    )
 
 
 @pytest.fixture

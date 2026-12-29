@@ -65,11 +65,6 @@ def mock_link() -> MagicMock:
     return link
 
 
-@pytest.fixture
-def mock_handler():
-    return AsyncMock()
-
-
 @pytest_asyncio.fixture(loop_scope="function")
 async def reconciled_room(
     monkeypatch: pytest.MonkeyPatch,

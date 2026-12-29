@@ -11,7 +11,6 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -29,7 +28,6 @@ from band.core.types import (
     USAGE_EVENT_TYPE,
     USAGE_METADATA_KEY,
     Emit,
-    PlatformMessage,
     ToolEventKey,
     TurnUsage,
 )
@@ -52,22 +50,6 @@ def make_usage(inp: int, out: int) -> SimpleNamespace:
         output_tokens=out,
         cache_read_input_tokens=0,
         cache_creation_input_tokens=0,
-    )
-
-
-@pytest.fixture
-def sample_message():
-    """Create a sample platform message."""
-    return PlatformMessage(
-        id="msg-123",
-        room_id="room-123",
-        content="Hello, agent!",
-        sender_id="user-456",
-        sender_type="User",
-        sender_name="Alice",
-        message_type="text",
-        metadata={},
-        created_at=datetime.now(UTC),
     )
 
 

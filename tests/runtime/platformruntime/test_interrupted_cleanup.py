@@ -10,8 +10,8 @@ import pytest
 from band.core.exceptions import AgentAlreadyRunningError, CleanupIncompleteError
 from band.runtime.contacts import ContactEventConfig
 from band.runtime.platform_runtime import PlatformRuntime
-from tests.platformruntime.kit import ROOMS, serving_link
 from tests.runtime.helpers import RoomCleanup
+from tests.runtime.platformruntime.kit import ROOMS, serving_link
 from tests.runtime.waiting import wait_for_condition
 
 

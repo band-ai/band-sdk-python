@@ -13,8 +13,8 @@ from band.platform.event import ContactEvent
 from band.runtime.contact_tools import ContactTools
 from band.runtime.contacts import ContactEventConfig, ContactEventStrategy
 from band.testing import fake_phoenix_server
-from tests.agentcontacts.kit import contact_agent
 from tests.identifiers import AGENT_ID
+from tests.runtime.agentcontacts.kit import contact_agent
 from tests.support.events import make_contact_added_event
 
 CONTACT_TOPIC = AgentTopicKind.Contacts.topic(AGENT_ID)

@@ -6,8 +6,18 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from band.client.streaming import (
+    ContactAddedPayload,
+    ContactRemovedPayload,
+    ContactRequestReceivedPayload,
+)
+from band.platform.event import (
+    ContactAddedEvent,
+    ContactRemovedEvent,
+    ContactRequestReceivedEvent,
+)
 from tests.activitysupport import install_activity_support
-from tests.runtime.helpers import AGENT_ID
+from tests.runtime.helpers import AGENT_ID, RoomCleanup, StartGate
 from tests.support.links import mirror_settlement_results
 from tests.support.restdoubles import make_participant_mock
 
@@ -41,3 +51,53 @@ def link(mock_rest_client: MagicMock) -> MagicMock:
 def runtime_activity_support(monkeypatch: pytest.MonkeyPatch) -> None:
     """Start every runtime test on a platform that already advertised detail."""
     install_activity_support(monkeypatch, learned=True)
+
+
+@pytest.fixture
+def mock_handler() -> AsyncMock:
+    return AsyncMock()
+
+
+@pytest.fixture
+def start_gate() -> StartGate:
+    return StartGate()
+
+
+@pytest.fixture
+def room_cleanup() -> RoomCleanup:
+    return RoomCleanup()
+
+
+@pytest.fixture
+def sample_request_received_event() -> ContactRequestReceivedEvent:
+    """Sample ContactRequestReceivedEvent."""
+    return ContactRequestReceivedEvent(
+        payload=ContactRequestReceivedPayload(
+            id="req-123",
+            from_handle="@alice",
+            from_name="Alice",
+            message="Hello!",
+            status="pending",
+            inserted_at="2024-01-01T00:00:00Z",
+        )
+    )
+
+
+@pytest.fixture
+def sample_contact_added_event() -> ContactAddedEvent:
+    """Sample ContactAddedEvent."""
+    return ContactAddedEvent(
+        payload=ContactAddedPayload(
+            id="contact-123",
+            handle="@bob",
+            name="Bob",
+            type="User",
+            inserted_at="2024-01-01T00:00:00Z",
+        )
+    )
+
+
+@pytest.fixture
+def sample_contact_removed_event() -> ContactRemovedEvent:
+    """Sample ContactRemovedEvent."""
+    return ContactRemovedEvent(payload=ContactRemovedPayload(id="contact-456"))

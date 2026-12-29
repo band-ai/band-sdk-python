@@ -10,6 +10,7 @@ import pytest
 
 from band.platform.link import BandLink
 from band.runtime.sessionconfig import SessionConfig
+from band.runtime.tools.agent import AgentTools
 from tests.e2e.baseline.toolkit import provisioning
 from tests.e2e.baseline.toolkit.provisioning import ProvisionedAgent
 from tests.framework_configs.adapters import ADAPTER_CONFIGS
@@ -71,3 +72,9 @@ def started_with(monkeypatch: pytest.MonkeyPatch) -> list[StartedRun]:
 
     monkeypatch.setattr(provisioning, "running_agent", running_agent)
     return runs
+
+
+@pytest.fixture
+def agent_tools() -> AgentTools:
+    """Create AgentTools with a mock REST client (schemas don't need API)."""
+    return AgentTools(room_id="test-room", rest=None, participants=[])  # type: ignore[arg-type]
