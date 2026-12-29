@@ -67,6 +67,9 @@ local_settings.py
 db.sqlite3
 notes.sqlite3
 
+# Sample database the LangGraph SQL examples download on first run
+Chinook.db
+
 # Flask stuff:
 instance/
 .webassets-cache
