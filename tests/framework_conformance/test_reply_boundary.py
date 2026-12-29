@@ -42,7 +42,7 @@ ALLOWED_REPLY_CALLS: dict[str, tuple[Counter[str], str]] = {
         Counter(relay_reply=1, finish_automatic_reply=1),
         "the engine's preamble and final message",
     ),
-    "adapters/claude_sdk.py": (
+    "adapters/claude_sdk/adapter.py": (
         Counter(finish_automatic_reply=1),
         "silent completion only; no text is supplied",
     ),

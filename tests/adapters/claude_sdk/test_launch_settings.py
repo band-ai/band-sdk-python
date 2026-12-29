@@ -39,7 +39,7 @@ from tests.adapters.claude_sdk.helpers import (
     sdk_cli_argv,
 )
 
-ADAPTER_LOGGER = ClaudeSDKAdapter.__module__
+LAUNCH_LOGGER = LaunchSettings.__module__
 HOST_SETTINGS = {"permissions": {"defaultMode": "plan"}, "model": "sonnet"}
 SECRET = "sk-host-secret"
 HostSource = Callable[[dict[str, Any], Path], str]
@@ -80,7 +80,7 @@ def _adapter_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [
         record.getMessage()
         for record in caplog.records
-        if record.name == ADAPTER_LOGGER and record.levelno >= logging.WARNING
+        if record.name == LAUNCH_LOGGER and record.levelno >= logging.WARNING
     ]
 
 
@@ -152,7 +152,7 @@ class TestLaunchSettings:
         overrides: dict[str, Any],
         warnings: list[str],
     ) -> None:
-        with caplog.at_level(logging.WARNING, logger=ADAPTER_LOGGER):
+        with caplog.at_level(logging.WARNING, logger=LAUNCH_LOGGER):
             room = await claude_room(
                 _with_host(json.dumps({**HOST_SETTINGS, **overrides}))
             )
@@ -204,7 +204,7 @@ class TestLaunchSettings:
         removed = _launch_file(await launch_options(room))
         removed.unlink()
 
-        with caplog.at_level(logging.WARNING, logger=ADAPTER_LOGGER):
+        with caplog.at_level(logging.WARNING, logger=LAUNCH_LOGGER):
             later = await launch_options(room.beside("room-2"))
         logged = _adapter_warnings(caplog)
 
