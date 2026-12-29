@@ -276,13 +276,13 @@ per-editor ACP adapters (`cursor_acp.py`, `copilot_acp.py`, ...) build on
 | How a turn is judged | `src/band/core/turn.py`, `src/band/core/simple_adapter.py` |
 | Contact events | `src/band/runtime/contacts.py`, `src/band/runtime/contact_handler.py` |
 | Working state and activity detail | `src/band/runtime/working_state.py`, `src/band/runtime/activity.py` |
-| Reconnects and channel joins | `src/band/client/streaming/` |
+| Reconnects and channel joins | `src/band/client/streaming/`, `src/band/platform/subscriptions.py` |
 | The system prompt | `src/band/runtime/prompts.py` |
 | Adapter config rules, default model ids | `src/band/core/adapterconfig.py`, `src/band/core/defaultmodels.py` |
 | MCP tool registration | `src/band/integrations/mcp/engine.py` |
 | Claude Desktop rooms | `src/band/integrations/desktop_app/` |
 
-`tests/test_agent_map.py` fails when this file names a path that is gone.
+`tests/test_agent_map.py` fails when a tree entry, link or full path here is gone.
 
 ## Test Synchronization
 
@@ -309,16 +309,20 @@ tests/
 ├── converters/     # Unit tests per converter
 ├── framework_conformance/  # Contracts every adapter and converter must meet
 ├── framework_configs/      # The registry those contracts run over
-├── core/, runtime/, platform/, preprocessing/  # Tests per `src/band` layer
+├── core/, runtime/, platform/, preprocessing/, cli/, prompts/, testing/  # Per `src/band` layer
+├── docker/         # `src/band/docker` and the `docker/` images
 ├── agent/          # `Agent` startup, run and stop
 ├── websocket/      # `src/band/client/streaming`
 ├── mcp/            # `band-mcp` and the shared MCP engine
 ├── scenarios/      # Whole agents against a local platform
 ├── example_agents/ # Offline tests of `examples/`
+├── agentcore_container/, cloudflare/, oneshot_server/  # Hosting an agent behind requests
 ├── e2e/            # End-to-end tests (requires live platform + LLM keys)
 │   └── baseline/   # The only E2E suite: reusable toolkit + smokes (see baseline/README.md)
 ├── baseline/, toolkit/  # Offline tests of the E2E harness itself
-├── bridge/, docker/, release/, skills/  # Code outside `src/band` (paths via tests/paths.py)
+├── bridge/, release/, corecoverage/, skills/  # Code outside `src/band` (paths via tests/paths.py)
+├── markdown_docs/  # Support for executing Markdown snippets
+├── fixtures/       # Recorded data files
 ├── support/        # Helpers several suites import (events, link and REST doubles)
 └── conftest.py     # Suite-wide fixtures and hooks; nothing imports from a conftest
 ```
