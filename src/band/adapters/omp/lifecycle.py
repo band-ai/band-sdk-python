@@ -26,15 +26,15 @@ from band.core.retention import ReleaseCause, ReleaseOutcome, Residency
 from band.core.retention.cleanup import report_owned
 from band.core.turn_lifecycle import retire_provider_timeout
 from band.integrations.omp import OMP_THINKING_LEVEL_AUTO, omp_model_parts
-from band.integrations.ompprocess import (
+from band.integrations.omp.process import (
     OMP_SESSION_DIR_FLAG,
     OmpMcpServer,
     omp_mcp_arguments,
     omp_mcp_plugin,
     omp_mcp_ready,
 )
-from band.integrations.omprpc import OmpProcessError, OmpRpcClient, OmpRpcError
-from band.integrations.ompwire import OmpCommandName, OmpState
+from band.integrations.omp.rpc import OmpProcessError, OmpRpcClient, OmpRpcError
+from band.integrations.omp.wire import OmpCommandName, OmpState
 from band.runtime.sessionresume import SessionSeed
 from band.runtime.tools import BAND_MCP_SERVER_NAME
 

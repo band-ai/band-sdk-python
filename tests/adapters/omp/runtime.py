@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from pydantic import JsonValue
 
 from band.adapters.omp import OmpAdapter
-from band.integrations.omprpc.client import COMPLETION_TIMEOUT_S, OmpScheduler
-from band.integrations.ompwire import (
+from band.integrations.omp.rpc.client import COMPLETION_TIMEOUT_S, OmpScheduler
+from band.integrations.omp.wire import (
     OmpCommandName,
     OmpEvent,
     OmpHostToolCall,

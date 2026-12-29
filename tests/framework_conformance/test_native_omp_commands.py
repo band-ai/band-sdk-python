@@ -11,7 +11,7 @@ from band.integrations.omp import (
     omp_command_in_workspace,
     omp_cwd_argument,
 )
-from band.integrations.ompprocess import (
+from band.integrations.omp.process import (
     DEFAULT_OMP_COMMAND,
     omp_rpc_command_in_workspace,
 )

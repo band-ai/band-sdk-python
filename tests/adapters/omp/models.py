@@ -11,7 +11,7 @@ from band.adapters.omp import (
 )
 from band.core.model_catalog import ModelSelection
 from band.integrations.omp import OMP_FORM_APPROVE, OMP_FORM_DENY
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OmpCommandName,
     OmpUIMethod,
     OmpUIRequest,

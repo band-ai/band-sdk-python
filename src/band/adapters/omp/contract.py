@@ -21,7 +21,7 @@ from band.core.model_catalog import ModelSelection
 from band.core.protocols import AgentToolsProtocol
 from band.core.retention import RoomRetention
 from band.core.types import AdapterFeatures, Capability
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OmpEvent,
     OmpHostToolCall,
     OmpToolResult,

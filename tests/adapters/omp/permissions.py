@@ -11,13 +11,13 @@ from band.adapters.omp import (
     OmpAdapterConfig,
 )
 from band.converters.omp import OmpSessionState
-from band.integrations.omprpc import OmpRpcClient
-from band.integrations.ompwire import (
+from band.integrations.omp.rpc import OmpRpcClient
+from band.integrations.omp.wire import (
     OmpEventType,
 )
 from band.testing import FakeAgentTools
 from tests.integrations.acp.serverkit import make_platform_message
-from tests.integrations.omppermissionpeer import (
+from tests.integrations.omp.permissionpeer import (
     DENIED_PATH,
     PERMISSION_AFTER_NATIVE,
     PermissionOrder,
@@ -98,7 +98,7 @@ async def owned_rpc_turn(
                 sys.executable,
                 "-u",
                 "-m",
-                "tests.integrations.omppermissionpeer",
+                "tests.integrations.omp.permissionpeer",
                 order,
             ),
         ),

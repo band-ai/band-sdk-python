@@ -7,16 +7,16 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import band.integrations.ompprocess as omp_module
+import band.integrations.omp.process as omp_module
 from band.adapters.omp import OMP_SESSION_DIRECTORY, OmpAdapter, OmpAdapterConfig
 from band.converters.omp import OmpSessionState
-from band.integrations.ompprocess import (
+from band.integrations.omp.process import (
     OmpMcpServer,
     OmpMcpTransport,
     OmpStartupError,
     omp_mcp_ready,
 )
-from band.integrations.ompwire import OmpCommandName
+from band.integrations.omp.wire import OmpCommandName
 from band.runtime.tools import BAND_MCP_SERVER_NAME
 from band.testing import FakeAgentTools, failure_reports
 from tests.adapters.omp.lifecyclekit import Launches

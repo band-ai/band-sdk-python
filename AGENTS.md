@@ -265,9 +265,8 @@ A framework has one name across `adapters/`, `converters/`, `integrations/` and
 the tests. Known exceptions: the A2A, ACP and Slack adapters live in
 `src/band/integrations/`, with `adapters/` only re-exporting them; the
 per-editor ACP adapters (`cursor_acp.py`, `copilot_acp.py`, ...) build on
-`src/band/integrations/acp/`; LangGraph's converter is
-`src/band/converters/langchain.py`; and OMP's native side is split between
-`src/band/integrations/omprpc/` and the `omp*.py` modules beside it.
+`src/band/integrations/acp/`; and LangGraph's converter is
+`src/band/converters/langchain.py`.
 
 | To change | Start in |
 |---|---|

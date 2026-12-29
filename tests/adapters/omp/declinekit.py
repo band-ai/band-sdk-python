@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import create_model
 
 from band.adapters.omp import OmpAdapter, OmpAdapterConfig
-from band.integrations.ompwire import OmpCommandName, OmpFrameType
+from band.integrations.omp.wire import OmpCommandName, OmpFrameType
 from band.runtime.custom_tools import CustomToolDef
 from band.runtime.tools import BandTool, ToolCallOutcome
 from band.testing import FakeAgentTools

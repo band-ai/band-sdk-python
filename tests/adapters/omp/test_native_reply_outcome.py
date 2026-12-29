@@ -11,7 +11,7 @@ from band.core.protocols import TurnResultAlreadyReported
 from band.runtime.tools.types import BandTool
 from band.testing import MISSING_REPLY_FAILURE, FakeAgentTools, failure_reports
 from tests.adapters.omp.permissions import owned_rpc_turn
-from tests.integrations.omppermissionpeer import PermissionOrder
+from tests.integrations.omp.permissionpeer import PermissionOrder
 
 NATIVE_REPLY_TOOL = f"mcp__{BandTool.SEND_MESSAGE}"
 REPLY_PERMISSION_TITLE = f"{OMP_TOOL_APPROVAL_HEADER}{NATIVE_REPLY_TOOL}"

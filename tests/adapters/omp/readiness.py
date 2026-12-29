@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pydantic import JsonValue
 
-from band.integrations.ompprocess import (
+from band.integrations.omp.process import (
     OMP_MCP_RECEIPT,
     OMP_PLUGIN_ROOT,
     ConnectedMcpServer,
@@ -15,8 +15,8 @@ from band.integrations.ompprocess import (
     McpStartupReceipt,
     omp_mcp_ready_command,
 )
-from band.integrations.omprpc.client import OmpScheduler
-from band.integrations.ompwire import (
+from band.integrations.omp.rpc.client import OmpScheduler
+from band.integrations.omp.wire import (
     OmpCommandName,
     OmpEvent,
     OmpHostToolCall,

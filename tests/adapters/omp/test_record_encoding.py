@@ -11,7 +11,7 @@ import pytest
 from band.adapters.omp import OMP_PERMISSION_TOOL, OMP_TOOL_APPROVAL_HEADER
 from tests.adapters.omp.permissions import owned_rpc_turn
 from tests.adapters.omp.records import tool_call_records, tool_result_records
-from tests.integrations.omppermissionpeer import NATIVE_EVENT_ID, PermissionOrder
+from tests.integrations.omp.permissionpeer import NATIVE_EVENT_ID, PermissionOrder
 
 SECRET = "adversarial-private-content"
 ENABLED_PATH = "xd://mcp__band_send_message"

@@ -10,7 +10,7 @@ from band.adapters.omp import OMP_PERMISSION_TOOL, OmpAdapter, OmpAdapterConfig
 from band.adapters.omp.turnstate import OmpTurn
 from band.core.types import Emit
 from band.integrations.omp import OMP_FORM_APPROVE, OMP_FORM_DENY
-from band.integrations.ompwire import OmpUIMethod, OmpUIRequest
+from band.integrations.omp.wire import OmpUIMethod, OmpUIRequest
 from band.testing import FakeAgentTools
 from tests.adapters.omp.records import tool_call_records
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from band_sdk_core import TurnVerdict
 from pydantic import JsonValue
 
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OmpContent,
     OmpContentKind,
     OmpFrameType,

@@ -10,19 +10,19 @@ from typing import cast
 from pydantic import JsonValue
 
 from band.integrations.omp import OMP_FORM_APPROVE, OMP_FORM_DENY
-from band.integrations.ompprocess import OMP_MCP_RECEIPT, omp_mcp_ready_command
-from band.integrations.omprpc.prompt import OmpCallbackKind
-from band.integrations.ompwire import (
+from band.integrations.omp.process import OMP_MCP_RECEIPT, omp_mcp_ready_command
+from band.integrations.omp.rpc.prompt import OmpCallbackKind
+from band.integrations.omp.wire import (
     OmpCommandName,
     OmpEventType,
     OmpFrameType,
     OmpUIMethod,
 )
 from band.runtime.tools import BandTool
-from tests.integrations.ompframes import Frame, send
-from tests.integrations.omppeer import announce_ready
-from tests.integrations.omppeers.base import RpcPeer
-from tests.integrations.ompscenarios import PeerScenario
+from tests.integrations.omp.frames import Frame, send
+from tests.integrations.omp.peer import announce_ready
+from tests.integrations.omp.peers.base import RpcPeer
+from tests.integrations.omp.scenarios import PeerScenario
 
 MODEL_PROVIDER = "openai"
 ORIGINAL_MODEL = "original"

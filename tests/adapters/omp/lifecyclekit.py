@@ -12,7 +12,7 @@ from typing import Literal, TypeVar
 from band.adapters.omp import (
     OmpAdapter,
 )
-from band.integrations.omprpc import OmpProcessError
+from band.integrations.omp.rpc import OmpProcessError
 from band.runtime.mailbox import RoomMailbox
 from tests.adapters.hold import Hold
 from tests.adapters.omp.models import RecordingRuntime
