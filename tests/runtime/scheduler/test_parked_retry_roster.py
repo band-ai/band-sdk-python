@@ -5,10 +5,10 @@ from __future__ import annotations
 import pytest
 
 from band.client.streaming import DeliveryStatus
-from tests.conftest import make_participant_added_event
 from tests.platform.settlement.kit import MISSING_ATTEMPT
 from tests.runtime.delivery.kit import RestPeer, started_session
 from tests.runtime.helpers import ROOM_ID
+from tests.support.events import make_participant_added_event
 
 pytestmark = pytest.mark.looptime
 

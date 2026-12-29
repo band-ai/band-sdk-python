@@ -7,7 +7,8 @@ import pytest
 
 from band.platform.event import MessageEvent, PlatformEvent
 from band.runtime.execution import ExecutionContext, ExecutionHandler
-from tests.conftest import make_message_event, mirror_settlement_results
+from tests.support.events import make_message_event
+from tests.support.links import mirror_settlement_results
 
 
 @pytest.fixture

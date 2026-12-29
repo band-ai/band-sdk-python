@@ -1,5 +1,5 @@
 """Shared OneShotInvoker test helpers. The BandLink/REST fakes
-(make_link_mock, platform_msg, ctx_item) live in tests/runtime/conftest.py.
+(make_link_mock, platform_msg, ctx_item) live in tests/runtime/linkkit.py.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from band.core.types import Capability
 from band.runtime.oneshot import (
     OneShotInvoker,
 )
-from tests.runtime.conftest import make_link_mock, platform_msg
+from tests.runtime.linkkit import make_link_mock, platform_msg
 
 
 def make_adapter_mock() -> MagicMock:

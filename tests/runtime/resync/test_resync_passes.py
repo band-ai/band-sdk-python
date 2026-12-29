@@ -11,13 +11,13 @@ from band.client.streaming import ParticipantRemovedPayload
 from band.platform.event import ParticipantRemovedEvent, ReconnectedEvent
 from band.runtime.execution import ExecutionContext
 from band.runtime.scheduler import ResyncOutcome
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.helpers import (
     ROOM_ID,
     ResponseGate,
     rest_client_over,
 )
 from tests.runtime.resync.kit import ReconciledRoom
+from tests.runtime.waiting import wait_for_condition
 
 
 class TestResyncPasses:

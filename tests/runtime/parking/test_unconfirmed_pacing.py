@@ -7,7 +7,6 @@ import asyncio
 import pytest
 
 from band.core.exceptions import InputNotAccepted
-from tests.runtime.conftest import Waiting
 from tests.runtime.deferral.kit import callbacks_finished
 from tests.runtime.parking.harness import (
     OTHER,
@@ -17,6 +16,7 @@ from tests.runtime.parking.harness import (
     Harness,
     RoomPeer,
 )
+from tests.runtime.waiting import Waiting
 
 ARRIVALS = 5
 INTERVALS = 2

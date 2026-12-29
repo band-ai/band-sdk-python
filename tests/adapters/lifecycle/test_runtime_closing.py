@@ -12,9 +12,9 @@ from tests.adapters.hold import Hold
 from tests.adapters.lifecycle.kit import RetentionHost
 from tests.adapters.lifecycle.runtime import ReplyingPlatform
 from tests.adapters.roompeer import write_instruction
-from tests.conftest import make_message_event
 from tests.runtime.helpers import AGENT_ID, ROOM_ID, rest_client_over, run_through
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 
 class TestRuntimeClosing:

@@ -14,7 +14,7 @@ from tests.adapters.codex.codexturns import (
 )
 from tests.adapters.codex.kit import answered_turn, approval_tokens_from_chat
 from tests.adapters.lifecycle.runtime import ReplyingPlatform
-from tests.runtime.conftest import Waiting, wait_for_condition
+from tests.runtime.waiting import Waiting, wait_for_condition
 
 FINAL_REPLY = "Tests pass."
 RELEASED_TURN = "turn-1"

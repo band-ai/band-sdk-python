@@ -4,9 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from tests.conftest import (
-    mirror_settlement_results,
-)
+from tests.support.links import mirror_settlement_results
 
 
 @pytest.fixture

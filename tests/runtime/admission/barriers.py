@@ -25,15 +25,15 @@ from band.platform.link import BandLink
 from band.runtime.execution import ExecutionContext
 from band.runtime.runtime import AgentRuntime
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import make_message_event
 from tests.runtime.batching.kit import ControlScript, Turns
-from tests.runtime.conftest import Waiting
 from tests.runtime.helpers import (
     AGENT_ID,
     ROOM_ID,
     LifecyclePlatform,
     rest_client_over,
 )
+from tests.runtime.waiting import Waiting
+from tests.support.events import make_message_event
 
 REFUSAL = {
     "error": {

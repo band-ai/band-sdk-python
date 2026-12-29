@@ -12,12 +12,12 @@ from band.core.handoff import context_handoff
 from band.preprocessing.default import DefaultPreprocessor
 from band.runtime.execution import ExecutionContext
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import make_message_event
 from tests.preprocessing.handoffkit import (
     HandoffAdapter,
     RecordingPreprocessor,
     UnclassifiedAdapter,
 )
+from tests.support.events import make_message_event
 
 
 class TestContextHandoff:

@@ -810,3 +810,6 @@ def replies_sent(client: FakeOpencodeClient) -> list[tuple[str, Any]]:
     return [(r["permission_id"], r["reply"]) for r in client.permission_replies] + [
         (r["request_id"], r["answers"]) for r in client.question_replies
     ]
+
+
+ParkRoom = Callable[..., Awaitable[OpencodeAdapter]]

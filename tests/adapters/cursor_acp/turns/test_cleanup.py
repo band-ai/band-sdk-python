@@ -10,13 +10,14 @@ from acp import RequestError
 
 from band.core.exceptions import InputNotAccepted
 from band.integrations.acp.client_adapter import ACPTurnTimeoutError
-from tests.adapters.cursor_acp.turns.conftest import OpenCursor, cursor_session
 from tests.adapters.cursor_acp.turns.kit import (
     ROOM_A,
+    OpenCursor,
     active_turn,
     busy_provider,
     cancels_sent,
     cursor_adapter,
+    cursor_session,
     decision_token,
     deny_command,
     occupy,

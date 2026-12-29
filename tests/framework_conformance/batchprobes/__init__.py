@@ -28,10 +28,10 @@ from band.core.types import AgentInput
 from band.preprocessing.default import DefaultPreprocessor
 from band.runtime.formatters import InputField
 from band.testing.fake_tools import FakeAgentTools
-from tests.conftest import make_message_event
 from tests.runtime.batching.kit import room_context
 from tests.runtime.currentrecords import current_records as current_records
 from tests.runtime.helpers import AGENT_ID, ROOM_ID
+from tests.support.events import make_message_event
 
 
 @dataclass(frozen=True)

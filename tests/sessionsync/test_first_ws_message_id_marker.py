@@ -3,9 +3,7 @@ from __future__ import annotations
 import pytest
 
 from band.runtime.execution import ExecutionContext
-from tests.conftest import (
-    make_message_event,
-)
+from tests.support.events import make_message_event
 
 
 class TestFirstWsMessageIdMarker:

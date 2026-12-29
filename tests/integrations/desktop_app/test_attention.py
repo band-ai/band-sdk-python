@@ -16,7 +16,7 @@ from band.integrations.desktop_app.tools import (
     AttentionMode,
     MonitorCaller,
 )
-from tests.integrations.desktop_app.conftest import (
+from tests.integrations.desktop_app.kit import (
     ROOM_ID,
     Clock,
     ids,

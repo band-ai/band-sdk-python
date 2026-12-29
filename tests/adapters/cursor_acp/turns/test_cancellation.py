@@ -7,11 +7,11 @@ import asyncio
 import pytest
 
 from band.core.turn_lifecycle import TURN_SETTLE_GRACE_S
-from tests.adapters.cursor_acp.turns.conftest import OpenCursor
 from tests.adapters.cursor_acp.turns.kit import (
     ROOM_A,
     ROOM_B,
     BusyKind,
+    OpenCursor,
     TurnEnd,
     active_turn,
     busy_provider,

@@ -8,9 +8,9 @@ import pytest
 from band.client.rest import AsyncRestClient
 from band.runtime.tools.agent import AgentTools
 from band.testing import MISSING_REPLY_FAILURE, failure_reports
-from tests.adapters.cursor_acp.turns.conftest import OpenCursor
 from tests.adapters.cursor_acp.turns.kit import (
     ROOM_A,
+    OpenCursor,
     active_turn,
     command,
     cursor_adapter,

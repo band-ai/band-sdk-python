@@ -9,11 +9,11 @@ from band.integrations.acp.cursor import (
     DECISION_RESOLVED_TEMPLATE,
     DECISION_UNAUTHORIZED_MESSAGE,
 )
-from tests.adapters.cursor_acp.turns.conftest import OpenCursor
 from tests.adapters.cursor_acp.turns.kit import (
     LIST_DECISIONS,
     ROOM_A,
     ROOM_B,
+    OpenCursor,
     active_turn,
     busy_provider,
     command,

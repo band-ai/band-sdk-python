@@ -24,12 +24,12 @@ from tests.activitysupport import (
     REASONING_BODY,
     tool_body,
 )
-from tests.conftest import make_message_event
 from tests.runtime.activityownership.kit import (
     ActivityPlatform,
     deliver_event,
     past_a_keep_alive,
 )
+from tests.support.events import make_message_event
 
 
 @pytest.mark.looptime

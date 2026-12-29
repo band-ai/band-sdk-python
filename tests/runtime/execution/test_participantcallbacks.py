@@ -10,11 +10,11 @@ from band.runtime.execution import (
     ExecutionContext,
 )
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import (
+from tests.runtime.waiting import wait_for_condition
+from tests.support.events import (
     make_participant_added_event,
     make_participant_removed_event,
 )
-from tests.runtime.conftest import wait_for_condition
 
 
 class TestParticipantCallbacks:

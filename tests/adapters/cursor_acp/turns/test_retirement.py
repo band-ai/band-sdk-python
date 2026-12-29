@@ -10,13 +10,13 @@ import pytest
 from band.core.exceptions import CleanupIncompleteError
 from band.core.retention import RoomRetentionConfig
 from band.core.turn_lifecycle import TURN_SETTLE_GRACE_S
-from tests.adapters.cursor_acp.turns.conftest import cursor_session
 from tests.adapters.cursor_acp.turns.kit import (
     ROOM_A,
     active_turn,
     busy_provider,
     cancels_sent,
     cursor_adapter,
+    cursor_session,
     finish_turn,
     is_accepted,
     occupy,

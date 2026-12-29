@@ -2,30 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import AsyncExitStack, asynccontextmanager
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack
 from typing import Any
 
 import pytest_asyncio
 
-from band.adapters.cursor_acp import CursorACPAdapter, CursorACPAdapterConfig
-from tests.adapters.cursor_acp.turns.kit import SETTLE_S
+from tests.adapters.cursor_acp.turns.kit import OpenCursor, cursor_session
 from tests.integrations.acp.acp_toolkit.agent import FakeACPAgent
-from tests.integrations.acp.acp_toolkit.harness import AcpSession, started_acp_adapter
-
-OpenCursor = Callable[..., Awaitable[AcpSession]]
-
-
-@asynccontextmanager
-async def cursor_session(
-    agent: FakeACPAgent, **config: Any
-) -> AsyncIterator[AcpSession]:
-    """Own the real ACP resources on the calling test's loop."""
-    adapter = CursorACPAdapter(
-        CursorACPAdapterConfig(**{"turn_settle_timeout_s": SETTLE_S, **config})
-    )
-    async with started_acp_adapter(adapter, agent) as session:
-        yield session
+from tests.integrations.acp.acp_toolkit.harness import AcpSession
 
 
 # The adapter's ACP runtimes live on the loop that started them, so setup, the

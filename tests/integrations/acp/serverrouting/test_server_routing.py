@@ -15,7 +15,7 @@ from acp.schema import ResumeSessionResponse
 
 from band.integrations.acp.server import ACPServer, run_acp_server
 from band.integrations.acp.server_adapter import BandACPServerAdapter
-from tests.integrations.acp.conftest import has_pending_prompt
+from tests.integrations.acp.serverkit import has_pending_prompt
 from tests.integrations.acp.serverrouting.editor import (
     BLOCKING_METHODS,
     NOTIFICATION_METHODS,

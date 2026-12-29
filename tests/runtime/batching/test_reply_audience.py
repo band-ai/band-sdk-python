@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from band.core.types import distinct_sender_ids
-from tests.runtime.conftest import platform_msg
+from tests.runtime.linkkit import platform_msg
 
 
 class TestReplyAudience:

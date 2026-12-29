@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from tests.conftest import BlockingHandler, make_message_event
 from tests.runtime.activity.kit import ActivityPeer, activity_context
 from tests.runtime.helpers import (
     IDLE,
@@ -13,6 +12,8 @@ from tests.runtime.helpers import (
     STOP_ECHO,
 )
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.blockinghandler import BlockingHandler
+from tests.support.events import make_message_event
 
 
 class TestActivityInitial:

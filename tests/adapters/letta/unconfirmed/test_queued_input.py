@@ -11,7 +11,6 @@ from tests.adapters.letta.unconfirmed.kit import (
     StreamingMode,
     adapter_over_recording_server,
 )
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.helpers import (
     AGENT_ID,
     ROOM_ID,
@@ -21,6 +20,7 @@ from tests.runtime.helpers import (
     run_through,
     running_execution,
 )
+from tests.runtime.waiting import wait_for_condition
 
 
 @pytest.mark.looptime

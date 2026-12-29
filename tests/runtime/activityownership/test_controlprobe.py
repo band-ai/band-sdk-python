@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from band.runtime.execution import ExecutionContext
-from tests.conftest import make_message_event
 from tests.runtime.activityownership.kit import (
     CONTROL_MESSAGE_ID,
     HeldWorkerHandler,
@@ -12,8 +11,9 @@ from tests.runtime.activityownership.kit import (
     deliver_event,
     recognizes_control,
 )
-from tests.runtime.conftest import Waiting
 from tests.runtime.helpers import IDLE, KEEP_ALIVE, LifecyclePlatform
+from tests.runtime.waiting import Waiting
+from tests.support.events import make_message_event
 
 
 class TestControlProbe:

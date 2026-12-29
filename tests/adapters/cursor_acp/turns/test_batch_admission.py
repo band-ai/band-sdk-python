@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 
 from band.core.exceptions import InputNotAccepted
-from tests.adapters.cursor_acp.turns.conftest import OpenCursor
 from tests.adapters.cursor_acp.turns.kit import (
     ROOM_A,
     ROOM_B,
     BusyKind,
+    OpenCursor,
     busy_provider,
     deliver,
     is_accepted,

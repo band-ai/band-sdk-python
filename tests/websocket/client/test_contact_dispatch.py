@@ -11,13 +11,13 @@ from band_sdk_core import AgentTopicKind
 from band.client.streaming import WebSocketClient
 from band.client.streaming.client import WireEvent, WirePayload
 from band.testing import fake_phoenix_server
-from tests.conftest import (
+from tests.identifiers import AGENT_ID
+from tests.support.events import (
     make_contact_added_event,
     make_contact_removed_event,
     make_contact_request_received_event,
     make_contact_request_updated_event,
 )
-from tests.identifiers import AGENT_ID
 
 CONTACT_TOPIC = AgentTopicKind.Contacts.topic(AGENT_ID)
 

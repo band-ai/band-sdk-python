@@ -5,8 +5,6 @@ from __future__ import annotations
 import pytest
 
 from band.runtime.execution import ExecutionContext
-from tests.conftest import make_message_event
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.helpers import (
     ROOM_ID,
     LifecyclePlatform,
@@ -20,6 +18,8 @@ from tests.runtime.turnadmission.kit import (
     started,
     turn_settled,
 )
+from tests.runtime.waiting import wait_for_condition
+from tests.support.events import make_message_event
 
 
 @pytest.mark.timeout(10)

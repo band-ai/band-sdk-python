@@ -59,7 +59,7 @@ from band.runtime.tools.registry import mcp_tool_spelling
 from band.runtime.tools.types import BandTool
 from tests.e2e.baseline.toolkit.workspaceroot import InheritedTemporaryDirectory
 from tests.integrations.mcp.localserver.kit import EchoInput, registration_named
-from tests.runtime.conftest import make_participant
+from tests.runtime.linkkit import make_participant
 from tests.toolkit.timeouts import backstop_timeout
 
 logger = logging.getLogger(__name__)

@@ -28,7 +28,7 @@ from band.integrations.desktop_app.tools import (
     RoomTool,
 )
 from band.integrations.desktop_app.view import room_view_fingerprint, room_view_html
-from tests.integrations.desktop_app.conftest import ROOM_ID, message
+from tests.integrations.desktop_app.kit import ROOM_ID, message
 
 
 class TestToolSurface:

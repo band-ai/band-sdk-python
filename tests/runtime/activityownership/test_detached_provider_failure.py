@@ -27,10 +27,10 @@ from tests.adapters.codex.codexturns import (
 )
 from tests.adapters.codex.kit import parked_on_approval
 from tests.adapters.hold import Hold
-from tests.conftest import make_message_event
 from tests.platform.settlement.kit import link_over
 from tests.runtime.activityownership.kit import ActivityPlatform, deliver_event
 from tests.runtime.helpers import ALICE, ROOM_ID, rest_client_over, run_through
+from tests.support.events import make_message_event
 
 
 class TestDetachedProviderFailure:

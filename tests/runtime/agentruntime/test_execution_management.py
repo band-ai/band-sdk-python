@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 from band.runtime.execution import ExecutionContext
 from band.runtime.runtime import AgentRuntime
 from tests.runtime.agentruntime.kit import joined, left, settled
-from tests.runtime.conftest import wait_for_condition
+from tests.runtime.waiting import wait_for_condition
 
 
 class TestAgentRuntimeExecutionManagement:

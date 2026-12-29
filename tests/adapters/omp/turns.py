@@ -19,7 +19,7 @@ from band.integrations.ompwire import (
 )
 from band.testing import FakeAgentTools
 from tests.adapters.omp.turnpeer import TurnControl
-from tests.integrations.acp.conftest import make_platform_message
+from tests.integrations.acp.serverkit import make_platform_message
 
 
 class NativeCallbacks:

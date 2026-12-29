@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from band.runtime.execution import ExecutionContext
 from band.runtime.tools import AgentTools
-from tests.conftest import make_participant_mock
+from tests.support.restdoubles import make_participant_mock
 
 
 class TestAgentToolsGetParticipants:

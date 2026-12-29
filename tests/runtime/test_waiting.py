@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.runtime.conftest import wait_for_condition
+from tests.runtime.waiting import wait_for_condition
 
 
 @pytest.mark.parametrize("completed", [False, True])
@@ -23,8 +23,8 @@ async def test_condition_at_deadline_is_checked_before_timeout(completed: bool) 
         ready = completed
 
     with (
-        patch("tests.runtime.conftest.asyncio.get_running_loop", return_value=loop),
-        patch("tests.runtime.conftest.asyncio.sleep", side_effect=resume_poll),
+        patch("tests.runtime.waiting.asyncio.get_running_loop", return_value=loop),
+        patch("tests.runtime.waiting.asyncio.sleep", side_effect=resume_poll),
     ):
         if completed:
             await wait_for_condition(lambda: ready, timeout=timeout)

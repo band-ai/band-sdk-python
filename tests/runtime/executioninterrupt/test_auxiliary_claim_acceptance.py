@@ -9,7 +9,6 @@ import httpx
 import pytest
 
 from band.runtime.execution import ExecutionContext
-from tests.conftest import make_message_event
 from tests.runtime.executioninterrupt.kit import (
     auxiliary_context,
 )
@@ -18,6 +17,7 @@ from tests.runtime.helpers import (
     rest_client_over,
 )
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 
 class TestAuxiliaryClaimAcceptance:

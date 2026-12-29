@@ -13,7 +13,7 @@ from band.integrations.mcp.engine import (
 )
 from band.runtime.tools import TOOL_DEFINITIONS
 from band.testing.fake_tools import FakeAgentTools
-from tests.mcp.conftest import FakeHumanTools
+from tests.mcp.humantools import FakeHumanTools
 
 BOB_PEER = {
     "id": "bob-id",

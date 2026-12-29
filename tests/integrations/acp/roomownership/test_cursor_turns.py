@@ -10,7 +10,6 @@ from acp import RequestError
 from band.client.streaming import ControlMode
 from band.core.exceptions import InputNotAccepted
 from band.integrations.acp.client_types import session_busy_error
-from tests.conftest import eager_tasks, requires_eager_tasks
 from tests.integrations.acp.acp_toolkit import (
     DEFAULT_ROOM,
     FakeACPAgent,
@@ -30,6 +29,7 @@ from tests.integrations.acp.roomownership.kit import (
     question_asked,
     question_token,
 )
+from tests.support.eagertasks import eager_tasks, requires_eager_tasks
 
 
 class TestCursorTurns:

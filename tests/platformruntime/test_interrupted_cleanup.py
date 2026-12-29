@@ -11,8 +11,8 @@ from band.core.exceptions import AgentAlreadyRunningError, CleanupIncompleteErro
 from band.runtime.contacts import ContactEventConfig
 from band.runtime.platform_runtime import PlatformRuntime
 from tests.platformruntime.kit import ROOMS, serving_link
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.helpers import RoomCleanup
+from tests.runtime.waiting import wait_for_condition
 
 
 class TestInterruptedCleanupKeepsTheRuntime:

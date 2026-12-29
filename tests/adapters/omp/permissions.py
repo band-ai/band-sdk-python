@@ -16,7 +16,7 @@ from band.integrations.ompwire import (
     OmpEventType,
 )
 from band.testing import FakeAgentTools
-from tests.integrations.acp.conftest import make_platform_message
+from tests.integrations.acp.serverkit import make_platform_message
 from tests.integrations.omppermissionpeer import (
     DENIED_PATH,
     PERMISSION_AFTER_NATIVE,

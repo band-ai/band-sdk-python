@@ -5,8 +5,8 @@ from collections.abc import Callable
 from band.platform.event import PlatformEvent
 from band.runtime.execution import ExecutionContext
 from band.runtime.tools.agent import AgentTools
-from tests.conftest import make_participant_added_event
 from tests.runtime.activityownership.kit import ActivityPlatform, deliver_event
+from tests.support.events import make_participant_added_event
 
 
 class TestHousekeepingActivity:

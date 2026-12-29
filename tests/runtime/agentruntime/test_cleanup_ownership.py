@@ -8,9 +8,6 @@ import pytest
 
 from band.runtime.execution import ExecutionContext
 from band.runtime.runtime import AgentRuntime
-from tests.conftest import (
-    make_message_event,
-)
 from tests.runtime.agentruntime.kit import (
     joined,
     left,
@@ -18,6 +15,7 @@ from tests.runtime.agentruntime.kit import (
     until_admitted,
 )
 from tests.runtime.helpers import RoomCleanup, resist_cancellation_until
+from tests.support.events import make_message_event
 
 
 class TestAgentRuntimeRoomCleanupOwnership:

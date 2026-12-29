@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from band.adapters.cursor_acp import CursorACPAdapter
-from tests.adapters.cursor_acp.turns.conftest import OpenCursor
 from tests.adapters.cursor_acp.turns.kit import (
+    OpenCursor,
     active_turn,
     busy_provider,
     command,

@@ -6,7 +6,7 @@ import asyncio
 from unittest.mock import AsyncMock
 
 from band.runtime.runtime import AgentRuntime
-from tests.conftest import make_message_event, make_participant_added_event
+from tests.support.events import make_message_event, make_participant_added_event
 
 
 class TestAgentRuntimeEventRouting:

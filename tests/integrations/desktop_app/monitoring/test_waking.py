@@ -9,12 +9,7 @@ import pytest
 
 from band.integrations.desktop_app.settings import MAX_ROOM_EVENT_TIMEOUT_S
 from band.integrations.desktop_app.tools import RoomTool
-from tests.integrations.desktop_app.conftest import (
-    ROOM_ID,
-    ids,
-    mentioned_message,
-    message,
-)
+from tests.integrations.desktop_app.kit import ROOM_ID, ids, mentioned_message, message
 from tests.integrations.desktop_app.monitoring.kit import WaitingBroker
 from tests.toolkit.clock import binary_clock_resolution
 from tests.toolkit.tasks import background

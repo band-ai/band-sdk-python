@@ -10,10 +10,10 @@ from band.client.streaming import DeliveryStatus
 from band.runtime.formatters import InputField
 from band.runtime.tools.types import BandTool
 from tests.adapters.cursor_acp.kit import ScopedCursorRoom
-from tests.conftest import make_message_event
 from tests.integrations.acp.acp_toolkit.agent import EXIT_RECORD, FakeACPAgent
 from tests.runtime.currentrecords import current_records
 from tests.runtime.helpers import ALICE, ROOM_ID
+from tests.support.events import make_message_event
 from tests.toolkit.timecontrol import controlled_clock
 
 

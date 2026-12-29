@@ -6,10 +6,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from tests.conftest import (
-    make_participant_mock,
-    mirror_settlement_results,
-)
+from tests.support.links import mirror_settlement_results
+from tests.support.restdoubles import make_participant_mock
 
 
 @pytest.fixture

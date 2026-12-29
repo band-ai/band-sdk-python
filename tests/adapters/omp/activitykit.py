@@ -36,7 +36,7 @@ from band.runtime.tools import AgentTools
 from band.testing.activity import ActivityRecorder
 from band.testing.fake_tools import FakeAgentTools
 from tests.adapters.omp.models import RecordingRuntime
-from tests.integrations.acp.conftest import make_platform_message
+from tests.integrations.acp.serverkit import make_platform_message
 
 EMIT_ON: tuple[Emit, ...] = (Emit.TOOL_CALLS,)
 

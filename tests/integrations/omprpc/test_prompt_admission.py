@@ -13,7 +13,6 @@ import pytest
 from band.integrations.ompwire import OmpCommandName
 from band.runtime.mailbox import RoomMailbox
 from tests.adapters.hold import Hold
-from tests.conftest import eager_tasks, requires_eager_tasks
 from tests.integrations.omprpc.callbackkit import (
     ROOM,
     ImmediateCallbacks,
@@ -30,6 +29,7 @@ from tests.integrations.omprpc.callbackpeer import (
 from tests.integrations.omprpc.events import EventRecorder
 from tests.integrations.omprpc.processes import owned_rpc_process
 from tests.integrations.omprpc.wirelog import checkpoint_frames
+from tests.support.eagertasks import eager_tasks, requires_eager_tasks
 
 
 @pytest.mark.parametrize(

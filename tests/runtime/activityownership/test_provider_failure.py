@@ -36,12 +36,12 @@ from tests.adapters.codex.codexturns import (
 from tests.adapters.codex.kit import agent_input
 from tests.adapters.hold import Hold
 from tests.baseline.decisions import ModelDecision
-from tests.conftest import make_message_event
 from tests.integrations.activitykit import LookupInput
 from tests.platform.settlement.kit import link_over
 from tests.runtime.activityownership.kit import ActivityPlatform, deliver_event
 from tests.runtime.helpers import ALICE, ROOM_ID, rest_client_over, run_through
 from tests.runtime.providerfaults import RpcErrorClient
+from tests.support.events import make_message_event
 
 
 class TestProviderRetirementFailure:

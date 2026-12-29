@@ -8,9 +8,7 @@ from typing import Any
 import pytest
 
 from band.integrations.desktop_app.tools import MonitorCaller
-from tests.integrations.desktop_app.conftest import (
-    message,
-)
+from tests.integrations.desktop_app.kit import message
 from tests.integrations.desktop_app.monitoring.kit import WaitingBroker
 from tests.toolkit.clock import binary_clock_resolution
 

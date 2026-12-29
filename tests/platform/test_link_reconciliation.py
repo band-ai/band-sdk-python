@@ -11,11 +11,7 @@ from band.client.streaming import (
     WebSocketClient,
 )
 from band.platform.link import BandLink
-from tests.platform.conftest import (
-    AllTopicsExcept,
-    AllTopicsJoined,
-    cancelled_mid_await,
-)
+from tests.platform.kit import AllTopicsExcept, AllTopicsJoined, cancelled_mid_await
 
 
 class TestBandLinkSubscriptionRaceAndReconciliation:

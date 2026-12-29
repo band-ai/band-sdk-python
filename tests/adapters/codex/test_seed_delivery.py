@@ -35,9 +35,9 @@ from tests.adapters.codex.kit import (
 )
 from tests.adapters.codex.seedpeer import INITIALIZE_FAILURE, native_thread_id
 from tests.adapters.codex.seedtransport import PARTICIPANT_FAILURE, SeedTransport
-from tests.conftest import make_message_event
 from tests.roomhistory import stored
 from tests.runtime.runtimecontrol.kit import never_executes
+from tests.support.events import make_message_event
 
 
 class TestSeedDelivery:

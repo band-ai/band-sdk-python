@@ -25,7 +25,7 @@ from tests.adapters.codex.kit import (
     ToolSchemaFakeTools,
     answered_turn,
 )
-from tests.conftest import make_message_event
+from tests.support.events import make_message_event
 
 FIRST_UPDATE = "First contact update"
 SECOND_UPDATE = "Second contact update"

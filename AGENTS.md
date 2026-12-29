@@ -289,7 +289,8 @@ tests/
 ├── e2e/            # End-to-end tests (requires live platform + LLM keys)
 │   └── baseline/   # The only E2E suite: reusable toolkit + smokes (see baseline/README.md)
 ├── skills/         # Tests for .claude/skills scripts (paths via tests/paths.py anchors)
-└── conftest.py     # Shared fixtures
+├── support/        # Helpers several suites import (events, link and REST doubles)
+└── conftest.py     # Suite-wide fixtures and hooks; nothing imports from a conftest
 ```
 
 Every test must run either in PR CI or in the nightly E2E workflow

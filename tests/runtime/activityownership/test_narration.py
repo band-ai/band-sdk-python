@@ -11,7 +11,6 @@ from band.platform.event import PlatformEvent
 from band.preprocessing.default import DefaultPreprocessor
 from band.runtime.execution import ExecutionContext
 from band.runtime.tools.agent import AgentTools
-from tests.conftest import make_message_event
 from tests.runtime.activityownership.kit import ActivityPlatform, deliver_event
 from tests.runtime.activityownership.narrationkit import (
     EXPECTED_ACTIVITY_BODIES,
@@ -19,6 +18,7 @@ from tests.runtime.activityownership.narrationkit import (
     turn_input,
 )
 from tests.runtime.helpers import AGENT_ID
+from tests.support.events import make_message_event
 
 
 @pytest.mark.looptime

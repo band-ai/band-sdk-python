@@ -11,12 +11,13 @@ from band.integrations.acp.cursor import (
     DECISION_UNAUTHORIZED_MESSAGE,
 )
 from band.testing import FakeAgentTools
-from tests.adapters.cursor_acp.turns.conftest import OpenCursor, cursor_session
 from tests.adapters.cursor_acp.turns.kit import (
     LIST_DECISIONS,
+    OpenCursor,
     active_turn,
     busy_provider,
     command,
+    cursor_session,
     decision_token,
     occupy,
     select_command,

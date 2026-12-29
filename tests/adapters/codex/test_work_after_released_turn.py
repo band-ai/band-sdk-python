@@ -18,7 +18,7 @@ from tests.adapters.codex.scheduledroom import (
     RELEASED_TURN,
     ScheduledCodexRoom,
 )
-from tests.runtime.conftest import Waiting, wait_for_condition
+from tests.runtime.waiting import Waiting, wait_for_condition
 
 HELD = ["first", "second"]
 

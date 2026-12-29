@@ -24,7 +24,7 @@ from tests.adapters.codex.kit import (
     residency_of,
     send_bootstrap,
 )
-from tests.conftest import eager_tasks, requires_eager_tasks
+from tests.support.eagertasks import eager_tasks, requires_eager_tasks
 
 
 class TestRoomRetirement:

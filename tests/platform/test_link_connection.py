@@ -8,9 +8,7 @@ from unittest.mock import patch
 import pytest
 
 from band.platform.link import BandLink
-from tests.platform.conftest import (
-    cancelled_mid_await,
-)
+from tests.platform.kit import cancelled_mid_await
 from tests.signalcases import INSTALL_SIGNAL_HANDLER_CASES, INSTALL_SIGNAL_HANDLER_IDS
 
 

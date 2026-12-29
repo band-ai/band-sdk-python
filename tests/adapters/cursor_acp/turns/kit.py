@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Collection, Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from acp.schema import AllowedOutcome, ToolCallUpdate
 
-from band.adapters.cursor_acp import CursorACPAdapter, CursorTurn
+from band.adapters.cursor_acp import (
+    CursorACPAdapter,
+    CursorACPAdapterConfig,
+    CursorTurn,
+)
 from band.client.streaming import ControlMode
 from band.core.exceptions import InputNotAccepted
 from band.core.retention import RetainedRoom
@@ -24,6 +28,7 @@ from tests.integrations.acp.acp_toolkit.harness import (
     AcpSession,
     TranscriptTools,
     live_message,
+    started_acp_adapter,
 )
 from tests.integrations.acp.acp_toolkit.harness import decision_token as prompt_token
 
@@ -251,3 +256,18 @@ def refusing_turn_tasks() -> Iterator[None]:
         yield
     finally:
         loop.set_task_factory(previous)
+
+
+OpenCursor = Callable[..., Awaitable[AcpSession]]
+
+
+@asynccontextmanager
+async def cursor_session(
+    agent: FakeACPAgent, **config: Any
+) -> AsyncIterator[AcpSession]:
+    """Own the real ACP resources on the calling test's loop."""
+    adapter = CursorACPAdapter(
+        CursorACPAdapterConfig(**{"turn_settle_timeout_s": SETTLE_S, **config})
+    )
+    async with started_acp_adapter(adapter, agent) as session:
+        yield session

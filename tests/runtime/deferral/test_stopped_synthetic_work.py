@@ -7,7 +7,6 @@ from typing import Any
 
 from band.platform.link import BandLink
 from band.runtime.sessionconfig import SessionConfig
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.deferral.kit import ApprovalAdapter
 from tests.runtime.helpers import (
     AGENT_ID,
@@ -16,6 +15,7 @@ from tests.runtime.helpers import (
     run_through,
     synthetic_message,
 )
+from tests.runtime.waiting import wait_for_condition
 
 
 class TestStoppedSyntheticWork:

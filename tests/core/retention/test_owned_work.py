@@ -12,8 +12,8 @@ from band.core.retention import (
     Residency,
 )
 from tests.adapters.hold import Hold
-from tests.conftest import eager_tasks, requires_eager_tasks
 from tests.core.retention.kit import ResidenceHost
+from tests.support.eagertasks import eager_tasks, requires_eager_tasks
 
 pytestmark = pytest.mark.timeout(10)
 

@@ -12,9 +12,9 @@ from band.adapters.cursor_acp import CursorACPAdapter
 from band.core.protocols import FrameworkAdapter
 from band.preprocessing.default import DefaultPreprocessor
 from tests.adapters.claude_sdk.helpers import with_approvals
-from tests.conftest import make_message_event
 from tests.runtime.batching.kit import CONTACTS_NOTICE, offered_context, seeded_room
 from tests.runtime.helpers import AGENT_ID, ROOM_ID
+from tests.support.events import make_message_event
 
 ADAPTERS: dict[str, Callable[[], FrameworkAdapter]] = {
     "claude": lambda: ClaudeSDKAdapter(with_approvals()),

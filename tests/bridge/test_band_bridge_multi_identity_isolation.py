@@ -5,8 +5,10 @@ from __future__ import annotations
 from bridge_core.bridge import BandBridge
 from bridge_core.config import BridgeConfig
 
-from tests.bridge.conftest import FakeForwarder, make_http_agent, make_link_mock
 from tests.bridge.kit import (
+    FakeForwarder,
+    make_http_agent,
+    make_link_mock,
     make_message_event,
 )
 

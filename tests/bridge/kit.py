@@ -11,7 +11,11 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 from bridge_core.bridge import AgentRunner
-from bridge_core.config import ReconnectConfig
+from bridge_core.config import (
+    AgentConfig,
+    HTTPTarget,
+    ReconnectConfig,
+)
 from bridge_core.forwarder import Forwarder
 
 from band.client.streaming import AgentControlPayload
@@ -22,7 +26,56 @@ from band.platform.event import (
     RoomRemovedEvent,
 )
 from band.runtime.messages import PlatformMessage
-from tests.bridge.conftest import FakeForwarder, make_http_agent, make_link_mock
+
+
+class FakeForwarder:
+    """Records all forward() calls; for use in tests."""
+
+    def __init__(self) -> None:
+        self.forwarded: list[dict[str, Any]] = []
+        self.closed = False
+        self.forward_side_effect: Exception | None = None
+
+    async def forward(self, payload: dict[str, Any]) -> None:
+        if self.forward_side_effect is not None:
+            raise self.forward_side_effect
+        self.forwarded.append(payload)
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+def make_http_agent(
+    agent_id: str = "agent-1",
+    api_key: str = "key-1",
+    url: str = "https://example.com/invocations",
+) -> AgentConfig:
+    return AgentConfig(
+        agent_id=agent_id,
+        api_key=api_key,
+        target=HTTPTarget(url=url),
+    )
+
+
+def make_link_mock() -> MagicMock:
+    """Build a MagicMock BandLink with all async methods stubbed.
+
+    Used by tests that construct a BandBridge or AgentRunner without
+    a real WS connection.
+    """
+    link = MagicMock()
+    link.connect = AsyncMock()
+    link.disconnect = AsyncMock()
+    link.subscribe_room = AsyncMock()
+    link.unsubscribe_room = AsyncMock()
+    link.subscribe_agent_rooms = AsyncMock()
+    link.get_next_message = AsyncMock(return_value=None)
+    link.is_connected = True
+    link.rest = MagicMock()
+    link.rest.agent_api_chats.list_agent_chats = AsyncMock(
+        return_value=MagicMock(data=None)
+    )
+    return link
 
 
 def make_message_event(

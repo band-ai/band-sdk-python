@@ -9,7 +9,7 @@ import pytest
 from band.integrations.claude_sdk.session_manager import ClaudeSessionManager
 from tests.adapters.lifecycle.kit import workspace_still_claimed
 from tests.adapters.roompeer import CLEANUP_FAILURE
-from tests.integrations.claude_sdk.conftest import Launches
+from tests.integrations.claude_sdk.kit import Launches
 
 
 async def start(manager: ClaudeSessionManager, room_id: str) -> None:
