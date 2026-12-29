@@ -27,8 +27,12 @@ Thank you for your interest in contributing to the Band Python SDK! This documen
 3. **Install dependencies**
 
    ```bash
-   uv sync --extra dev
+   uv sync --all-packages --locked --extra dev
    ```
+
+   `--all-packages` also installs the `band-mcp` workspace member. CrewAI,
+   Parlant, Strands and NOOA need their own environments; see
+   [Dependency Conflicts](AGENTS.md#dependency-conflicts).
 
 4. **Activate the virtual environment**
 
@@ -53,6 +57,9 @@ Thank you for your interest in contributing to the Band Python SDK! This documen
    # Edit .env with your configuration
    ```
 
+   Live tests and probes read the repo-root `.env.test` instead; start from
+   `.env.test.example`.
+
 ## Development Workflow
 
 1. **Create a feature branch**
@@ -61,12 +68,10 @@ Thank you for your interest in contributing to the Band Python SDK! This documen
 
    ```bash
    git checkout main && git pull
-   git checkout -b feat/your-feature-name
-   # or
-   git checkout -b fix/your-bug-fix
+   git checkout -b feat/your-feature-name-INT-123
    ```
 
-   Use branch prefixes: `feat/`, `fix/`, `refactor/`
+   [Branch Naming](AGENTS.md#branch-naming) has the format and prefixes.
 
 2. **Make your changes**
 
@@ -76,26 +81,26 @@ Thank you for your interest in contributing to the Band Python SDK! This documen
 
    ```bash
    # Run unit tests
-   uv run pytest tests/ --ignore=tests/e2e/ -v
+   uv run --all-packages pytest tests/ --ignore=tests/e2e/ -v
 
    # Run with coverage
-   uv run pytest tests/ --ignore=tests/e2e/ --cov=src/band
+   uv run --all-packages pytest tests/ --ignore=tests/e2e/ --cov=src/band
 
    # Run a specific test
-   uv run pytest tests/ -k "test_name"
+   uv run --all-packages pytest tests/ -k "test_name"
    ```
 
 4. **Run code quality checks**
 
    ```bash
    # Linting
-   uv run ruff check .
+   uv run --all-packages ruff check .
 
-   # Formatting
-   uv run ruff format .
+   # Formatting (drop --check to apply)
+   uv run --all-packages ruff format --check .
 
    # Type checking
-   uv run pyrefly check
+   uv run --all-packages pyrefly check
    ```
 
 5. **Run pre-commit checks**
@@ -115,14 +120,20 @@ Thank you for your interest in contributing to the Band Python SDK! This documen
 
 7. **Submit a pull request**
 
-   Push your branch and open a PR against the `main` branch.
+   Push your branch and open a **draft** PR against the `main` branch. Mark it
+   ready once the [readiness review](AGENTS.md#pr-lifecycle-and-readiness-review)
+   passes.
 
 ## Code Style Guidelines
 
 ### General Rules
 
+The [Python conventions](.claude/skills/band-python-conventions/SKILL.md) and
+[test conventions](.claude/skills/band-python-test-conventions/SKILL.md) are the
+full standard. The essentials:
+
 - Always use type hints for function parameters and return types
-- Use `from __future__ import annotations` for forward references
+- Use `from __future__ import annotations` as the first import in every file
 - Use absolute imports from `band`
 - Use Pydantic for data models and validation
 - Follow existing patterns in the codebase
@@ -142,7 +153,8 @@ logger.error("Failed to connect", exc_info=True)
 
 ### Docstrings
 
-Use Google-style docstrings for public functions and classes:
+Docstrings follow PEP 257: a one-line summary first, in the imperative mood.
+Document arguments, returns and raises where they need explaining:
 
 ```python
 from band import Agent
@@ -182,7 +194,7 @@ Tests that need the real platform live in the E2E baseline, which provisions
 its own agents from `BAND_API_KEY_USER` in `.env.test`:
 
 ```bash
-E2E_TESTS_ENABLED=true uv run pytest tests/e2e/baseline/ -v -s --no-cov
+E2E_TESTS_ENABLED=true uv run --all-packages pytest tests/e2e/baseline/ -v -s --no-cov
 ```
 
 See `tests/e2e/baseline/README.md`.
@@ -232,12 +244,12 @@ PR titles are validated by CI - PRs with invalid titles will fail the check.
 
 ## Pull Request Guidelines
 
-1. Ensure all CI checks pass
-2. Update documentation if needed
+1. Open the PR as a draft; the main CI jobs start when it is marked ready
+2. Describe it in three sections: **Why**, **What** and **Scope** (the PR
+   template has them)
 3. Add tests for new functionality
 4. Keep PRs focused and atomic
-5. Reference related issues in the PR description
-6. Use proper PR title format (validated by CI)
+5. Use proper PR title format (validated by CI)
 
 ## Release Process
 
@@ -249,11 +261,13 @@ This project uses [Release Please](https://github.com/googleapis/release-please)
 
 Every merge to `main` updates a standing **release PR** (the version bump +
 CHANGELOG) that Release Please maintains; nothing publishes until a maintainer
-merges that release PR. Merging it tags the release and triggers `release.yml`,
-which publishes `band-sdk` to PyPI and dual-publishes the sandbox kit to
-Docker Hub and GHCR. The workflow definitions live in
-[`release.yml`](.github/workflows/release.yml) and
-[`band-publish.yml`](.github/workflows/band-publish.yml). Release rulesets and
+merges that release PR. [`release-gate.yml`](.github/workflows/release-gate.yml)
+blocks that merge until the nightly E2E baseline has marked `main` green.
+Merging it makes [`release.yml`](.github/workflows/release.yml) tag the release
+and dual-publish the sandbox kit to Docker Hub and GHCR; the published release
+then triggers [`band-publish.yml`](.github/workflows/band-publish.yml) and
+[`band-mcp-publish.yml`](.github/workflows/band-mcp-publish.yml), which publish
+`band-sdk` and `band-mcp` to PyPI. Release rulesets and
 environment policies are configured in GitHub; check their current state before
 changing release workflows.
 
@@ -267,8 +281,8 @@ no separate hotfix or release branch to cherry-pick between:
 2. Open a PR to `main`, get it reviewed and merged (squash) like normal — CI and
    branch protection still apply; don't bypass them.
 3. Release Please updates the standing release PR with the patch bump. To ship
-   immediately, merge that release PR right away; `release.yml` then tags and
-   publishes the patch. (Leaving it unmerged just means the fix ships with the
+   immediately, merge that release PR once the baseline gate is green; the
+   release workflows then tag and publish the patch. (Leaving it unmerged just means the fix ships with the
    next release.)
 
 Because `main` is the only long-lived branch, the hotfix and its release land on
