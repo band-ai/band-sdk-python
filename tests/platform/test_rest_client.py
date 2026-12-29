@@ -1,5 +1,5 @@
 """The generated REST client's wire behavior for optional parameters, which the
-"never pass None" rule in AGENTS.md depends on."""
+"never pass None" rule in ARCHITECTURE.md depends on."""
 
 from __future__ import annotations
 

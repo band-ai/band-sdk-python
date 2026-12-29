@@ -29,6 +29,6 @@ files have failure modes plain examples don't. Follow these:
 
 ## Rules from the root guide
 
-The root [AGENTS.md](../AGENTS.md) holds two rules that bind examples: never
+The root [AGENTS.md](../AGENTS.md#subsystem-rules) holds two rules that bind examples: never
 enable `Capability.FILES` in an example or default config, and ask the
 developer which contact strategy they want before choosing one.

@@ -1,4 +1,4 @@
-"""``AGENTS.md`` is the map agents navigate by, so what it names must exist."""
+"""``AGENTS.md`` and ``ARCHITECTURE.md`` guide agents, so what they name must exist."""
 
 from __future__ import annotations
 
@@ -8,7 +8,10 @@ import pytest
 
 from tests.paths import REPO_ROOT, SRC_ROOT
 
-AGENTS_MD = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+GUIDES = "\n".join(
+    (REPO_ROOT / guide).read_text(encoding="utf-8")
+    for guide in ("AGENTS.md", "ARCHITECTURE.md")
+)
 # Backticked paths from the repository root; placeholders and globs are not paths.
 REPO_PATH = re.compile(
     r"`((?:src|tests|packages|docker|examples|\.github|\.claude)/[\w./-]+)`"
@@ -22,7 +25,7 @@ TESTS_TREE = "tests/"
 
 def tree_entries(root: str) -> set[str]:
     """The top-level entries of the fenced tree that starts at ``root``."""
-    tree = AGENTS_MD.split(f"```\n{root}", 1)[1].split("```", 1)[0]
+    tree = GUIDES.split(f"```\n{root}", 1)[1].split("```", 1)[0]
     return {
         entry.strip().rstrip("/")
         for line in TREE_LINE.findall(tree)
@@ -35,7 +38,7 @@ def named_paths() -> set[str]:
     in_trees = {
         root + entry for root in (SRC_TREE, TESTS_TREE) for entry in tree_entries(root)
     }
-    return {*REPO_PATH.findall(AGENTS_MD), *SKILL_LINK.findall(AGENTS_MD), *in_trees}
+    return {*REPO_PATH.findall(GUIDES), *SKILL_LINK.findall(GUIDES), *in_trees}
 
 
 class TestAgentMap:

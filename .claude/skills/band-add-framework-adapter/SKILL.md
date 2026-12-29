@@ -141,7 +141,7 @@ Integration"), in this order, running the named suites after each step:
 
 ## Phase 4 — Quality bar (concrete standards)
 
-- **Constructor shape**: exactly as `AGENTS.md` "Adapter Constructor Shape"
+- **Constructor shape**: exactly as `ARCHITECTURE.md` "Adapter Constructor Shape"
   describes. In addition, a routing policy is one argument (`None | "mode" |
   handler`), not parallel booleans/callbacks that can contradict each other.
 - **No magic strings**: use `MessageType` (StrEnum) for event types; shared
