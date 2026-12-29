@@ -2,8 +2,8 @@
 
 Acts as the test *user* (the driver, not the agent under test) to set up and
 probe scenarios: create and delete rooms, send messages, manage participants.
-SDK-backed operations call the Human API client. Room deletion has no SDK
-method yet, so it uses a direct REST call (see ``delete_room``).
+SDK-backed operations call the Human API client. Operations it does not
+expose yet go through one authenticated raw-REST call (see ``_request``).
 """
 
 from __future__ import annotations
@@ -105,16 +105,10 @@ class UserOps:
     async def has_organization(self) -> bool:
         """Whether the driving user belongs to an organization.
 
-        The platform answers a user without one with ``data: null``. The
-        generated Human API has no organization operation yet, so this follows
-        the same authenticated raw-REST boundary as :meth:`delete_room`.
+        The platform answers a user without one with ``data: null``.
         """
-        wrapper = self._client._client_wrapper
-        url = f"{wrapper.get_base_url().rstrip('/')}/api/v1/me/organization"
-        async with httpx.AsyncClient(timeout=30.0) as http:
-            response = await http.get(url, headers=wrapper.get_headers())
-            response.raise_for_status()
-            return response.json()["data"] is not None
+        response = await self._request("GET", "/api/v1/me/organization")
+        return response.json()["data"] is not None
 
     async def has_contact(self, user_id: str) -> bool:
         """Check the entire paginated roster for an existing relationship."""
@@ -293,22 +287,16 @@ class UserOps:
         """Soft-delete a room.
 
         TODO: switch to the Human API SDK method once it exposes a delete-chat
-        operation. Until then call the REST endpoint directly, reusing the SDK
-        client's base URL and auth headers so credentials stay in one place.
+        operation.
         """
-        wrapper = self._client._client_wrapper
-        url = f"{wrapper.get_base_url().rstrip('/')}/api/v1/me/chats/{room_id}"
-        async with httpx.AsyncClient(timeout=30.0) as http:
-            response = await http.delete(url, headers=wrapper.get_headers())
-            response.raise_for_status()
+        await self._request("DELETE", f"/api/v1/me/chats/{room_id}")
 
     async def stop_agent(self, room_id: str) -> None:
         """Stop agents in a user-owned room through the control endpoint.
 
-        The generated Human API has not exposed control operations yet, so this
-        follows the same authenticated raw-REST boundary as :meth:`delete_room`.
+        The generated Human API has not exposed control operations yet.
         """
-        await self._post_control(f"/api/v1/me/chats/{room_id}/agents/stop")
+        await self._request("POST", f"/api/v1/me/chats/{room_id}/agents/stop")
 
     async def play_agent(self, room_id: str) -> str:
         """Resume agents in a user-owned room through the control endpoint.
@@ -316,13 +304,16 @@ class UserOps:
         Returns the platform's response body, so a replay that never arrives
         can be traced to the signal the platform says it sent.
         """
-        response = await self._post_control(f"/api/v1/me/chats/{room_id}/agents/play")
+        response = await self._request(
+            "POST", f"/api/v1/me/chats/{room_id}/agents/play"
+        )
         return response.text
 
-    async def _post_control(self, path: str) -> httpx.Response:
+    async def _request(self, method: str, path: str) -> httpx.Response:
+        """Call an endpoint the generated client lacks, with its base URL and auth."""
         wrapper = self._client._client_wrapper
         url = f"{wrapper.get_base_url().rstrip('/')}{path}"
         async with httpx.AsyncClient(timeout=30.0) as http:
-            response = await http.post(url, headers=wrapper.get_headers())
+            response = await http.request(method, url, headers=wrapper.get_headers())
             response.raise_for_status()
             return response
