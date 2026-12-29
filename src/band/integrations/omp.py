@@ -66,6 +66,7 @@ OMP_DEVICE_CONTENT_KEY = "content"
 
 OMP_FORM_APPROVE = "Approve"
 OMP_FORM_DENY = "Deny"
+OMP_SESSION_APPROVAL_SUFFIX = " for this session"
 OMP_APPROVE_OPTION_ID = "omp-approve"
 OMP_DENY_OPTION_ID = "omp-deny"
 OMP_APPROVAL_FORM_TOOL_NAME = "omp_approval_form"
@@ -200,6 +201,27 @@ def _schema_as_mapping(requested_schema: object) -> Mapping[str, object] | None:
     return None
 
 
+def _is_session_approval(choice: str) -> bool:
+    return choice.startswith(f"{OMP_FORM_APPROVE} ") and choice.endswith(
+        OMP_SESSION_APPROVAL_SUFFIX
+    )
+
+
+def is_omp_approval_choice(choices: Sequence[object]) -> bool:
+    """Whether the choices are OMP's tool approval: allow this call, or deny it.
+
+    OMP 19 may offer "Approve <tool> for this session" between the two.
+    """
+    per_call = (OMP_FORM_APPROVE, OMP_FORM_DENY)
+    match choices:
+        case [approve, deny]:
+            return (approve, deny) == per_call
+        case [approve, str(session), deny]:
+            return (approve, deny) == per_call and _is_session_approval(session)
+        case _:
+            return False
+
+
 def approve_deny_form_field(requested_schema: object) -> str | None:
     """The single Approve/Deny property name, or ``None`` if not that form."""
     schema = _schema_as_mapping(requested_schema)
@@ -214,13 +236,14 @@ def approve_deny_form_field(requested_schema: object) -> str | None:
     field_map = _schema_as_mapping(field_schema)
     if field_map is None:
         return None
-    if field_map.get("enum") != [OMP_FORM_APPROVE, OMP_FORM_DENY]:
+    choices = field_map.get("enum")
+    if not isinstance(choices, list) or not is_omp_approval_choice(choices):
         return None
     return field_name
 
 
 def is_omp_approve_deny_form(requested_schema: object) -> bool:
-    """True when ``requested_schema`` is exactly an Approve/Deny enum form."""
+    """True when ``requested_schema`` is OMP's Approve/Deny enum form."""
     return approve_deny_form_field(requested_schema) is not None
 
 
