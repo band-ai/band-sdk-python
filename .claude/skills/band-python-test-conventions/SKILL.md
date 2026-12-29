@@ -230,7 +230,7 @@ test claims to prove.
   share mechanics and named assertions; they must not choose a scenario's
   expected outcome, branch on scenario names, or hide its sequence.
 - Do not create a runtime subclass for each payload, event, callback, or
-  expected response. Drive simple inputs and callbacks explicitly in the test.
+  expected response. Drive simple cases with real data and explicit callbacks in the test.
   Retain stateful doubles only for external behavior the test needs.
 - Test mapping and validation at their owning function with real inputs. Test
   protocol, task context, ordering, and lifecycle with the real interacting

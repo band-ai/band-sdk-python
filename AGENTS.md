@@ -46,8 +46,8 @@ Markdown documentation is forbidden unless the developer explicitly asks for
 it (for example a README). Do not create a `docs/` tree at any depth, coverage
 maps, design notes, HOWTOs, suite guides, or other explanatory `.md` files on
 your own. Put coverage and intent in tests or in the code that owns the
-behavior; keep agent guidance in `AGENTS.md` / skill `SKILL.md` files under
-`.claude/skills/`. Keep task plans in scratch files outside the repository,
+behavior; keep agent guidance in the `AGENTS.md` files (root, `tests/`, `examples/`),
+`ARCHITECTURE.md`, and skill files under `.claude/skills/`. Keep task plans in scratch files outside the repository,
 following the planning skill.
 
 ## Core Features
@@ -116,8 +116,9 @@ explicit user approval.
 [ARCHITECTURE.md](ARCHITECTURE.md) holds the rules of each subsystem: platform
 tools, turn outcome, adapter constructor shape, feature flags, the REST client,
 room retention, WebSocket events, contact events, the MCP engine, OpenCode and
-ACP. Read a subsystem's section before changing it. Two of its rules bind every
-session:
+ACP. Read a subsystem's section before changing it or calling into it: an
+adapter edit touches turn outcome, constructor shape and feature flags, and any
+`link.rest` call touches the REST client. Two of its rules bind every session:
 
 `Capability.FILES` gates the file tools, but the platform's room-file
 storage is an **on-prem-only deployment flag, off everywhere on SaaS today** —

@@ -731,7 +731,7 @@ BAND_E2E_LANE=crewai E2E_TESTS_ENABLED=true \
 
 **CI** (`.github/workflows/e2e.yml`) lists no adapters: a `lanes` job emits the
 partition from `ci_lanes()` as `[{lane, extra}, …]` and the `e2e` job fans one job
-per lane (`uv sync --all-packages --locked --extra <extra>` + `BAND_E2E_LANE=<lane>`), running each lane's
+per lane (`uv sync --extra <extra>` + `BAND_E2E_LANE=<lane>`), running each lane's
 setup steps gated on its `matrix.lane` id. Manual dispatch also takes a `lane` input
 (a dropdown, default `all`) validated against the registry, to run one lane on demand.
 Adding an adapter to an existing lane needs no YAML edit. Coverage is the union of

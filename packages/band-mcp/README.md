@@ -545,7 +545,7 @@ uv run pre-commit install
 ```
 
 Credentials for local runs come from the repo-root `.env.test` (see the SDK's
-`CLAUDE.md` for the full variable list), not a `band-mcp`-local `.env` file.
+`AGENTS.md` for the platform and provider variables), not a `band-mcp`-local `.env` file.
 
 ### Pre-Commit Hooks
 

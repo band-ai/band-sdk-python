@@ -262,7 +262,8 @@ This project uses [Release Please](https://github.com/googleapis/release-please)
 Every merge to `main` updates a standing **release PR** (the version bump +
 CHANGELOG) that Release Please maintains; nothing publishes until a maintainer
 merges that release PR. [`release-gate.yml`](.github/workflows/release-gate.yml)
-blocks that merge until the nightly E2E baseline has marked `main` green.
+reports on it whether the nightly E2E baseline has marked `main` green; merge it
+only when that check is green.
 Merging it makes [`release.yml`](.github/workflows/release.yml) tag the release
 and dual-publish the sandbox kit to Docker Hub and GHCR; the published release
 then triggers [`band-publish.yml`](.github/workflows/band-publish.yml) and

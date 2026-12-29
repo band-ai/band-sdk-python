@@ -44,7 +44,7 @@ Legend: **E** = easy/core (this PR), **M** = medium (this PR, needs care),
 
 | Band requirement | SDK feature that satisfies it | Effort | Notes / pitfalls |
 |---|---|---|---|
-| Reply to a room message | … | E | Plain assistant text is NOT auto-delivered; the model replies via `band_send_message`, the adapter relays final text only through `relay_reply` and posts its own messages with `send_notice` (`AGENTS.md` → "Turn Outcome") |
+| Reply to a room message | … | E | Plain assistant text is NOT auto-delivered; the model replies via `band_send_message`, the adapter relays final text only through `relay_reply` and posts its own messages with `send_notice` (`ARCHITECTURE.md` → "Turn Outcome") |
 | System prompt / `custom_section` | … | E | Use `render_system_prompt(...)`; own the prompt contract |
 | Model selection | … | E | Verify whether the SDK requires a model; use `core/defaultmodels.py` for shared defaults, or `None` only when the framework supports its own default |
 | Expose Band platform tools | … | E | Bridge from `tools.get_openai_tool_schemas(...)` + `filter_tool_schemas` |

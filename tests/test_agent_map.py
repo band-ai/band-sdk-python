@@ -1,4 +1,4 @@
-"""``AGENTS.md`` and ``ARCHITECTURE.md`` guide agents, so what they name must exist."""
+"""The guides agents navigate by must name only what exists."""
 
 from __future__ import annotations
 
@@ -10,13 +10,19 @@ from tests.paths import REPO_ROOT, SRC_ROOT
 
 GUIDES = "\n".join(
     (REPO_ROOT / guide).read_text(encoding="utf-8")
-    for guide in ("AGENTS.md", "ARCHITECTURE.md")
+    for guide in (
+        "AGENTS.md",
+        "ARCHITECTURE.md",
+        "tests/AGENTS.md",
+        "examples/AGENTS.md",
+    )
 )
 # Backticked paths from the repository root; placeholders and globs are not paths.
 REPO_PATH = re.compile(
     r"`((?:src|tests|packages|docker|examples|\.github|\.claude)/[\w./-]+)`"
 )
-SKILL_LINK = re.compile(r"\]\((\.claude/[^)#]+)")
+# A nested guide reaches the skills through ``../``.
+SKILL_LINK = re.compile(r"\]\((?:\.\./)?(\.claude/[^)#]+)")
 # One tree line may name several siblings: ``├── bridge/, release/  # ...``.
 TREE_LINE = re.compile(r"^[├└]── ([^#\n]+)", re.MULTILINE)
 SRC_TREE = "src/band/"

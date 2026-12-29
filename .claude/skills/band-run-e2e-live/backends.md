@@ -32,7 +32,9 @@ Locally, do the equivalent:
   version `setup-copilot.sh` pins (into a scratch `npm --prefix`, pointed at with
   `COPILOT_COMMAND`, to leave your own `copilot` alone). cursor_acp needs the `agent` CLI plus
   `CURSOR_API_KEY` (CI) or a local `agent login`; omp_acp needs Bun ≥ `OMP_MIN_BUN`, a
-  working `omp`, and a provider key for `OMP_MODEL`.
+  working `omp`, and a provider key for `OMP_MODEL`. The native `omp` adapter
+  (`Dep.OMP_NATIVE`) also needs the `band-sdk[omp]` extra and a working
+  `omp --mode rpc`.
 - The backends lane also runs the editor-facing ACP path
   (`tests/integrations/acp/test_e2e_codex_acp.py`, against the installed `codex-acp`)
   after the baseline run.
@@ -42,7 +44,7 @@ Locally, do the equivalent:
   from tests.e2e.baseline.settings import BaselineSettings
   from tests.e2e.baseline.toolkit.deps import Dep, requirement_reason
   s = BaselineSettings()
-  for d in (Dep.CODEX_CLI, Dep.CODEX_CWD, Dep.COPILOT_CLI, Dep.CURSOR_CLI, Dep.OMP):
+  for d in (Dep.CODEX_CLI, Dep.CODEX_CWD, Dep.COPILOT_CLI, Dep.CURSOR_CLI, Dep.OMP, Dep.OMP_NATIVE):
       r = requirement_reason(d, s); print(d.value, 'OK' if r is None else f'MISSING -> {r}')
   "
   ```
