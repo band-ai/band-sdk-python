@@ -1,4 +1,4 @@
-"""Guards for the opt-in suite gates (``tests/conftest.py``'s ``GATED_MARKERS``).
+"""Guards for the opt-in suite gates (``GATED_MARKERS`` in ``tests/support/suitegates.py``).
 
 Two failure modes are pinned here because both would bite *inside a pytest
 collection hook*, killing entire runs instead of failing one test:
