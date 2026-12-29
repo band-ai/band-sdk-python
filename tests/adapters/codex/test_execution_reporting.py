@@ -13,16 +13,16 @@ from band.runtime.custom_tools import CustomToolDef
 from band.testing import (
     events_of_type,
 )
-from tests.adapters.codex.kit import (
-    ToolSchemaFakeTools,
-    send_bootstrap,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     event_request,
     make_codex_adapter,
     tool_call_request,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    ToolSchemaFakeTools,
+    send_bootstrap,
 )
 
 

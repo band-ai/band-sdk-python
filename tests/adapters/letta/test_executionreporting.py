@@ -17,7 +17,7 @@ from band.runtime.tools import BandTool
 from band.testing import FakeAgentTools
 from tests.adapters.audiences import ROOM_MEMBERS
 from tests.adapters.letta.kit import reported_tool_names
-from tests.adapters.lettakit import (
+from tests.adapters.letta.lettakit import (
     make_assistant_message,
     make_grouped_call_message,
     make_grouped_return_message,

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from tests.adapters.codex.codexturns import turn_completed
 from tests.adapters.codex.kit import run_codex_turn
-from tests.adapters.codexturns import turn_completed
 
 
 class TestInterruptedTurnOutcome:

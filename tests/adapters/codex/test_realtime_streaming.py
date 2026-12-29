@@ -10,12 +10,7 @@ from band.adapters.codex import CodexAdapterConfig
 from band.core.types import MessageType
 from band.integrations.codex.types import CodexMetadataKey, CodexNotificationMethod
 from band.testing import events_of_type
-from tests.adapters.codex.kit import (
-    ROOM_ID,
-    ToolSchemaFakeTools,
-    send_bootstrap,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FIRST_THREAD_ID,
     FakeCodexClient,
     agent_message_completed,
@@ -24,6 +19,11 @@ from tests.adapters.codexturns import (
     event_notification,
     make_codex_adapter,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    ROOM_ID,
+    ToolSchemaFakeTools,
+    send_bootstrap,
 )
 
 # The room, thread and turn every streamed delta of the first turn names.

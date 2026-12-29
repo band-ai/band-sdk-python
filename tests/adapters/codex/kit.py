@@ -43,7 +43,7 @@ from band.integrations.codex.types import (
 from band.runtime.decisions import DecisionRegistry
 from band.runtime.tools import BandTool
 from band.testing import FakeAgentTools
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FIRST_THREAD_ID,
     FakeCodexClient,
     await_released_turn,

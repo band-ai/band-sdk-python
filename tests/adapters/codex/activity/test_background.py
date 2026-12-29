@@ -16,13 +16,13 @@ from tests.adapters.codex.activity.kit import (
     item_started,
 )
 from tests.adapters.codex.activity.nativecommands import CommandClient
-from tests.adapters.codex.kit import ROOM_ID, agent_input
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FIRST_THREAD_ID,
     make_codex_adapter,
     tool_call_request,
     turn_completed,
 )
+from tests.adapters.codex.kit import ROOM_ID, agent_input
 from tests.adapters.waiting import until
 from tests.runtime.activityownership.kit import ActivityPlatform
 from tests.runtime.helpers import ALICE

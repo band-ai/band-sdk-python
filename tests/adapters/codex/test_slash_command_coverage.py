@@ -12,6 +12,13 @@ from band.adapters.codex.commands import HELP_TEXT
 from band.converters.codex import CODEX_RESUME_RECORD
 from band.integrations.codex.types import CodexRequestMethod, CodexSessionState
 from band.testing import reported_failures
+from tests.adapters.codex.codexturns import (
+    FIRST_THREAD_ID,
+    FakeCodexClient,
+    event_notification,
+    make_codex_adapter,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     NOTICE_REJECTED,
     REPLAYED,
@@ -26,13 +33,6 @@ from tests.adapters.codex.kit import (
     replayed_history,
     send_bootstrap,
     stored,
-)
-from tests.adapters.codexturns import (
-    FIRST_THREAD_ID,
-    FakeCodexClient,
-    event_notification,
-    make_codex_adapter,
-    turn_completed,
 )
 from tests.adapters.dispatch import deliver_message
 

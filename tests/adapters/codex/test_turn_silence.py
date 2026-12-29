@@ -14,6 +14,12 @@ from band.core.turn_lifecycle import BACKEND_CANCEL_TIMEOUT_SECONDS
 from band.integrations.codex.types import CodexRequestMethod
 from band.runtime.custom_tools import declares_turn_effect
 from band.runtime.tools import TurnEffect
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    final_text,
+    tool_call_request,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     ACCEPTED,
     PATIENT_APPROVAL_S,
@@ -43,12 +49,6 @@ from tests.adapters.codex.timedturn import (
     failures,
     past_its_total,
     running_turn,
-)
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    final_text,
-    tool_call_request,
-    turn_completed,
 )
 
 SILENT_ROOM = "room-silent"

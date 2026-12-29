@@ -9,16 +9,16 @@ from band.core.protocols import TurnResultAlreadyReported
 from band.core.types import Emit
 from band.runtime.tools import BandTool
 from band.testing import events_of_type
-from tests.adapters.codex.kit import (
-    ToolSchemaFakeTools,
-    run_codex_turn,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     agent_message_completed,
     agent_message_delta,
     agent_message_started,
     tool_call_request,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    ToolSchemaFakeTools,
+    run_codex_turn,
 )
 
 

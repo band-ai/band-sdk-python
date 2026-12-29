@@ -7,12 +7,12 @@ from band.integrations.codex.types import CodexRequestMethod
 from band.platform.event import ReconnectedEvent
 from band.runtime.execution import ExecutionContext
 from band.runtime.tools import BandTool
-from tests.adapters.codex.kit import answered_turn, approval_tokens_from_chat
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     tool_call_request,
     turn_completed,
 )
+from tests.adapters.codex.kit import answered_turn, approval_tokens_from_chat
 from tests.adapters.lifecycle.runtime import ReplyingPlatform
 from tests.runtime.conftest import Waiting, wait_for_condition
 

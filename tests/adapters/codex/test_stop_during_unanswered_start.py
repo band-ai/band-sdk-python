@@ -12,6 +12,12 @@ from band.client.streaming import ControlMode
 from band.integrations.codex.types import CodexRequestMethod, CodexSessionState
 from band.runtime.tools import BandTool
 from band.testing import reported_failures
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    make_codex_adapter,
+    tool_call_request,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     ROOM_ID,
     CodexRoom,
@@ -19,12 +25,6 @@ from tests.adapters.codex.kit import (
     UnansweredRequestClient,
     answered_turn,
     send_bootstrap,
-)
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    make_codex_adapter,
-    tool_call_request,
-    turn_completed,
 )
 from tests.adapters.waiting import spin, until
 from tests.toolkit.tasks import background

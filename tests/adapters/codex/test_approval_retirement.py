@@ -9,6 +9,12 @@ import pytest
 
 from band.adapters.codex import CodexAdapter, CodexCommand
 from band.integrations.codex.types import CodexApprovalMethod
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    await_released_turn,
+    event_request,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     ACCEPTED,
     PATIENT_APPROVAL_S,
@@ -18,12 +24,6 @@ from tests.adapters.codex.kit import (
     requested_approval_token,
     residency_of,
     send_bootstrap,
-)
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    await_released_turn,
-    event_request,
-    turn_completed,
 )
 
 

@@ -11,8 +11,8 @@ from band.adapters.codex import CodexAdapter
 from band.core.protocols import FAILURE_CODE_TIMEOUT
 from band.integrations.codex.types import CodexSessionState
 from band.testing import FakeAgentTools, reported_failures
+from tests.adapters.codex.codexturns import FIRST_THREAD_ID
 from tests.adapters.codex.kit import ROOM_ID, send_bootstrap
-from tests.adapters.codexturns import FIRST_THREAD_ID
 
 # How far from a limit the virtual clock is read, on either side of it.
 MARGIN_S = 1.0

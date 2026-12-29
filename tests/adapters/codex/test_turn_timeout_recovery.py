@@ -9,13 +9,13 @@ from band.core.protocols import FAILURE_CODE_TIMEOUT, TurnResultAlreadyReported
 from band.integrations.codex.types import CodexRequestMethod
 from band.runtime.tools import BandTool
 from band.testing import reported_failures
-from tests.adapters.codex.kit import ROOM_ID, CodexRoom, CountingCloseClient
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FIRST_THREAD_ID,
     make_codex_adapter,
     tool_call_request,
     turn_completed,
 )
+from tests.adapters.codex.kit import ROOM_ID, CodexRoom, CountingCloseClient
 
 
 class TestTurnTimeoutRecovery:

@@ -9,7 +9,7 @@ import pytest
 from band.core.protocols import TurnResultAlreadyReported
 from band.runtime.tools import BandTool
 from band.testing import MISSING_REPLY_FAILURE, failure_reports
-from tests.adapters.lettakit import (
+from tests.adapters.letta.lettakit import (
     make_letta_message,
     make_letta_response,
     ready_letta_adapter,

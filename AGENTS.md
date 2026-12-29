@@ -306,6 +306,13 @@ non-package code is never collected by CI's bare
 `uv run --all-packages pytest`; address the code under test through an anchor in
 `tests/paths.py` instead.
 
+A framework's tests live under its source name: `tests/adapters/<name>/` and
+`tests/integrations/<name>/`, with concerns as subpackages (`crewai/turnend/`)
+rather than sibling directories. A package-wide `importorskip` belongs only in
+a subpackage whose every test needs the real dependency
+(`tests/integrations/crewai/native/`); higher up, it silently skips the mocked
+tests in the `dev` job.
+
 **One test class per file, one concern per class.** Each `test_*.py` holds
 exactly one `class Test...` named for the behavior it covers — no
 module-level test functions and no helper classes beside it. When a suite

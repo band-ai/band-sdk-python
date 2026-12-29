@@ -11,13 +11,13 @@ from band.client.streaming import ControlMode
 from band.platform.event import ReconnectedEvent
 from band.runtime.control import apply_control
 from tests.adapters.codex.activity.kit import LIST_FILES, item_completed, item_started
+from tests.adapters.codex.codexturns import FakeCodexClient, await_released_turn
 from tests.adapters.codex.kit import answered_turn
 from tests.adapters.codex.scheduledroom import (
     HELD_TURNS,
     RELEASED_TURN,
     ScheduledCodexRoom,
 )
-from tests.adapters.codexturns import FakeCodexClient, await_released_turn
 from tests.runtime.conftest import Waiting, wait_for_condition
 
 HELD = ["first", "second"]

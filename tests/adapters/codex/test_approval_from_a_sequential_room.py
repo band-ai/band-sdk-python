@@ -10,6 +10,11 @@ from band.adapters.codex import CodexCommand
 from band.client.streaming import ControlMode
 from band.core.exceptions import InputNotAccepted
 from band.integrations.codex.types import CodexApprovalMethod, CodexRequestMethod
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    event_request,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     ACCEPTED,
     DECLINED,
@@ -19,11 +24,6 @@ from tests.adapters.codex.kit import (
     ToolSchemaFakeTools,
     make_platform_message,
     parked_on_approval,
-)
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    event_request,
-    turn_completed,
 )
 
 

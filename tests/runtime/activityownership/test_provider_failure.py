@@ -26,14 +26,14 @@ from tests.adapters.claude_sdk.activity.kit import (
 from tests.adapters.claude_sdk.fakecli import scripted_claude
 from tests.adapters.codex.activity.kit import LIST_FILES, item_started
 from tests.adapters.codex.activity.nativecommands import CommandClient
-from tests.adapters.codex.kit import agent_input
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     event_notification,
     make_codex_adapter,
     tool_call_request,
     turn_completed,
 )
+from tests.adapters.codex.kit import agent_input
 from tests.adapters.hold import Hold
 from tests.baseline.decisions import ModelDecision
 from tests.conftest import make_message_event

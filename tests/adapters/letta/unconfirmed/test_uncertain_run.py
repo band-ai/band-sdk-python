@@ -7,17 +7,17 @@ import pytest
 from band.core.protocols import TurnResultAlreadyReported
 from band.core.turn_lifecycle import PROVIDER_UNAVAILABLE_MESSAGE
 from band.testing import failure_reports
+from tests.adapters.letta.lettakit import (
+    LettaStream,
+    make_assistant_message,
+    make_stop_reason_message,
+)
 from tests.adapters.letta.unconfirmed.kit import (
     MODES,
     StreamingMode,
     adapter_over_recording_server,
     new_tools,
     refused_as_unavailable,
-)
-from tests.adapters.lettakit import (
-    LettaStream,
-    make_assistant_message,
-    make_stop_reason_message,
 )
 from tests.framework_conformance.turnprobes import ROOM_ID, turn_input
 

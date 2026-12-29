@@ -17,7 +17,7 @@ from tests.runtime.helpers import ROOM_ID
 
 async def run_letta(inp: AgentInput, final_text: str) -> str:
     pytest.importorskip("letta_client")
-    from tests.adapters.lettakit import (  # noqa: PLC0415 -- letta extra, absent from some lane venvs
+    from tests.adapters.letta.lettakit import (  # noqa: PLC0415 -- letta extra, absent from some lane venvs
         make_mock_agent,
         ready_letta_adapter,
         scripted_letta_turn,

@@ -20,6 +20,12 @@ from band.core.types import FeatureKwargs
 from band.platform.link import BandLink
 from band.runtime.execution import ExecutionContext
 from band.runtime.sessionconfig import SessionConfig
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    make_codex_adapter,
+    patch_codex_client,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (  # noqa: F401
     ALICE,
     HELD_ROOM,
@@ -41,12 +47,6 @@ from tests.adapters.codex.kit import (  # noqa: F401
 )
 from tests.adapters.codex.scheduledroom import ScheduledCodexRoom
 from tests.adapters.codex.seedtransport import SeedTransport
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    make_codex_adapter,
-    patch_codex_client,
-    turn_completed,
-)
 from tests.adapters.lifecycle.runtime import ReplyingPlatform
 from tests.runtime.helpers import (
     AGENT_ID,

@@ -15,7 +15,7 @@ from band.runtime.tools import BandTool
 from band.testing import MISSING_REPLY_FAILURE, FakeAgentTools, failure_reports
 from tests.adapters.audiences import ROOM_MEMBERS
 from tests.adapters.letta.kit import sent_contents
-from tests.adapters.lettakit import (
+from tests.adapters.letta.lettakit import (
     call_id,
     make_assistant_message,
     make_letta_response,

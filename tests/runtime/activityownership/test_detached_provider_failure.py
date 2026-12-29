@@ -20,12 +20,12 @@ from band.platform.event import PlatformEvent
 from band.runtime.execution import ExecutionContext
 from band.runtime.sessionconfig import SessionConfig
 from band.runtime.tools.agent import AgentTools
-from tests.adapters.codex.kit import parked_on_approval
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     event_notification,
     make_codex_adapter,
 )
+from tests.adapters.codex.kit import parked_on_approval
 from tests.adapters.hold import Hold
 from tests.conftest import make_message_event
 from tests.platform.settlement.kit import link_over

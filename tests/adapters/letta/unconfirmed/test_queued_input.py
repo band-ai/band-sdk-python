@@ -5,12 +5,12 @@ from __future__ import annotations
 import pytest
 
 from band.platform.link import BandLink
+from tests.adapters.letta.lettakit import LettaStream, make_assistant_message
 from tests.adapters.letta.unconfirmed.kit import (
     MODES,
     StreamingMode,
     adapter_over_recording_server,
 )
-from tests.adapters.lettakit import LettaStream, make_assistant_message
 from tests.runtime.conftest import wait_for_condition
 from tests.runtime.helpers import (
     AGENT_ID,

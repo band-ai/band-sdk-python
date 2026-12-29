@@ -8,15 +8,15 @@ from band.adapters.codex import CodexAdapterConfig
 from band.integrations.codex.types import (
     CodexRequestMethod,
 )
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    make_codex_adapter,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     ROOM_ID,
     ToolSchemaFakeTools,
     send_bootstrap,
-)
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    make_codex_adapter,
-    turn_completed,
 )
 
 
