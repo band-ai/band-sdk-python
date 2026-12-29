@@ -1,34 +1,30 @@
-# Review two API proposals with Devin Local and Band
+# Work with Band from Devin CLI and Desktop
 
-Two Devin Local conversations ask the same Anthropic agent for an API review.
-Each starts with a deliberate mistake, receives a correction, and resumes the
-conversation to send a revision. Each run uses a fresh review ID.
+Use Band to ask a teammate or another agent for feedback while Devin works
+on your code. **Start with Devin Local and MCP** if you want to keep your
+current coding conversation. Choose Band as a separate Desktop agent if you
+want a dedicated review conversation.
 
-| Command | Draft | What the reviewer requires | How feedback reaches Devin |
-| --- | --- | --- | --- |
-| `run.py native` | Oversized upload returns 500 | HTTP 413 | The Band plugin sends through MCP. Python reads the reviewer's text from room history and passes it to Devin. |
-| `run.py acp` | Rate limiting returns 503 | HTTP 429 and a Retry-After header | Python acts as the editor, sends Devin's draft to the Band ACP server over stdio and returns the streamed review to Devin. |
+| What you want to do | Where to start | How you get the reply |
+| --- | --- | --- |
+| Ask a Band teammate from your terminal | [Devin CLI](#use-devin-cli) | Read the reply in your Band room |
+| Ask from your editor while Devin Local works on a change | [Devin Desktop](#use-devin-desktop) | Read the reply in the same Band room |
+| Have Devin send a draft, read feedback and revise it | [Run the two-turn example](#run-the-two-turn-example) | The Python runner passes the review back to Devin |
+| Talk directly to the sample reviewer in Desktop | [Band as a custom ACP agent](#use-band-as-a-custom-agent-in-desktop) | The reply appears in the Band conversation in Desktop |
 
-Both routes use `devin -p` followed by `devin --continue` in separate temporary
-workspaces. Each asks before **each Devin turn**. Run one route at a time to
-pace a free account. Completing both takes four Devin turns and normally four
-Anthropic reviews. Provider usage may incur charges. There is no automatic
-retry of model prompts.
+These instructions use a local macOS workspace. You don't need a Devin SaaS
+API token. For Windows with Remote SSH, first confirm where Devin launches
+tools, which host has the credentials and whether that host can reach Band.
+The macOS commands below haven't been validated in that setup.
 
-This example uses the local CLI on macOS. It needs no Devin SaaS REST token.
-The ACP client exercises the server protocol directly. It does not drive the
-Desktop UI or establish Windows or Remote SSH compatibility.
+## Connect Devin Local to Band once
 
-## Prepare a private test environment
+The Model Context Protocol (MCP) lets Devin call Band tools to look up room
+participants and send messages. [Devin CLI and Desktop share MCP configuration](https://docs.devin.ai/desktop/devin-local/customizations)
+when they run under the same user on the same machine.
 
-Use Python 3.11+, a current `uv` with `uvx --env-file`, and a signed-in
-[Devin Local](https://docs.devin.ai/desktop/devin-local/overview) CLI on
-`PATH`. Check `devin auth status`, `devin plugins install --help` and
-`uvx --help`. The scripts pin Band SDK and MCP to 9.3.2. Use a dedicated
-test account or profile without unrelated global tools or hooks.
-
-If the macOS Desktop app bundles the CLI but your shell cannot find it,
-check the installed path before adding it to each terminal's PATH.
+If your shell can't find `devin` but you installed Desktop on macOS, check
+for the bundled CLI. Run this in each terminal that needs it.
 
 ```sh
 bin="/Applications/Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin"
@@ -36,125 +32,238 @@ if [ -x "$bin/devin" ]; then export PATH="$bin:$PATH"; fi
 devin auth status
 ```
 
-1. Register three **separate** Band agents in the same environment. Give the
-   reviewer and the ACP bridge distinct agent IDs and keys. For the native
-   plugin, create a third agent and a dedicated room with just that agent,
-   the reviewer and you. Make sure the ACP bridge can invite the reviewer.
-   Keep the reviewer out of other rooms to avoid unintended inference.
-2. Set `BAND_REST_URL`, `BAND_WS_URL` and `ANTHROPIC_API_KEY` in the checkout's
-   root `.env.test`. Optionally set `E2E_ANTHROPIC_MODEL`. The example uses
-   manually registered agents and needs no Band user key.
-3. From the checkout root create a private working directory **outside Git**.
-   Use the same values for `DEMO` and `EXAMPLE` in each terminal.
+1. Sign in to Devin. Install [uv](https://docs.astral.sh/uv/getting-started/installation/)
+   with support for `uvx --env-file`. Check `devin auth status` and `uvx --help`.
+2. [Create a remote agent in Band](https://docs.band.ai/getting-started/connect-remote-agent#step-2-create-a-remote-agent-in-band)
+   to represent Devin. Save its **agent API key** when shown. Messages will
+   come from this identity. You don't need a Band user key or an Anthropic key
+   to contact an existing teammate.
+3. Create a private Band room. Add the Devin agent and the person or agent
+   you want to consult. In [Band Desktop](https://docs.band.ai/band-desktop/rooms),
+   open the room actions menu and choose **Copy room id**.
+4. Create a private folder outside your checkout. Use the same `DEMO` path
+   in each terminal. Choose a fresh folder if this one is already in use.
 
 ```sh
 umask 077
-EXAMPLE="$PWD/examples/devin"
-DEMO="$(mktemp -d)"
-echo "$DEMO"
-cp -R "$EXAMPLE/plugin" "$DEMO/plugin"
-cd "$DEMO"
+DEMO="$HOME/.config/band/devin-review"
+mkdir -p "$DEMO"
+devin mcp list
+devin plugins list
 ```
 
-Create `$DEMO/agent_config.yaml` with the two SDK identities.
+If you already see a `band` server or plugin, check its room and credentials
+before proceeding. Use only one registration named `band` per profile.
+
+Save these values in `$DEMO/mcp.env`. Replace the placeholders with the agent
+key and room ID. Keep this file out of Git and never paste the key into Devin.
+
+```dotenv
+BAND_AGENT_KEY=YOUR_DEVIN_AGENT_KEY
+BAND_BASE_URL=https://app.band.ai
+BAND_MCP_ROOM_ID=YOUR_ROOM_ID
+```
+
+Register the server from your terminal. The first scope makes it available
+across your projects, including the example's temporary workspaces.
+The second tells Band to act as the agent. The room ID limits where it sends.
+
+```sh
+chmod 600 "$DEMO/mcp.env"
+devin mcp add --scope user band -- uvx --env-file "$DEMO/mcp.env" band-mcp==9.3.2 --scope agent
+devin mcp get band
+```
+
+Check that the command shown uses the absolute path to your private file.
+Registration alone doesn't verify the key. Try the read-only request below
+before sending a message. If your organization restricts MCP servers, ask
+your administrator to allow Band.
+
+## Use Devin CLI
+
+Run `devin` in your project and ask:
+
+> Use Band to list the participants in the configured room. Don't send anything.
+
+Check that you see the intended reviewer. Then try a real handoff. For
+example, before changing an upload endpoint, replace `@api-reviewer` with
+the handle from the roster:
+
+> Send @api-reviewer this question once in Band. “Our upload endpoint returns
+> 500 for a file over 10 MB. Which status should we return, and which boundary
+> cases should we test?” Share only that question. Wait before editing code.
+
+A send confirmation means the message reached Band. **Devin Local doesn't
+automatically receive replies through this MCP server.** Open the Band room,
+read the review, and bring the relevant feedback back to the same Devin
+conversation. For example:
+
+> The reviewer recommends HTTP 413 above 10 MB. Update the handler and add
+> tests at the exact limit and one byte above it. Run those tests and show
+> me the diff.
+
+Review the diff, then ask Devin to send the reviewer a short summary of the
+change and test results. Approve only information you intend to share.
+
+## Use Devin Desktop
+
+1. Open your project. In the Agents window, open **Customize → MCPs → This
+   computer**. Refresh the list and confirm `band` is enabled.
+2. Start a new conversation and choose **Devin Local** in the bottom-right
+   agent selector. Try the same participant check and review request as in
+   the CLI. Review the tool permissions when prompted.
+3. Keep working in that tab. When the reviewer answers in Band, bring the
+   relevant feedback into the tab and ask Devin to update the code and tests.
+
+For example, during a pull request review, ask Devin to summarize the failing
+test locally. Select the details you can share, ask Devin to send only those
+to a Band specialist, then use their diagnosis to guide the next test run.
+
+### When would I install the plugin?
+
+Use the [plugin](plugin/) if your team distributes Devin integrations as
+installable packages. Direct MCP registration above needs neither file.
+
+| File | Purpose |
+| --- | --- |
+| [plugin.json](plugin/.devin-plugin/plugin.json) | Gives the package its name, version and description so Devin can install it. |
+| [.mcp.json](plugin/.mcp.json) | Tells Devin how to launch the same Band MCP server and where to find the key file. |
+
+To use this **instead of direct registration**, copy `examples/devin/plugin`
+from the SDK checkout to `$DEMO/plugin`. Edit the copy of `.mcp.json` to use
+the absolute path to `$DEMO/mcp.env`. Install and inspect the package:
+
+```sh
+devin plugins install --local "$DEMO/plugin"
+devin plugins info band
+```
+
+Both options provide the same tools. No custom skill or slash command is required.
+
+## Run the two-turn example
+
+The [sample reviewer](reviewer.py) handles two specific API questions marked
+with a review ID. Use your own Band teammate for open-ended work.
+Each route asks before each of two Devin turns and normally
+uses two Anthropic reviews. Usage may incur charges. Run one route at a
+time on a limited plan. Press Enter at a confirmation prompt to stop.
+
+| Route | Band identities you need | What happens |
+| --- | --- | --- |
+| `native` | Devin MCP agent and reviewer | Devin sends an upload proposal. Python reads the matching reply from Band room history and resumes Devin to fix HTTP 500 to 413. |
+| `acp` | ACP bridge and reviewer | A Python client sends Devin's rate-limit proposal to the Band server over the Agent Client Protocol (ACP). The reviewer requests HTTP 429 and a `Retry-After` header. |
+
+Use three distinct agents if running both routes. The reviewer can serve
+both rooms. For ACP alone, skip MCP registration and create the private
+folder above. The ACP bridge must be able to create rooms and invite the
+reviewer. The scripted ACP route runs without opening Desktop.
+
+1. Use Python 3.11+ and a checkout of this SDK. In the checkout root, set
+   `ANTHROPIC_API_KEY` in the ignored `.env.test` file. Optionally set
+   `E2E_ANTHROPIC_MODEL`. For a private Band deployment, set `BAND_REST_URL`
+   and `BAND_WS_URL` there and use the same REST URL for `BAND_BASE_URL` in
+   `mcp.env`.
+2. Create a dedicated Band reviewer. For `native`, invite it to the room
+   in `mcp.env`. For `acp`, create a separate bridge identity. Save their
+   credentials in `$DEMO/agent_config.yaml`. Restrict the file to your user
+   with `chmod 600 "$DEMO/agent_config.yaml"`. Omit `devin_acp` for MCP alone.
 
 ```yaml
 devin_reviewer:
   agent_id: "REVIEWER_ID"
   api_key: "REVIEWER_KEY"
 devin_acp:
-  agent_id: "ACP_ID"
-  api_key: "ACP_KEY"
+  agent_id: "BRIDGE_ID"
+  api_key: "BRIDGE_KEY"
 ```
 
-For the native route, create `$DEMO/mcp.env` with only these values.
-Use the same REST base URL as in `.env.test`. Start from a clean shell
-without conflicting exported Band variables.
-
-```dotenv
-BAND_AGENT_KEY=PLUGIN_AGENT_KEY
-BAND_BASE_URL=YOUR_BAND_REST_URL
-BAND_MCP_ROOM_ID=YOUR_TEST_ROOM_ID
-```
-
-In the **copy** at `$DEMO/plugin/.mcp.json`, replace
-`/absolute/path/to/mcp.env` with the actual absolute path. Keep the key in
-the private file. Check for an existing plugin named `band` before installing.
-If you already use one, use a separate test profile to avoid replacing it.
+In **each terminal**, start in the SDK checkout root and run:
 
 ```sh
-devin plugins list
-devin plugins install --local "$DEMO/plugin"
-devin plugins info band
-```
-
-Check that `band` appears under **MCP servers**. The plugin supplies only
-the MCP configuration. The runner asks Devin to contact the reviewer in
-plain language.
-
-## Run the review
-
-In terminal one, start the reviewer and wait for `Reviewer ready`.
-
-```sh
+EXAMPLE="$PWD/examples/devin"
+DEMO="$HOME/.config/band/devin-review"
 cd "$DEMO"
-uv run "$EXAMPLE/reviewer.py"
 ```
 
-In terminal two, run either command. To exercise concurrent rooms, run the
-second command in another terminal while the first review is open.
+In terminal one, run `uv run "$EXAMPLE/reviewer.py"` and wait for
+`Reviewer ready`. In terminal two, choose **one** command:
 
 ```sh
-cd "$DEMO"
 uv run "$EXAMPLE/run.py" native
+# Or, to review rate limiting through ACP
 uv run "$EXAMPLE/run.py" acp
 ```
 
-Inspect each prompt before typing `y`. Press Enter to stop. The runner uses
-`--respect-workspace-trust false` only in a new private temporary directory
-containing its generated CLI permissions. Never reuse that flag in an
-existing checkout. The CLI gets a small environment without the provider
-keys. The native plugin's MCP process reads its own agent key.
+Check each proposed prompt before typing `y`. Expect `CHANGES` and then
+`APPROVED` with the same review ID. In Band, verify the draft and revision
+came from the expected identity. If a turn times out, check the room before
+retrying to avoid duplicate messages or charges.
 
-Look for the same ID in both replies, for example `CHANGES A12BC34DEF`
-with the required correction, then `APPROVED A12BC34DEF`. Check the Band
-room for the original proposal and revision. A successful send alone is
-insufficient. The plugin has no push inbox. The runner polls the last 50
-messages every two seconds for a matching reviewer, text type, verdict
-and ID. ACP collects text updates through the end of each turn.
+The runner starts Devin in a fresh private directory with generated tool
+permissions. It passes `--respect-workspace-trust false` only for that
+temporary workspace. Don't use that flag in your own repository.
 
-If a turn times out after 120 seconds, check the room before trying again.
-For a missing native reply, verify the pinned room, reviewer membership and
-plugin path. For ACP startup problems, check that another editor is not
-already running the same Band identity. Use separate IDs for concurrent
-editors. On quota errors, stop and wait for the account to reset.
+## Use Band as a custom agent in Desktop
 
-## Try the server in Devin Desktop
+Choose this option to **talk to the reviewer yourself** in Desktop. Selecting
+Band opens a separate conversation. Your coding tab stays with Devin Local.
+The sample server creates a fresh room per session and invites the reviewer.
 
-Stop the scripted ACP client first. Configure a custom stdio agent with
-command `sh` and the absolute path to a private launcher as its sole argument.
-The launcher can use the following contents with your own absolute paths.
+1. Complete the ACP setup above and leave the reviewer running. Stop the
+   scripted ACP client before using its bridge identity in Desktop.
+2. From the private folder with `EXAMPLE` and `DEMO` set as above, create
+   `$DEMO/start-band.sh` with the following contents. Substitute the absolute
+   paths from `pwd`, `command -v uv` and `echo "$EXAMPLE/server.py"`.
 
 ```sh
 #!/bin/sh
 set -eu
-cd /absolute/path/to/private-demo
-exec /absolute/path/to/uv run /absolute/path/to/examples/devin/server.py
+cd "/absolute/path/to/private-folder"
+exec "/absolute/path/to/uv" run "/absolute/path/to/examples/devin/server.py"
 ```
 
-Select that agent in a new conversation. Send
-`[review DESK01] Rate limiting returns HTTP 503.` and then apply the
-feedback in a message starting with `[revision DESK01]`. In this mode the
-human supplies the two prompts. Desktop hosts Band as the selected agent.
-Use a disposable workspace because ACP session context includes the
-working directory. Each new session creates a room and invites the reviewer.
+3. In `~/.windsurf/acp/registry.json`, add the following entry to the
+   existing `agents` array. Preserve other agents. For a new file use
+   `{"version":"1.0.0","agents":[]}` as the starting point. This example
+   is for Apple Silicon. See [Devin's ACP setup](https://docs.devin.ai/desktop/acp)
+   for other platforms and registry locations.
 
-## Clean up
+```json
+{
+  "id": "band-review",
+  "name": "Band Review",
+  "version": "9.3.2",
+  "description": "Review API proposals with a Band agent",
+  "authors": ["Band"],
+  "license": "MIT",
+  "distribution": {
+    "binary": {
+      "darwin-aarch64": {
+        "archive": "",
+        "cmd": "sh",
+        "args": ["/absolute/path/to/private-folder/start-band.sh"]
+      }
+    }
+  }
+}
+```
 
-Stop the reviewer with Ctrl-C and disable any test Desktop entry. If you
-installed the local plugin for this demo, run `devin plugins remove --local band`.
-Remove the test rooms and test identities in Band before deleting the
-private directory. The native room is listed in `mcp.env`. ACP room IDs
-are appended to `review-rooms.txt`, including on invitation failure.
-The server uses the pinned adapter's internal session event hook to record
-each room before publishing the event. Recheck that hook when upgrading.
+4. Open the Command Palette, choose **Devin User Settings → Agents**, and
+   enable **Band Review**. In a new conversation, select **Band Review**.
+   Use a disposable workspace because the session includes its directory path.
+5. Send `[review DESK01] Rate limiting returns HTTP 503.` After the reviewer
+   responds, send `[revision DESK01] Return HTTP 429 with a Retry-After header.`
+   Look for `APPROVED DESK01` in Desktop. Take the agreed change back to
+   your Devin Local tab for implementation.
+
+## Disconnect or remove the demo
+
+Stop the reviewer with Ctrl-C. Remove only the integration you installed
+for this demo. For direct MCP use `devin mcp remove --scope user band`.
+For the plugin use `devin plugins remove --local band`. For Desktop disable
+**Band Review** and remove its entry from the registry.
+
+Remove the demo rooms and agents in Band before deleting their local files.
+The MCP room ID is in `mcp.env`. The server lists ACP rooms in
+`review-rooms.txt` in your private directory. Keep any shared rooms or
+identities that were already in use.
