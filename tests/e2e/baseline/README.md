@@ -316,10 +316,10 @@ fixture-closure / platform-touching cases under `guards/`.
 
 - `owner_in_organization` / `owner_without_organization` ask the platform whether
   the baseline's owner belongs to an organization and skip a claim that holds
-  only in the other state. The nightly's owner belongs to one, so a test using
-  `owner_without_organization` is also tagged `env_gated(OWNER_IN_ORGANIZATION)`:
-  its skip is the expected N/A, while a skipped `owner_in_organization` test
-  reddens the gate.
+  only in the other state. The nightly's owner belongs to one, so a test asks
+  for the organization-less owner through `@requires_owner_without_organization`,
+  which also tags its skip as the expected N/A; a skipped `owner_in_organization`
+  test reddens the gate.
 
 - `reply_capture` and `judge` pre-bind their plumbing (the WS observer; the judge
   model + key), so tests pass only the test-specific arguments.

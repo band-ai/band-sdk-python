@@ -331,8 +331,9 @@ Every test must run either in PR CI or in the nightly E2E workflow
 (`.github/workflows/e2e.yml`, mainly the live baseline in `tests/e2e/baseline`).
 A test that needs the real platform belongs in the baseline; anything else runs
 offline in CI against local peers. Do not add a suite that neither runs. Known
-exception: no workflow yet opens the `docker_build`, `sandbox` or `vscode_chat`
-gates.
+exceptions: no workflow yet opens the `docker_build`, `sandbox` or `vscode_chat`
+gates, and the nightly's owner belongs to an organization, so a baseline smoke
+for an owner without one runs only under such a key.
 
 `testpaths = ["tests"]`, so **every** test lives here — including tests for code
 outside `src/band` (`band-bridge` -> `tests/bridge`, `docker/band_python_kit` ->

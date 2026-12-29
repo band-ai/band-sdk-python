@@ -5,7 +5,8 @@ per-test reaper for agents a killed test abandons)."""
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
+from typing import TypeVar
 
 import pytest
 from band_rest import AsyncRestClient
@@ -14,6 +15,7 @@ from band_rest.core.api_error import ApiError
 from band import agent as agent_module
 from band.runtime import single_instance
 from tests.e2e.baseline.requires import require_dep
+from tests.e2e.baseline.scorecard import env_gated
 from tests.e2e.baseline.settings import BaselineSettings
 from tests.e2e.baseline.toolkit.deps import Dep
 from tests.e2e.baseline.toolkit.provisioning import (
@@ -33,6 +35,8 @@ REJECTED_KEY_STATUSES = frozenset({401, 403})
 #: Why an owner-membership fixture skips: the baseline's owner is in the other state.
 OWNER_IN_ORGANIZATION = "the baseline's owner belongs to an organization"
 OWNER_WITHOUT_ORGANIZATION = "the baseline's owner belongs to no organization"
+
+_F = TypeVar("_F", bound=Callable[..., object])
 
 __all__ = [
     "baseline_run_id",
@@ -78,7 +82,10 @@ def user_ops(baseline_user_client: AsyncRestClient) -> UserOps:
 
 @pytest.fixture
 async def owner_in_organization(user_ops: UserOps) -> None:
-    """Run the test only when the baseline's owner belongs to an organization."""
+    """Run the test only when the baseline's owner belongs to an organization.
+
+    An active one: an owner in a deactivated organization is unsupported.
+    """
     if not await user_ops.has_organization():
         pytest.skip(OWNER_WITHOUT_ORGANIZATION)
 
@@ -87,11 +94,19 @@ async def owner_in_organization(user_ops: UserOps) -> None:
 async def owner_without_organization(user_ops: UserOps) -> None:
     """Run the test only when the baseline's owner belongs to no organization.
 
-    Tag the test ``env_gated(OWNER_IN_ORGANIZATION)``: the nightly's owner
-    belongs to one, so this skip is its expected N/A.
+    Request it through ``requires_owner_without_organization``.
     """
     if await user_ops.has_organization():
         pytest.skip(OWNER_IN_ORGANIZATION)
+
+
+def requires_owner_without_organization(fn: _F) -> _F:
+    """Run ``fn`` under an owner without an organization; N/A under any other.
+
+    The nightly's owner belongs to one, so the skip is its expected N/A.
+    """
+    gated = pytest.mark.usefixtures("owner_without_organization")(fn)
+    return env_gated(OWNER_IN_ORGANIZATION)(gated)
 
 
 @pytest.fixture

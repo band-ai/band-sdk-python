@@ -24,8 +24,7 @@ from band.core.memory_types import (
     MemoryType,
     is_organization_scope_rejection,
 )
-from tests.e2e.baseline.fixtures.platform import OWNER_IN_ORGANIZATION
-from tests.e2e.baseline.scorecard import env_gated
+from tests.e2e.baseline.fixtures.platform import requires_owner_without_organization
 from tests.e2e.baseline.settings import BaselineSettings
 from tests.e2e.baseline.smoke.samples.sample_agents import unique_marker
 from tests.e2e.baseline.toolkit.provisioning import (
@@ -77,8 +76,7 @@ class TestMemoryOrganizationScope:
         assert [memory.content for memory in own_agent_rows.data or []] == [marker]
         assert [memory.content for memory in organization_rows.data or []] == []
 
-    @env_gated(OWNER_IN_ORGANIZATION)
-    @pytest.mark.usefixtures("owner_without_organization")
+    @requires_owner_without_organization
     @pytest.mark.asyncio(loop_scope="session")
     async def test_organization_read_is_rejected_without_an_organization(
         self,

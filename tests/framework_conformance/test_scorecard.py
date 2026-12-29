@@ -142,7 +142,7 @@ class TestScorecard:
         )
         assert (row.status, row.reason) == ("na", "E2E_FILE_TRANSFER is not true")
 
-    def test_fixture_skip_of_an_env_gated_test_is_na_with_the_declared_reason(
+    def test_fixture_skip_of_an_env_gated_test_is_na_with_the_skip_reason(
         self, pytester: pytest.Pytester
     ) -> None:
         reason = "the account is in the other state"
@@ -151,13 +151,11 @@ class TestScorecard:
             import pytest
             from tests.e2e.baseline.scorecard import env_gated
 
-            REASON = {reason!r}
-
             @pytest.fixture
             def other_state():
-                pytest.skip(REASON)
+                pytest.skip({reason!r})
 
-            @env_gated(REASON)
+            @env_gated("the reason the manifest expects")
             @pytest.mark.usefixtures("other_state")
             def test_gated(): ...
             """
