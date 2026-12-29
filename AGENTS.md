@@ -52,7 +52,7 @@ following the planning skill.
 
 ## Core Features
 
-1. Multi-framework support (LangGraph, Anthropic, CrewAI, Claude SDK, Copilot SDK, Codex, Pydantic AI, Parlant, Gemini, Letta, Google ADK, OpenCode, Agno, Strands Agents, NOOA)
+1. Multi-framework support (LangGraph, Anthropic, CrewAI, Claude SDK, Copilot SDK, Codex, Pydantic AI, Parlant, Gemini, Letta, Google ADK, OpenCode, Agno, Strands Agents, NOOA, OMP)
 2. [A2A protocol](https://google.github.io/A2A/) support: `A2AAdapter` bridges to a remote A2A agent, `A2AGatewayAdapter` exposes Band peers as A2A endpoints
 3. ACP integration: Editor-facing server and client adapters over stdio or TCP (Cursor, Codex, Claude Code, GitHub Copilot)
 4. Platform tools for chat, contacts, memory, files, and the room task board
@@ -191,7 +191,7 @@ guards live in `src/band/core/retention/`; behavior is covered by
 The SDK subscribes to Phoenix Channels in
 `src/band/client/streaming/client.py` and hydrates each event's payload into a
 typed, rule-free `WirePayload` projection without re-validating. The projection
-is in `src/band/platform/event.py`; shared delivery rules and lifecycle
+is in `src/band/client/streaming/wire.py`; shared delivery rules and lifecycle
 decisions live in `band-sdk-core`, while transport behavior is covered by
 `tests/websocket/`. `SessionDecider` is phoenix's `reconnect_decider`: it
 drives band-sdk-core's `Session` for every connect, reconnect and stop
@@ -233,7 +233,7 @@ calls.
 ## ACP (Agent Client Protocol) Integration
 
 ACP enables editors (Zed, Cursor, JetBrains, Neovim) to talk to AI agents via
-JSON-RPC over stdio; the SDK provides both server (`ACPServer` +
+JSON-RPC over stdio or TCP; the SDK provides both server (`ACPServer` +
 `BandACPServerAdapter`) and client (`ACPClientAdapter`) sides.
 
 ## Code Structure
@@ -318,7 +318,8 @@ tests/
 ├── example_agents/ # Offline tests of `examples/`
 ├── agentcore_container/, cloudflare/, oneshot_server/  # Hosting an agent behind requests
 ├── e2e/            # End-to-end tests (requires live platform + LLM keys)
-│   └── baseline/   # The only E2E suite: reusable toolkit + smokes (see baseline/README.md)
+│   ├── baseline/   # The live adapter matrix: reusable toolkit + smokes (see baseline/README.md)
+│   └── vscode/     # VS Code Copilot Chat, local only (see vscode/README.md)
 ├── baseline/, toolkit/  # Offline tests of the E2E harness itself
 ├── bridge/, release/, corecoverage/, skills/  # Code outside `src/band` (paths via tests/paths.py)
 ├── markdown_docs/  # Support for executing Markdown snippets
@@ -331,8 +332,8 @@ Every test must run either in PR CI or in the nightly E2E workflow
 (`.github/workflows/e2e.yml`, mainly the live baseline in `tests/e2e/baseline`).
 A test that needs the real platform belongs in the baseline; anything else runs
 offline in CI against local peers. Do not add a suite that neither runs. Known
-exception: no workflow yet opens the `docker_build`, `sandbox` or `vscode_chat`
-gates.
+exception: `vscode_chat` tests (`tests/e2e/vscode`) drive a signed-in VS Code
+window and can never run in CI.
 
 `testpaths = ["tests"]`, so **every** test lives here — including tests for code
 outside `src/band` (`band-bridge` -> `tests/bridge`, `docker/band_python_kit` ->
@@ -346,7 +347,7 @@ A framework's tests live under its source name: `tests/adapters/<name>/` and
 rather than sibling directories. A package-wide `importorskip` belongs only in
 a subpackage whose every test needs the real dependency
 (`tests/integrations/crewai/native/`); higher up, it silently skips the mocked
-tests in the `dev` job.
+tests in CI's `test` job.
 
 **One test class per file, one concern per class.** Each `test_*.py` holds
 exactly one `class Test...` named for the behavior it covers — no
@@ -640,20 +641,16 @@ If `git lb` is not installed, ask the developer for the proper branch name.
 Follow conventional commits format for all commits:
 
 ```
-<type>: <description>
+<type>(<optional scope>): <description>
 
 [optional body]
 
 [optional footer]
 ```
 
-Types:
-- `feat:` - New feature
-- `fix:` - Bug fix
-- `docs:` - Documentation only
-- `refactor:` - Code refactoring
-- `test:` - Adding or updating tests
-- `chore:` - Maintenance tasks
+Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`,
+`ci`, `chore`, `revert`. `.github/workflows/pr-title.yml` holds the allowed
+types and scopes and limits the subject to 80 characters.
 
 ### Pull Request Titles
 
