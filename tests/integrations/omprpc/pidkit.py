@@ -159,6 +159,13 @@ class ExitingProcess(psutil.Process):
         raise psutil.AccessDenied(self.pid)
 
 
+class UnkillableProcess(psutil.Process):
+    """Deny every kill and stay alive."""
+
+    def kill(self) -> None:
+        raise psutil.AccessDenied(self.pid)
+
+
 def signal_scope(processes: list[psutil.Process]) -> None:
     scope = OmpProcessScope()
     scope.processes.update(processes)

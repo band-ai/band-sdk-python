@@ -8,6 +8,7 @@ from collections.abc import Callable
 import psutil
 import pytest
 
+from band.integrations.omprpc import OmpProcessError
 from band.integrations.omprpc.client import PROCESS_EXIT_TIMEOUT_S
 from band.integrations.omprpc.custody import process_is_alive
 from band.integrations.omprpc.scope import OmpProcessScope
@@ -16,7 +17,7 @@ from tests.integrations.omprpc.gate import (
     kill_gate_processes,
     unrelated_gate_child,
 )
-from tests.integrations.omprpc.pidkit import ExitingProcess
+from tests.integrations.omprpc.pidkit import ExitingProcess, UnkillableProcess
 from tests.integrations.omprpc.processes import owned_rpc_process
 from tests.integrations.omprpc.spawn import ClientFactory
 from tests.integrations.ompscenarios import PeerScenario
@@ -61,3 +62,18 @@ class TestExitingProcesses:
             await asyncio.to_thread(cleanup, root, [exiting])
 
             assert not await asyncio.to_thread(process_is_alive, child.process)
+
+    async def test_a_process_that_denies_the_kill_and_lives_is_reported(
+        self, client_factory: ClientFactory, process_gate: ProcessGate
+    ) -> None:
+        client = await client_factory(PeerScenario.STANDARD_TURN)
+        root = owned_rpc_process(client)
+        await client.close()
+        scope = OmpProcessScope()
+        async with unrelated_gate_child(process_gate) as child:
+            scope.processes.add(UnkillableProcess(child.process.pid))
+
+            with pytest.raises(OmpProcessError, match="survived cleanup"):
+                await asyncio.to_thread(scope.close, root, 0)
+
+            assert await asyncio.to_thread(process_is_alive, child.process)

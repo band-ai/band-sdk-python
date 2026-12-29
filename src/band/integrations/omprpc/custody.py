@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Collection
 
 import psutil
+
+logger = logging.getLogger(__name__)
 
 EXIT_POLL_INTERVAL_S = 0.01
 
@@ -23,10 +26,12 @@ def kill_retained_process(process: psutil.Process) -> None:
     if process_is_alive(process):
         try:
             process.kill()
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
+        except psutil.NoSuchProcess:
+            pass
+        except psutil.AccessDenied:
             # Windows denies access to a process that is already exiting. One that
             # stays alive is reported by the wait that follows.
-            pass
+            logger.debug("Access denied killing OMP process %s", process.pid)
 
 
 def wait_for_exit(
