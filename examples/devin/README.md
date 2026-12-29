@@ -1,16 +1,20 @@
-# Work with Band from Devin CLI and Desktop
+# Use Band with Devin Desktop and CLI
 
-Use Band to ask a teammate or another agent for feedback while Devin works
-on your code. **Start with Devin Local and MCP** if you want to keep your
-current coding conversation. Choose Band as a separate Desktop agent if you
-want a dedicated review conversation.
+**[Start with the ACP example](acp/)** to review an API change with a Band
+agent. In Devin Desktop, select **Band Review** and exchange messages in a
+separate conversation. From the CLI, the Python runner takes a draft from
+Devin, sends it to the reviewer over ACP and returns the feedback to Devin.
 
-| What you want to do | Where to start | How you get the reply |
+To give your existing Devin Local conversation access to Band tools, use
+[MCP](#connect-devin-local-to-band-once). The optional plugin packages
+the same MCP connection.
+
+| Workflow | Where to start | Where the reply appears |
 | --- | --- | --- |
-| Ask a Band teammate from your terminal | [Devin CLI](#use-devin-cli) | Read the reply in your Band room |
-| Ask from your editor while Devin Local works on a change | [Devin Desktop](#use-devin-desktop) | Read the reply in the same Band room |
-| Have Devin send a draft, read feedback and revise it | [Run the two-turn example](#run-the-two-turn-example) | The Python runner passes the review back to Devin |
-| Talk directly to the sample reviewer in Desktop | [Band as a custom ACP agent](#use-band-as-a-custom-agent-in-desktop) | The reply appears in the Band conversation in Desktop |
+| ACP in Desktop | [Choose Band Review](acp/README.md#use-band-review-in-devin-desktop) | In the Band Review conversation |
+| ACP from the CLI | [Run the rate-limit review](acp/README.md#run-the-acp-example-from-the-cli) | The runner passes the review to Devin |
+| MCP in Devin Local | [CLI](#use-devin-cli) or [Desktop](#use-devin-desktop) | In your Band room |
+| MCP with the Python runner | [Run the upload review](#run-the-two-turn-example) | The runner reads the room and resumes Devin |
 
 These instructions use a local macOS workspace. You don't need a Devin SaaS
 API token. For Windows with Remote SSH, first confirm where Devin launches
@@ -164,20 +168,22 @@ time on a limited plan. Press Enter at a confirmation prompt to stop.
 
 | Route | Band identities you need | What happens |
 | --- | --- | --- |
-| `native` | Devin MCP agent and reviewer | Devin sends an upload proposal. Python reads the matching reply from Band room history and resumes Devin to fix HTTP 500 to 413. |
 | `acp` | ACP bridge and reviewer | A Python client sends Devin's rate-limit proposal to the Band server over the Agent Client Protocol (ACP). The reviewer requests HTTP 429 and a `Retry-After` header. |
+| `mcp` | Devin MCP agent and reviewer | Devin sends an upload proposal. Python reads the matching reply from Band room history and resumes Devin to fix HTTP 500 to 413. |
 
 Use three distinct agents if running both routes. The reviewer can serve
 both rooms. For ACP alone, skip MCP registration and create the private
 folder above. The ACP bridge must be able to create rooms and invite the
 reviewer. The scripted ACP route runs without opening Desktop.
 
-1. Use Python 3.11+ and a checkout of this SDK. In the checkout root, set
+### Set up the reviewer
+
+1. Use Python 3.11+, uv and a checkout of this SDK. In the checkout root, set
    `ANTHROPIC_API_KEY` in the ignored `.env.test` file. Optionally set
    `E2E_ANTHROPIC_MODEL`. For a private Band deployment, set `BAND_REST_URL`
-   and `BAND_WS_URL` there and use the same REST URL for `BAND_BASE_URL` in
-   `mcp.env`.
-2. Create a dedicated Band reviewer. For `native`, invite it to the room
+   and `BAND_WS_URL` there. For MCP, also use that REST URL for
+   `BAND_BASE_URL` in `mcp.env`.
+2. Use a dedicated Band reviewer. For `mcp`, invite it to the room
    in `mcp.env`. For `acp`, create a separate bridge identity. Save their
    credentials in `$DEMO/agent_config.yaml`. Restrict the file to your user
    with `chmod 600 "$DEMO/agent_config.yaml"`. Omit `devin_acp` for MCP alone.
@@ -200,12 +206,18 @@ cd "$DEMO"
 ```
 
 In terminal one, run `uv run "$EXAMPLE/reviewer.py"` and wait for
-`Reviewer ready`. In terminal two, choose **one** command:
+`Reviewer ready`.
+
+### Choose a route
+
+In terminal two, choose **one** command:
 
 ```sh
-uv run "$EXAMPLE/run.py" native
-# Or, to review rate limiting through ACP
+# ACP — review the rate-limit response
 uv run "$EXAMPLE/run.py" acp
+
+# MCP — review the upload response
+uv run "$EXAMPLE/run.py" mcp
 ```
 
 Check each proposed prompt before typing `y`. Expect `CHANGES` and then
@@ -219,7 +231,7 @@ temporary workspace. Don't use that flag in your own repository.
 
 ### What a live CLI review looks like
 
-In this `native` run, Devin sent the HTTP 500 draft to the reviewer through
+In this `mcp` run, Devin sent the HTTP 500 draft to the reviewer through
 MCP. The runner passed the reply back to the same Devin session. After the
 second confirmation, Devin sent the HTTP 413 revision and the reviewer
 approved it. Follow review ID `37E97FDF53` through all four messages.
@@ -229,81 +241,6 @@ approved it. Follow review ID `37E97FDF53` through all four messages.
 This capture shows a live run with identifiers masked and lines wrapped.
 The runner now logs only the verdict, review ID and required HTTP details.
 Check the full exchange in your private Band room.
-
-## Use Band as a custom agent in Desktop
-
-Choose this option to **talk to the reviewer yourself** in Desktop. Selecting
-Band opens a separate conversation. Your coding tab stays with Devin Local.
-The sample server creates a fresh room per session and invites the reviewer.
-Run `server.py` from this checkout. It uses the local SDK so Desktop and
-Band agree on the ACP version used to display replies.
-
-1. Complete the ACP setup above and leave the reviewer running. Stop the
-   scripted ACP client before using its bridge identity in Desktop.
-2. From the private folder with `EXAMPLE` and `DEMO` set as above, create
-   `$DEMO/start-band.sh` with the following contents. Substitute the absolute
-   paths from `pwd`, `command -v uv` and `echo "$EXAMPLE/server.py"`.
-
-```sh
-#!/bin/sh
-set -eu
-cd "/absolute/path/to/private-folder"
-exec "/absolute/path/to/uv" run "/absolute/path/to/examples/devin/server.py"
-```
-
-3. In `~/.windsurf/acp/registry.json`, add the following entry to the
-   existing `agents` array. Preserve other agents. For a new file use
-   `{"version":"1.0.0","agents":[]}` as the starting point. This example
-   is for Apple Silicon. See [Devin's ACP setup](https://docs.devin.ai/desktop/acp)
-   for other platforms and registry locations.
-
-```json
-{
-  "id": "band-review",
-  "name": "Band Review",
-  "version": "9.3.2",
-  "description": "Review API proposals with a Band agent",
-  "authors": ["Band"],
-  "license": "MIT",
-  "distribution": {
-    "binary": {
-      "darwin-aarch64": {
-        "archive": "",
-        "cmd": "sh",
-        "args": ["/absolute/path/to/private-folder/start-band.sh"]
-      }
-    }
-  }
-}
-```
-
-4. Run **Devin: Reload ACP Connections** from the Command Palette before
-   starting a conversation. Run **Open Devin User Settings**, find **Agents**,
-   search for `Band Review` and enable it.
-
-   <img src="assets/desktop-agents.jpg" width="688" alt="Devin Settings showing Band Review enabled under Agents">
-
-5. Open a new conversation. In the picker below the message box, choose
-   **Band Review**. If prompted, select an empty project folder you trust.
-   The session shares its directory path with the reviewer.
-
-   <img src="assets/desktop-picker.jpg" width="668" alt="Devin Local is selected. Band Review is the last option in the agent picker.">
-
-6. Send `[review DESK03] Rate limiting returns HTTP 503.` Wait for
-   `CHANGES DESK03`. In the **same tab**, apply the feedback. For example,
-   send `[revision DESK03] Return HTTP 429 (Too Many Requests) with a Retry-After: 60 header.`
-
-### What a live Desktop review looks like
-
-The reviewer suggested a 60-second retry interval. The engineer used it
-in the revision and received `APPROVED DESK03` directly in Desktop.
-The gray boxes cover the account handle.
-
-<img src="assets/desktop-review.jpg" width="685" alt="Band Review in Desktop requests HTTP 429 with Retry-After, then approves the corrected proposal in the same conversation">
-
-Switch back to your **Devin Local** tab to implement and test the agreed
-change. If you reload the server while reviewing, start a fresh conversation
-with a new ID. An existing tab can lose its connection to the room.
 
 ## Disconnect or remove the demo
 

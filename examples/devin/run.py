@@ -173,7 +173,7 @@ async def inbox(
                 await asyncio.sleep(2)
 
 
-async def native(
+async def mcp(
     rest: AsyncRestClient, room: str, reviewer: str, tag: str, turn: Turn
 ) -> None:
     sender = (await rest.agent_api_identity.get_agent_me()).data.id
@@ -248,12 +248,16 @@ async def acp(workspace: Path, tag: str, runtime: ACPRuntime, turn: Turn) -> Non
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("route", choices=["native", "acp"])
+    parser.add_argument(
+        "route",
+        choices=["acp", "mcp"],
+        help="acp runs the Band ACP server, mcp uses Devin Local tools",
+    )
     args = parser.parse_args()
-    use_native = args.route == "native"
+    use_mcp = args.route == "mcp"
     tools = ["mcp__band__band_get_participants", "mcp__band__band_send_message"]
     permissions = {
-        "allow": tools if use_native else [],
+        "allow": tools if use_mcp else [],
         "deny": [
             "bash",
             "read",
@@ -262,7 +266,7 @@ async def main() -> None:
             "mcp__band__band_add_participant",
             "mcp__band__band_remove_participant",
             "mcp__band__band_create_chatroom",
-            *([] if use_native else tools),
+            *([] if use_mcp else tools),
         ],
     }
     with TemporaryDirectory() as directory:
@@ -270,7 +274,7 @@ async def main() -> None:
         (workspace / CONFIG).write_text(json.dumps({"permissions": permissions}))
         turn = partial(devin, workspace)
         tag = uuid4().hex[:10].upper()
-        if use_native:
+        if use_mcp:
             settings = PluginSettings.from_file()
             reviewer, _ = load_agent_config(REVIEWER)
             rest = AsyncRestClient(
@@ -278,11 +282,11 @@ async def main() -> None:
                 base_url=settings.band_base_url,
             )
             try:
-                await native(rest, settings.band_mcp_room_id, reviewer, tag, turn)
+                await mcp(rest, settings.band_mcp_room_id, reviewer, tag, turn)
             finally:
                 await aclose_rest_client(rest)
         else:
-            server = Path(__file__).resolve().with_name("server.py")
+            server = Path(__file__).resolve().parent / "acp" / "server.py"
             runtime = ACPRuntime(command=["uv", "run", str(server)])
             await acp(workspace, tag, runtime, turn)
 

@@ -12,7 +12,7 @@ from tests.example_agents.devin.kit import history, runner
 from tests.support.restdoubles import make_participant_mock
 
 
-class TestNative:
+class TestMcp:
     def test_plugin_room_comes_from_the_same_file_as_devin(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -115,7 +115,7 @@ class TestNative:
         ]
         turn = AsyncMock(side_effect=["draft sent", "revision sent"])
         caplog.set_level("INFO", logger=runner.__name__)
-        await runner.native(rest, "room", "reviewer", "ABC", turn)
+        await runner.mcp(rest, "room", "reviewer", "ABC", turn)
 
         draft, revision = turn.await_args_list
         assert "@api-reviewer" in draft.args[0]

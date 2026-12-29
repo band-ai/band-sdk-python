@@ -8,7 +8,7 @@ from tests.paths import EXAMPLES_ROOT
 
 example = EXAMPLES_ROOT / "devin"
 runner = load_script_module(example / "run.py", "devin_run")
-server = load_script_module(example / "server.py", "devin_server")
+server = load_script_module(example / "acp" / "server.py", "devin_server")
 
 
 def history(*rows: tuple[str, str, str]) -> list[ChatMessage]:
