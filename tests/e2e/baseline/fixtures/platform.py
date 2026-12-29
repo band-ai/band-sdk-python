@@ -30,12 +30,18 @@ logger = logging.getLogger(__name__)
 #: account's plan lacks durable human API keys).
 REJECTED_KEY_STATUSES = frozenset({401, 403})
 
+#: Why an owner-membership fixture skips: the baseline's owner is in the other state.
+OWNER_IN_ORGANIZATION = "the baseline's owner belongs to an organization"
+OWNER_WITHOUT_ORGANIZATION = "the baseline's owner belongs to no organization"
+
 __all__ = [
     "baseline_run_id",
     "baseline_settings",
     "baseline_user_client",
     "baseline_ws",
     "orphan_sweep",
+    "owner_in_organization",
+    "owner_without_organization",
     "reap_leaked_agents",
     "resource_manager",
     "second_user_ops",
@@ -68,6 +74,24 @@ def user_ops(baseline_user_client: AsyncRestClient) -> UserOps:
     rather than spinning up a fresh client per test.
     """
     return UserOps(baseline_user_client)
+
+
+@pytest.fixture
+async def owner_in_organization(user_ops: UserOps) -> None:
+    """Run the test only when the baseline's owner belongs to an organization."""
+    if not await user_ops.has_organization():
+        pytest.skip(OWNER_WITHOUT_ORGANIZATION)
+
+
+@pytest.fixture
+async def owner_without_organization(user_ops: UserOps) -> None:
+    """Run the test only when the baseline's owner belongs to no organization.
+
+    Tag the test ``env_gated(OWNER_IN_ORGANIZATION)``: the nightly's owner
+    belongs to one, so this skip is its expected N/A.
+    """
+    if await user_ops.has_organization():
+        pytest.skip(OWNER_IN_ORGANIZATION)
 
 
 @pytest.fixture

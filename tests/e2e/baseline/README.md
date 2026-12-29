@@ -304,7 +304,8 @@ fixture-closure / platform-touching cases under `guards/`.
 
 ## Fixtures (from `conftest.py`)
 
-`baseline_settings`, `user_ops`, `second_user_ops`, `resource_manager`,
+`baseline_settings`, `user_ops`, `second_user_ops`, `owner_in_organization`,
+`owner_without_organization`, `resource_manager`,
 `reply_capture`, `invocation_observer`, `judge`, `agent`, `agents`, `cell`, `adapter_id`, `baseline_ws`.
 
 - `second_user_ops` drives a second human (`BAND_API_KEY_USER_2`), for scenarios
@@ -312,6 +313,13 @@ fixture-closure / platform-touching cases under `guards/`.
   skips, without the key (`Dep.SECOND_USER`). Approval tests establish an accepted
   contact before inviting this user. Shared CI identities retain that contact
   across jobs; no test removes a relationship another job may need.
+
+- `owner_in_organization` / `owner_without_organization` ask the platform whether
+  the baseline's owner belongs to an organization and skip a claim that holds
+  only in the other state. The nightly's owner belongs to one, so a test using
+  `owner_without_organization` is also tagged `env_gated(OWNER_IN_ORGANIZATION)`:
+  its skip is the expected N/A, while a skipped `owner_in_organization` test
+  reddens the gate.
 
 - `reply_capture` and `judge` pre-bind their plumbing (the WS observer; the judge
   model + key), so tests pass only the test-specific arguments.

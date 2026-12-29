@@ -103,7 +103,7 @@ class UserOps:
         return response.data
 
     async def has_organization(self) -> bool:
-        """Whether the driving user belongs to an organization.
+        """Whether the driving user belongs to an active organization.
 
         The platform answers a user without one with ``data: null``.
         """
