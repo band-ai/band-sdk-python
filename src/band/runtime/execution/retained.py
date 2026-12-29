@@ -6,7 +6,7 @@ from collections import deque
 from collections.abc import Callable, Iterator
 
 from band.platform.event import PlatformEvent
-from band.runtime.originals import delivery_id
+from band.runtime.execution.originals import delivery_id
 
 
 class RetainedEvents:

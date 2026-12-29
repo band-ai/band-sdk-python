@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import asyncio
 
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.delivery import TurnOutcome
 from tests.runtime.executioninterrupt.kit import (
     assert_fresh_cycle_still_propagates_shutdown_cancel,
 )

@@ -6,7 +6,7 @@ import pytest
 from band_rest.core import ApiError
 
 from band.client.rest import ParsingError
-from band.runtime.cycle import TurnScope
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.tools import AgentTools
 from band.testing.fake_tools import FakeAgentTools
 from tests.runtime.scheduler.driver import attempt_delivery

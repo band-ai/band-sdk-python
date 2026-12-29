@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
-from band.runtime.delivery import DeliveryLifecycle, TurnOutcome
+from band.runtime.execution.delivery import DeliveryLifecycle, TurnOutcome
 from tests.runtime.batching.kit import FakeRoom, started_room
 
 

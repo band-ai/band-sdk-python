@@ -13,17 +13,16 @@ from typing import TYPE_CHECKING
 from band.core.exceptions import RoomExecutionStoppedError
 from band.platform.event import MessageEvent, PlatformEvent
 from band.platform.message_lifecycle import ActionablePage
-from band.runtime.delivery import TurnOutcome
-from band.runtime.messages import PlatformMessage
-from band.runtime.originals import (
+from band.runtime.execution.delivery import TurnOutcome
+from band.runtime.execution.originals import (
     delivery_id,
     is_ordinary,
     is_synthetic,
     message_id,
 )
-from band.runtime.resync import ResyncSchedule
-from band.runtime.retained import RetainedEvents
-from band.runtime.selection import (
+from band.runtime.execution.resync import ResyncSchedule
+from band.runtime.execution.retained import RetainedEvents
+from band.runtime.execution.selection import (
     Candidate,
     Disposition,
     MessageKey,
@@ -32,9 +31,10 @@ from band.runtime.selection import (
     read_reaches,
     select_prefix,
 )
+from band.runtime.messages import PlatformMessage
 
 if TYPE_CHECKING:
-    from band.runtime.execution import ExecutionContext
+    from band.runtime.execution.roomexecution import ExecutionContext
 
 logger = logging.getLogger(__name__)
 

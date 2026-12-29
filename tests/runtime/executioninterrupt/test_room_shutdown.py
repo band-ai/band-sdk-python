@@ -9,8 +9,8 @@ import pytest
 
 from band.core.exceptions import CleanupIncompleteError
 from band.core.turn_lifecycle import CYCLE_CANCEL_GRACE_SECONDS, bind_turn_task
-from band.runtime.cycle import TurnScope
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.tools.agent import AgentTools
 from tests.adapters.hold import Hold
 from tests.runtime.executioninterrupt.kit import ClosingExecution

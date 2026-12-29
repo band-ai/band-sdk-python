@@ -29,7 +29,7 @@ class TestTurnDiagnosticsDistinguishRunningHandlerFromAck:
             entered.set()
             await release.wait()
 
-        caplog.set_level(logging.DEBUG, logger="band.runtime.delivery")
+        caplog.set_level(logging.DEBUG, logger="band.runtime.execution.delivery")
         async with rest_client_over(peer.answer) as rest:
             link = BandLink(agent_id="agent-123", api_key="test")
             link.rest = rest

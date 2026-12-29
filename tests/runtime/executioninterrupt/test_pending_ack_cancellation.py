@@ -10,8 +10,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.delivery import TurnOutcome
 from tests.runtime.executioninterrupt.kit import (
     backlog_message,
 )

@@ -18,11 +18,11 @@ from band.core.protocols import (
 )
 from band.core.types import MessageType
 from band.platform.event import MessageEvent, PlatformEvent
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import (
     ExecutionContext,
     ExecutionHandler,
 )
+from band.runtime.execution.delivery import TurnOutcome
 from band.runtime.messages import PlatformMessage
 from band.runtime.sessionconfig import SessionConfig
 from band.runtime.tools import AgentTools

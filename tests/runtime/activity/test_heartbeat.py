@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from band.platform.event import PlatformEvent
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.delivery import TurnOutcome
 from tests.runtime.activity.kit import ActivityPeer, activity_context
 from tests.runtime.helpers import (
     IDLE,

@@ -4,7 +4,7 @@ import logging
 
 import pytest
 
-from band.runtime.delivery import observe_delivery_phase
+from band.runtime.execution.delivery import observe_delivery_phase
 
 
 class TestPhaseOutcome:
@@ -13,13 +13,13 @@ class TestPhaseOutcome:
     def test_completed_phase_is_debug_without_a_monotonic_stamp(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        caplog.set_level(logging.INFO, logger="band.runtime.delivery")
+        caplog.set_level(logging.INFO, logger="band.runtime.execution.delivery")
         with observe_delivery_phase("handler", "room-1", "msg-1"):
             pass
         assert "phase=handler" not in caplog.text
 
         caplog.clear()
-        caplog.set_level(logging.DEBUG, logger="band.runtime.delivery")
+        caplog.set_level(logging.DEBUG, logger="band.runtime.execution.delivery")
         with observe_delivery_phase("handler", "room-1", "msg-1"):
             pass
         assert "phase=handler state=started room=room-1 message=msg-1" in caplog.text
@@ -29,7 +29,7 @@ class TestPhaseOutcome:
     def test_interrupt_is_named(
         self, caplog: pytest.LogCaptureFixture, interrupt: type[BaseException]
     ) -> None:
-        caplog.set_level(logging.DEBUG, logger="band.runtime.delivery")
+        caplog.set_level(logging.DEBUG, logger="band.runtime.execution.delivery")
         with (
             pytest.raises(interrupt),
             observe_delivery_phase("handler", "room-1", "msg-1"),

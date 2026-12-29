@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from band.runtime.scheduler import ResyncOutcome
+from band.runtime.execution.scheduler import ResyncOutcome
 from tests.runtime.sessionsync.kit import (
     make_message,
 )

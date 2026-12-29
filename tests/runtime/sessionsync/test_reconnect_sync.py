@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from band.platform.event import ReconnectedEvent
-from band.runtime.scheduler import ResyncRequest
+from band.runtime.execution.scheduler import ResyncRequest
 from tests.runtime.scheduler.driver import attempt_delivery
 from tests.runtime.sessionsync.kit import (
     make_message,

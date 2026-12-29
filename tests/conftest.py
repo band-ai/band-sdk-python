@@ -134,7 +134,7 @@ def periodic_wake_after_the_full_interval(monkeypatch: pytest.MonkeyPatch) -> No
     short of that timer, so a virtual jump past it never fires.
     """
     monkeypatch.setattr(
-        "band.runtime.resync.first_wake_offset", lambda interval: interval
+        "band.runtime.execution.resync.first_wake_offset", lambda interval: interval
     )
 
 

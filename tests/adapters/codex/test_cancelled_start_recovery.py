@@ -8,7 +8,7 @@ import pytest
 
 from band.integrations.codex import CodexRequestMethod
 from band.platform.link import BandLink
-from band.runtime.delivery import TurnOutcome
+from band.runtime.execution.delivery import TurnOutcome
 from band.runtime.tools import BandTool
 from tests.adapters.codex.codexturns import (
     make_codex_adapter,

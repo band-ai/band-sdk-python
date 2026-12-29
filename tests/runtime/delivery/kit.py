@@ -24,9 +24,9 @@ from band.client.streaming import DeliveryStatus, MessageCreatedPayload, Message
 from band.platform.event import MessageEvent, PlatformEvent
 from band.platform.link import BandLink
 from band.platform.message_lifecycle import ACTIONABLE_PAGE_SIZE
-from band.runtime.cycle import TurnScope
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import Execution, ExecutionContext, ExecutionHandler
+from band.runtime.execution.cycle import TurnScope
+from band.runtime.execution.delivery import TurnOutcome
 from band.runtime.messages import PlatformMessage
 from band.runtime.runtime import AgentRuntime
 from band.runtime.sessionconfig import SessionConfig
