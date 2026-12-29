@@ -53,7 +53,7 @@ following the planning skill.
 ## Core Features
 
 1. Multi-framework support (LangGraph, Anthropic, CrewAI, Claude SDK, Copilot SDK, Codex, Pydantic AI, Parlant, Gemini, Letta, Google ADK, OpenCode, Agno, Strands Agents, NOOA)
-2. A2A protocol support: Bridge to remote A2A agents and expose Band peers as A2A endpoints
+2. [A2A protocol](https://google.github.io/A2A/) support: `A2AAdapter` bridges to a remote A2A agent, `A2AGatewayAdapter` exposes Band peers as A2A endpoints
 3. ACP integration: Editor-facing server and client adapters over stdio or TCP (Cursor, Codex, Claude Code, GitHub Copilot)
 4. Platform tools for chat, contacts, memory, files, and the room task board
 5. WebSocket + REST transport: Real-time messaging with REST API fallback
@@ -216,12 +216,6 @@ docstring in `src/band/runtime/contacts.py` has configuration examples.
 > auto-approve without explicit consent, since it lets any agent/user become
 > a contact and trigger paid LLM inference.
 
-## A2A Protocol Integration
-
-The SDK supports the [A2A protocol](https://google.github.io/A2A/) in both
-directions: `A2AAdapter` forwards Band messages to a remote A2A agent, and
-`A2AGatewayAdapter` exposes Band peers as A2A JSON-RPC endpoints.
-
 ## MCP Engine
 
 One framework-neutral engine (`src/band/integrations/mcp/engine.py`) builds
@@ -234,33 +228,62 @@ confined to an explicit AST-enforced allowlist
 
 `OpencodeAdapter` maps each Band room to a session on a running `opencode
 serve`. Band tools are never gated behind approval, unlike other tool
-calls. The remaining adapter behavior and regression coverage live in
-`src/band/adapters/opencode/` and `tests/adapters/opencode/`.
+calls.
 
 ## ACP (Agent Client Protocol) Integration
 
 ACP enables editors (Zed, Cursor, JetBrains, Neovim) to talk to AI agents via
 JSON-RPC over stdio; the SDK provides both server (`ACPServer` +
-`BandACPServerAdapter`) and client (`ACPClientAdapter`) sides. Session
-lifecycle, live-emission ordering, and permission pairing are implemented in
-`src/band/integrations/acp/` and covered by `tests/integrations/acp/`.
+`BandACPServerAdapter`) and client (`ACPClientAdapter`) sides.
 
 ## Code Structure
 
 ```
-src/band/
-├── adapters/       # Framework adapters (langgraph, anthropic, crewai, a2a, etc.)
-├── converters/     # History converters per framework
+src/band/           # The published SDK
+├── agent.py        # Main entry point: composes runtime, preprocessor and adapter
+├── adapters/       # One module or package per framework, facing Band
+├── converters/     # One history converter per framework
+├── integrations/   # The framework or protocol side: native clients, sessions, servers
 ├── core/           # Protocols, types, base classes
-├── runtime/        # Execution context, tools, formatters
-├── platform/       # WebSocket/REST transport, events
-├── preprocessing/  # Event filtering before adapter
-├── client/         # Low-level API clients
-├── integrations/   # Deep framework integrations (a2a, acp, anthropic, claude_sdk, langgraph, parlant, pydantic_ai)
-├── config/         # Configuration management, YAML loading, env parsing
-├── testing/        # Testing utilities (fake tools, test helpers)
-└── agent.py        # Main entry point
+├── runtime/        # Rooms, message delivery, turns, contacts, platform tools, prompts
+├── platform/       # BandLink: events, subscriptions, message lifecycle over REST and WebSocket
+├── client/         # Low-level REST and Phoenix WebSocket clients
+├── preprocessing/  # Event filtering before the adapter
+├── config/         # Agent config files, platform settings, logging setup
+├── cli/            # The `band-trigger` command
+├── docker/         # `band-kit` provisioning and the sandbox launcher
+├── prompts/        # Role-based prompt profiles
+└── testing/        # Shipped test doubles (`FakeAgentTools`, scripted models)
+packages/band-mcp/  # The published `band-mcp` server
+band-bridge/        # Standalone bridge service
+docker/             # Images: the band-python-kit sandbox and per-framework runners
+examples/           # Runnable examples per framework
+.github/            # Workflows, and the scripts they run
 ```
+
+A framework has one name across `adapters/`, `converters/`, `integrations/` and
+the tests. Known exceptions: the A2A, ACP and Slack adapters live in
+`src/band/integrations/`, with `adapters/` only re-exporting them; the
+per-editor ACP adapters (`cursor_acp.py`, `copilot_acp.py`, ...) build on
+`src/band/integrations/acp/`; LangGraph's converter is
+`src/band/converters/langchain.py`; and OMP's native side is split between
+`src/band/integrations/omprpc/` and the `omp*.py` modules beside it.
+
+| To change | Start in |
+|---|---|
+| What the model reads about a platform tool | `src/band/runtime/tools/` |
+| How a message is discovered, ordered and settled | `src/band/runtime/scheduler.py`, `src/band/runtime/delivery.py` |
+| A room's execution and its lifetime | `src/band/runtime/execution.py`, `src/band/runtime/rooms.py` |
+| How a turn is judged | `src/band/core/turn.py`, `src/band/core/simple_adapter.py` |
+| Contact events | `src/band/runtime/contacts.py`, `src/band/runtime/contact_handler.py` |
+| Working state and activity detail | `src/band/runtime/working_state.py`, `src/band/runtime/activity.py` |
+| Reconnects and channel joins | `src/band/client/streaming/` |
+| The system prompt | `src/band/runtime/prompts.py` |
+| Adapter config rules, default model ids | `src/band/core/adapterconfig.py`, `src/band/core/defaultmodels.py` |
+| MCP tool registration | `src/band/integrations/mcp/engine.py` |
+| Claude Desktop rooms | `src/band/integrations/desktop_app/` |
+
+`tests/test_agent_map.py` fails when this file names a path that is gone.
 
 ## Test Synchronization
 
@@ -282,13 +305,21 @@ release.
 
 ```
 tests/
-├── adapters/       # Adapter unit and behavioral tests
+├── adapters/       # Adapter unit and behavioral tests, one package per framework
+├── integrations/   # Tests of the framework and protocol side, named the same way
 ├── converters/     # Unit tests per converter
-├── core/           # Core logic tests
-├── runtime/        # Runtime tests
+├── framework_conformance/  # Contracts every adapter and converter must meet
+├── framework_configs/      # The registry those contracts run over
+├── core/, runtime/, platform/, preprocessing/  # Tests per `src/band` layer
+├── agent/          # `Agent` startup, run and stop
+├── websocket/      # `src/band/client/streaming`
+├── mcp/            # `band-mcp` and the shared MCP engine
+├── scenarios/      # Whole agents against a local platform
+├── example_agents/ # Offline tests of `examples/`
 ├── e2e/            # End-to-end tests (requires live platform + LLM keys)
 │   └── baseline/   # The only E2E suite: reusable toolkit + smokes (see baseline/README.md)
-├── skills/         # Tests for .claude/skills scripts (paths via tests/paths.py anchors)
+├── baseline/, toolkit/  # Offline tests of the E2E harness itself
+├── bridge/, docker/, release/, skills/  # Code outside `src/band` (paths via tests/paths.py)
 ├── support/        # Helpers several suites import (events, link and REST doubles)
 └── conftest.py     # Suite-wide fixtures and hooks; nothing imports from a conftest
 ```
