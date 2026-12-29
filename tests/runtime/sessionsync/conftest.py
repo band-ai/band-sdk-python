@@ -4,6 +4,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from band.runtime.execution import ExecutionContext
+from band.runtime.sessionconfig import SessionConfig
 from tests.support.links import mirror_settlement_results
 
 
@@ -25,3 +27,24 @@ def mock_link():
     link.mark_failed = AsyncMock()
     link.get_stale_processing_messages = AsyncMock(return_value=[])
     return mirror_settlement_results(link)
+
+
+@pytest.fixture
+def ctx(mock_link: MagicMock) -> ExecutionContext:
+    """An idle room; ``_handler_mock`` records what it delivers."""
+    handler = AsyncMock()
+    ctx = ExecutionContext(
+        room_id="room-123",
+        link=mock_link,
+        on_execute=handler,
+        config=SessionConfig(enable_context_hydration=False),
+    )
+    ctx._handler_mock = handler
+    return ctx
+
+
+@pytest.fixture
+def running_ctx(ctx: ExecutionContext) -> ExecutionContext:
+    """The room as its processing loop sees it, without the loop."""
+    ctx._is_running = True
+    return ctx

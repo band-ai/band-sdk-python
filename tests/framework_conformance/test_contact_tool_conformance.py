@@ -40,11 +40,6 @@ class TestContactToolModels:
 class TestContactToolSchemas:
     """Contact tools must appear in generated schemas."""
 
-    @pytest.fixture()
-    def agent_tools(self) -> AgentTools:
-        """Create AgentTools with a mock REST client (schemas don't need API)."""
-        return AgentTools(room_id="test-room", rest=None, participants=[])  # type: ignore[arg-type]
-
     @pytest.mark.parametrize("tool_name", CONTACT_TOOL_NAMES)
     def test_contact_tool_in_anthropic_schemas(
         self, agent_tools: AgentTools, tool_name: str

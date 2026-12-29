@@ -19,39 +19,41 @@ from band.runtime.sessionconfig import SessionConfig
 from tests.support.events import make_message_event
 
 
+@pytest.fixture
+def mock_link() -> MagicMock:
+    """Create mock BandLink."""
+    link = MagicMock()
+    link.rest = MagicMock()
+    link.rest.agent_api_participants = MagicMock()
+    link.rest.agent_api_participants.list_agent_chat_participants = AsyncMock(
+        return_value=MagicMock(data=[])
+    )
+    link.rest.agent_api_context = MagicMock()
+    link.rest.agent_api_context.get_agent_chat_context = AsyncMock(
+        return_value=MagicMock(data=[])
+    )
+    link.get_next_message = AsyncMock(return_value=None)
+    link.mark_processed = AsyncMock()
+    link.mark_failed = AsyncMock()
+    return link
+
+
+@pytest.fixture
+def ctx(mock_link: MagicMock) -> ExecutionContext:
+    """Create ExecutionContext with mocked dependencies."""
+
+    async def handler(ctx, event):
+        pass
+
+    return ExecutionContext(
+        room_id="room-123",
+        link=mock_link,
+        on_execute=handler,
+    )
+
+
 class TestIsRunningProperty:
     """Tests for is_running property reflecting task state."""
-
-    @pytest.fixture
-    def mock_link(self):
-        """Create mock BandLink."""
-        link = MagicMock()
-        link.rest = MagicMock()
-        link.rest.agent_api_participants = MagicMock()
-        link.rest.agent_api_participants.list_agent_chat_participants = AsyncMock(
-            return_value=MagicMock(data=[])
-        )
-        link.rest.agent_api_context = MagicMock()
-        link.rest.agent_api_context.get_agent_chat_context = AsyncMock(
-            return_value=MagicMock(data=[])
-        )
-        link.get_next_message = AsyncMock(return_value=None)
-        link.mark_processed = AsyncMock()
-        link.mark_failed = AsyncMock()
-        return link
-
-    @pytest.fixture
-    def ctx(self, mock_link):
-        """Create ExecutionContext with mocked dependencies."""
-
-        async def handler(ctx, event):
-            pass
-
-        return ExecutionContext(
-            room_id="room-123",
-            link=mock_link,
-            on_execute=handler,
-        )
 
     def test_is_running_false_before_start(self, ctx):
         """is_running should be False before start()."""
@@ -76,37 +78,6 @@ class TestIsRunningProperty:
 
 class TestInstantShutdown:
     """Tests for instant cancellation without timeout waiting."""
-
-    @pytest.fixture
-    def mock_link(self):
-        """Create mock BandLink."""
-        link = MagicMock()
-        link.rest = MagicMock()
-        link.rest.agent_api_participants = MagicMock()
-        link.rest.agent_api_participants.list_agent_chat_participants = AsyncMock(
-            return_value=MagicMock(data=[])
-        )
-        link.rest.agent_api_context = MagicMock()
-        link.rest.agent_api_context.get_agent_chat_context = AsyncMock(
-            return_value=MagicMock(data=[])
-        )
-        link.get_next_message = AsyncMock(return_value=None)
-        link.mark_processed = AsyncMock()
-        link.mark_failed = AsyncMock()
-        return link
-
-    @pytest.fixture
-    def ctx(self, mock_link):
-        """Create ExecutionContext with mocked dependencies."""
-
-        async def handler(ctx, event):
-            pass
-
-        return ExecutionContext(
-            room_id="room-123",
-            link=mock_link,
-            on_execute=handler,
-        )
 
     @pytest.mark.asyncio
     async def test_stop_returns_quickly_when_idle(self, ctx):
@@ -199,24 +170,6 @@ class TestCancellationDuringSync:
 
 class TestCancellationDuringProcessing:
     """Tests for cancellation during event processing."""
-
-    @pytest.fixture
-    def mock_link(self):
-        """Create mock BandLink."""
-        link = MagicMock()
-        link.rest = MagicMock()
-        link.rest.agent_api_participants = MagicMock()
-        link.rest.agent_api_participants.list_agent_chat_participants = AsyncMock(
-            return_value=MagicMock(data=[])
-        )
-        link.rest.agent_api_context = MagicMock()
-        link.rest.agent_api_context.get_agent_chat_context = AsyncMock(
-            return_value=MagicMock(data=[])
-        )
-        link.get_next_message = AsyncMock(return_value=None)
-        link.mark_processed = AsyncMock()
-        link.mark_failed = AsyncMock()
-        return link
 
     @pytest.fixture
     def ctx_with_slow_handler(self, mock_link):

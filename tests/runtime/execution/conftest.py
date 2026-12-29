@@ -49,9 +49,3 @@ def mock_link():
     link.report_activity = AsyncMock(return_value=True)
 
     return link
-
-
-@pytest.fixture
-def mock_handler():
-    """Mock execution handler."""
-    return AsyncMock()

@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from band.runtime.runtime import AgentRuntime
-from tests.runtime.helpers import RoomCleanup, StartGate
 from tests.support.links import mirror_settlement_results
 
 
@@ -60,17 +59,6 @@ def mock_link():
 
 
 @pytest.fixture
-def mock_handler():
-    """Mock execution handler."""
-    return AsyncMock()
-
-
-@pytest.fixture
-def room_cleanup() -> RoomCleanup:
-    return RoomCleanup()
-
-
-@pytest.fixture
 async def runtime(mock_link, mock_handler, room_cleanup):
     runtime = AgentRuntime(
         mock_link, "agent-123", mock_handler, on_session_cleanup=room_cleanup
@@ -79,11 +67,6 @@ async def runtime(mock_link, mock_handler, room_cleanup):
     room_cleanup.failing = False
     room_cleanup.release.set()
     await runtime.stop()
-
-
-@pytest.fixture
-def start_gate() -> StartGate:
-    return StartGate()
 
 
 @pytest.fixture

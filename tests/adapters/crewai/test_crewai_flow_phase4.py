@@ -2,26 +2,10 @@
 
 from __future__ import annotations
 
-import sys
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
-
-
-@pytest.fixture(autouse=True)
-def _mock_crewai(monkeypatch: pytest.MonkeyPatch):
-    fake = MagicMock()
-    fake_flow_module = MagicMock()
-    fake_flow_module.Flow = type("Flow", (), {})
-    fake.flow = MagicMock()
-    fake.flow.flow = fake_flow_module
-    monkeypatch.setitem(sys.modules, "crewai", fake)
-    monkeypatch.setitem(sys.modules, "crewai.flow", fake.flow)
-    monkeypatch.setitem(sys.modules, "crewai.flow.flow", fake_flow_module)
-    yield
-
 
 from band.adapters.crewai_flow import (
     CrewAIFlowAdapter,
@@ -32,6 +16,8 @@ from band.adapters.crewai_flow import (
 from band.core.types import PlatformMessage
 from band.testing.fake_tools import FakeAgentTools, reported_failures
 from tests.adapters.crewai.crewai_flow_support import participant_seed
+
+pytestmark = pytest.mark.usefixtures("fake_crewai_flow")
 
 NS_PREFIX = "crewai_flow:"
 

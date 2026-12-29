@@ -1,31 +1,13 @@
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
-
 import pytest
 
-from band.runtime.execution import ExecutionContext
-from band.runtime.sessionconfig import SessionConfig
 from tests.runtime.scheduler.driver import attempt_delivery
 from tests.support.events import make_message_event
 
 
 class TestLruDedupeCache:
     """Tests for LRU dedupe cache in _process_event()."""
-
-    @pytest.fixture
-    def ctx(self, mock_link):
-        """Create ExecutionContext with mocked dependencies."""
-        handler = AsyncMock()
-        ctx = ExecutionContext(
-            room_id="room-123",
-            link=mock_link,
-            on_execute=handler,
-            config=SessionConfig(enable_context_hydration=False),
-        )
-        # Store handler reference for assertion
-        ctx._handler_mock = handler
-        return ctx
 
     @pytest.mark.asyncio
     async def test_processed_event_added_to_cache(self, ctx):

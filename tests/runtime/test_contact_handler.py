@@ -6,14 +6,10 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from band.client.streaming import (
-    ContactAddedPayload,
-    ContactRemovedPayload,
     ContactRequestReceivedPayload,
     ContactRequestUpdatedPayload,
 )
 from band.platform.event import (
-    ContactAddedEvent,
-    ContactRemovedEvent,
     ContactRequestReceivedEvent,
     ContactRequestUpdatedEvent,
     MessageEvent,
@@ -39,41 +35,6 @@ def mock_link():
 def mock_callback():
     """Mock callback for CALLBACK strategy."""
     return AsyncMock()
-
-
-@pytest.fixture
-def sample_request_received_event():
-    """Sample ContactRequestReceivedEvent."""
-    return ContactRequestReceivedEvent(
-        payload=ContactRequestReceivedPayload(
-            id="req-123",
-            from_handle="@alice",
-            from_name="Alice",
-            message="Hello!",
-            status="pending",
-            inserted_at="2024-01-01T00:00:00Z",
-        )
-    )
-
-
-@pytest.fixture
-def sample_contact_added_event():
-    """Sample ContactAddedEvent."""
-    return ContactAddedEvent(
-        payload=ContactAddedPayload(
-            id="contact-123",
-            handle="@bob",
-            name="Bob",
-            type="User",
-            inserted_at="2024-01-01T00:00:00Z",
-        )
-    )
-
-
-@pytest.fixture
-def sample_contact_removed_event():
-    """Sample ContactRemovedEvent."""
-    return ContactRemovedEvent(payload=ContactRemovedPayload(id="contact-456"))
 
 
 class TestDisabledStrategy:

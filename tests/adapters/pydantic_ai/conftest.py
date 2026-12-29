@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
-from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -16,28 +15,9 @@ from pydantic_ai import (
     InstrumentationSettings,
 )
 
-from band.core.types import (
-    PlatformMessage,
-)
 from tests.adapters.pydantic_ai.kit import TraceCapture
 from tests.e2e.baseline.toolkit.activitywork import ActivityWork
 from tests.framework_conformance.activitycapture.lookup import HeldLookupPeer
-
-
-@pytest.fixture
-def sample_message():
-    """Create a sample platform message."""
-    return PlatformMessage(
-        id="msg-123",
-        room_id="room-123",
-        content="Hello, agent!",
-        sender_id="user-456",
-        sender_type="User",
-        sender_name="Alice",
-        message_type="text",
-        metadata={},
-        created_at=datetime.now(UTC),
-    )
 
 
 @pytest.fixture
