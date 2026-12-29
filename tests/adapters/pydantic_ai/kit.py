@@ -1,18 +1,15 @@
-"""Fixtures and provider doubles for Pydantic AI adapter tests."""
+"""Provider doubles for Pydantic AI adapter tests."""
 
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, NamedTuple
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
-import pytest
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic_ai import (
     Agent,
@@ -125,53 +122,6 @@ def make_usage_response(
     return response
 
 
-@pytest.fixture
-def sample_message():
-    """Create a sample platform message."""
-    return PlatformMessage(
-        id="msg-123",
-        room_id="room-123",
-        content="Hello, agent!",
-        sender_id="user-456",
-        sender_type="User",
-        sender_name="Alice",
-        message_type="text",
-        metadata={},
-        created_at=datetime.now(UTC),
-    )
-
-
-@pytest.fixture
-def mock_tools():
-    """Create mock AgentToolsProtocol (MagicMock base, AsyncMock methods)."""
-    tools = MagicMock()
-    tools.send_message = AsyncMock(return_value={"status": "sent"})
-    tools.send_event = AsyncMock(return_value={"status": "sent"})
-    tools.send_failure = AsyncMock(return_value={"status": "sent"})
-    tools.add_participant = AsyncMock(return_value={"id": "user-1"})
-    tools.remove_participant = AsyncMock(return_value={"status": "removed"})
-    tools.lookup_peers = AsyncMock(return_value={"peers": []})
-    tools.get_participants = AsyncMock(return_value=[])
-    tools.create_chatroom = AsyncMock(return_value="new-room-123")
-    return tools
-
-
-@pytest.fixture
-def mock_pydantic_agent():
-    """Create a mock Pydantic AI Agent."""
-    agent = MagicMock()
-    agent._function_tools = {
-        "band_send_message": MagicMock(name="band_send_message"),
-        "band_send_event": MagicMock(name="band_send_event"),
-        "band_add_participant": MagicMock(name="band_add_participant"),
-        "band_remove_participant": MagicMock(name="band_remove_participant"),
-        "band_lookup_peers": MagicMock(name="band_lookup_peers"),
-        "band_get_participants": MagicMock(name="band_get_participants"),
-        "band_create_chatroom": MagicMock(name="band_create_chatroom"),
-    }
-    return agent
-
-
 class TraceCapture(NamedTuple):
     """A tracer wired to memory, plus the settings that route an agent into it."""
 
@@ -186,32 +136,6 @@ class TraceCapture(NamedTuple):
         don't care about — the question is only whether the run was traced.
         """
         return [span.name.split()[0] for span in self.exporter.get_finished_spans()]
-
-
-@pytest.fixture
-def trace_capture() -> Iterator[TraceCapture]:
-    """Host-owned tracer pipeline, exporting to memory instead of a collector."""
-    exporter = InMemorySpanExporter()
-    provider = TracerProvider()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    try:
-        yield TraceCapture(
-            provider=provider,
-            settings=InstrumentationSettings(tracer_provider=provider),
-            exporter=exporter,
-        )
-    finally:
-        provider.shutdown()
-
-
-@pytest.fixture
-def instrument_all_restored() -> Iterator[None]:
-    """Undo ``Agent.instrument_all()``; it is process-wide state on the class."""
-    previous = Agent._instrument_default
-    try:
-        yield
-    finally:
-        Agent.instrument_all(previous)
 
 
 def message_types(mock_tools: MagicMock) -> list[str]:

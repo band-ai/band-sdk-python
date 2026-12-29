@@ -30,12 +30,17 @@ from tests.adapters.parlant.helpers import (
     RecordingBackgroundTasks,
     RecordingEngineHooks,
 )
-from tests.integrations.parlant.sessions import (
-    clear_session_tools,  # noqa: F401 -- autouse fixture
-)
+from tests.integrations.parlant.sessions import no_bound_sessions
 
 StartAdapter = Callable[..., Awaitable[ParlantAdapter]]
 RunTurn = Callable[..., Awaitable[None]]
+
+
+@pytest.fixture(autouse=True)
+def clear_session_tools() -> Iterator[None]:
+    """Each test starts and ends with no Parlant session bound to a room."""
+    with no_bound_sessions():
+        yield
 
 
 @pytest.fixture

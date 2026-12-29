@@ -24,13 +24,6 @@ from band.adapters.pydantic_ai import (
 )
 from band.runtime.custom_tools import get_custom_tool_name
 from band.testing import FakeAgentTools
-from tests.adapters.pydantic_ai.kit import (
-    instrument_all_restored,
-    mock_pydantic_agent,
-    mock_tools,
-    sample_message,
-    trace_capture,
-)
 
 
 class TestInitialization:
@@ -208,12 +201,3 @@ class TestInitialization:
         result = await adapter._create_agent().run("go", deps=MagicMock())
 
         assert result.output is None
-
-
-__all__ = [
-    "instrument_all_restored",
-    "mock_pydantic_agent",
-    "mock_tools",
-    "sample_message",
-    "trace_capture",
-]
