@@ -284,22 +284,6 @@ per-editor ACP adapters (`cursor_acp.py`, `copilot_acp.py`, ...) build on
 
 `tests/test_agent_map.py` fails when a tree entry, link or full path here is gone.
 
-## Test Synchronization
-
-Tests must prove ordering, concurrency, and lifecycle behavior through explicit
-synchronization: events, gates, barriers, or observable state transitions. Never
-use elapsed wall time, fixed sleeps, or an assumption that an operation finishes
-within a duration to establish correctness. Hold an operation at the relevant
-boundary, assert the behavior while it is blocked, then release it and await
-confirmed completion.
-
-Test timeout, expiry, and deadline behavior with a controlled clock
-(`looptime`). Keep real subprocess and network readiness independent of that
-clock. Real-time timeouts may guard against a hung test, but must not drive the
-scenario or serve as proof of the behavior under test. Cleanup must account for
-resources created during failed or cancelled startup and await their confirmed
-release.
-
 ## Testing Structure
 
 ```
@@ -328,65 +312,10 @@ tests/
 └── conftest.py     # Suite-wide fixtures and hooks; nothing imports from a conftest
 ```
 
-Every test must run either in PR CI or in the nightly E2E workflow
-(`.github/workflows/e2e.yml`, mainly the live baseline in `tests/e2e/baseline`).
-A test that needs the real platform belongs in the baseline; anything else runs
-offline in CI against local peers. Do not add a suite that neither runs. Known
-exception: `vscode_chat` tests (`tests/e2e/vscode`) drive a signed-in VS Code
-window and can never run in CI.
-
-`testpaths = ["tests"]`, so **every** test lives here — including tests for code
-outside `src/band` (`band-bridge` -> `tests/bridge`, `docker/band_python_kit` ->
-`tests/docker`, `.claude/skills` -> `tests/skills`). A `test_*.py` placed next to
-non-package code is never collected by CI's bare
-`uv run --all-packages pytest`; address the code under test through an anchor in
-`tests/paths.py` instead.
-
-A framework's tests live under its source name: `tests/adapters/<name>/` and
-`tests/integrations/<name>/`, with concerns as subpackages (`crewai/turnend/`)
-rather than sibling directories. A package-wide `importorskip` belongs only in
-a subpackage whose every test needs the real dependency
-(`tests/integrations/crewai/native/`); higher up, it silently skips the mocked
-tests in CI's `test` job.
-
-**One test class per file, one concern per class.** Each `test_*.py` holds
-exactly one `class Test...` named for the behavior it covers — no
-module-level test functions and no helper classes beside it. When a suite
-outgrows one file, make it a package: `conftest.py` for its fixtures, a plain
-helper module (e.g. `kit.py`) for shared doubles and helpers, and one test file
-per concern. Apply this to every test file you add, and split a file you
-touch that breaks it.
-
-### Test helper design
-
-- Do not use autouse fixtures to replace product clients or bypass startup
-  validation. Scope deliberate failure doubles to the tests that need them.
-- Keep fixtures in `conftest.py`; use them for resource setup and confirmed
-  cleanup, including failed or cancelled startup.
-- Keep scenario actions and outcome assertions visible in tests. Helpers must
-  not branch on scenario names to choose test actions or expected outcomes.
-- Do not create a runtime subclass for each input, event, or response. Drive
-  simple cases with real data and explicit callbacks.
-- Do not copy the subject's reader, scheduler, callback context, retry, or
-  cleanup logic into a fake. Exercise those real components together.
-- Keep doubles at external boundaries. Reject unsupported commands and
-  selections; never return success by default. Share closed vocabularies through
-  enums or constants.
-- Assert observable decisions, delivery, state, and cleanup. Reasserting fake
-  setup flags or recording a call does not prove the claimed behavior.
-- Treat growing helper machinery as a design problem. Remove unnecessary
-  simulation and duplicated setup before splitting files. Each remaining
-  helper module must own one concern; `kit.py` is not a catch-all.
-
-Apply these rules to helper and peer diffs as strictly as to collected tests.
-The [test conventions](.claude/skills/band-python-test-conventions/SKILL.md)
-define boundary selection, peer contracts, and the review gate.
-
-Before writing a new E2E test or helper, read `tests/e2e/baseline/README.md`
-— it documents the reusable baseline toolkit (provisioning, user ops, reply
-capture, judge, assertions, fixtures) so you reuse it instead of rebuilding it.
-To wire a new framework adapter into the matrix, follow
-`tests/e2e/baseline/ADDING_AN_ADAPTER.md`.
+Read [tests/AGENTS.md](tests/AGENTS.md) before adding or moving a test: where
+it belongs, one class per file, and synchronization. The
+[test conventions](.claude/skills/band-python-test-conventions/SKILL.md) are
+the bar for the test itself.
 
 ## Commands
 
