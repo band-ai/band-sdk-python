@@ -119,5 +119,5 @@ calls.
 ## ACP (Agent Client Protocol) Integration
 
 ACP enables editors (Zed, Cursor, JetBrains, Neovim) to talk to AI agents via
-JSON-RPC over stdio or TCP; the SDK provides both server (`ACPServer` +
+JSON-RPC over stdio; the SDK provides both server (`ACPServer` +
 `BandACPServerAdapter`) and client (`ACPClientAdapter`) sides.

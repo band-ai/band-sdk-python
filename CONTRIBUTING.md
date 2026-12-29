@@ -244,7 +244,8 @@ PR titles are validated by CI - PRs with invalid titles will fail the check.
 
 ## Pull Request Guidelines
 
-1. Open the PR as a draft; the main CI jobs start when it is marked ready
+1. Open the PR as a draft; the main CI jobs start when it is marked ready, and
+   all required checks must pass before merge
 2. Describe it in three sections: **Why**, **What** and **Scope** (the PR
    template has them)
 3. Add tests for new functionality

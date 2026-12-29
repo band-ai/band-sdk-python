@@ -41,6 +41,7 @@ To wire a new framework adapter into the matrix, follow
 ## Opt-in suites
 
 - `DOCKER_TESTS_ENABLED`: Set to `true` to run `docker_build`-marked tests (e.g. `tests/docker/test_band_python_kit.py`), which shell out to a real `docker build`/`docker run` (default: disabled; CI's `docker-kit` job sets it — a Docker daemon alone never opts a run in, so this needs the same explicit opt-in as `E2E_TESTS_ENABLED`)
+- `VSCODE_CHAT_TESTS_ENABLED`: Set to `true` to run the `vscode_chat` tests, which drive a signed-in VS Code window and never run in CI (see `tests/e2e/vscode/README.md`)
 - `CLOUDFLARE_TESTS_ENABLED`: Set to `true` to run `tests/cloudflare/`, which serves the example Python Worker in a local `workerd` (no Cloudflare account; needs the Node and uv versions in `examples/cloudflare/README.md`) (default: disabled; CI's `cloudflare-worker` job sets it)
 
 ## Markdown snippets

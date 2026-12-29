@@ -48,7 +48,8 @@ Redact credentials and sensitive message contents from excerpts.
 - Read the failing workflow and its setup scripts at the tested revision.
   Derive the extra and test command from that job, not the adapter's name.
   The dependency environments and platform restrictions live in
-  `pyproject.toml`, `AGENTS.md`, and the baseline registry.
+  `pyproject.toml`, `AGENTS.md`, the baseline registry, and the lane table in
+  `tests/e2e/baseline/README.md`.
 - Separate product/test failures, dependency or packaging failures, workflow
   wiring, missing prerequisites, and external infrastructure. Verify each
   attribution; a network or auth error does not prove the whole job was

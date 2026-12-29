@@ -54,7 +54,7 @@ following the planning skill.
 
 1. Multi-framework support (LangGraph, Anthropic, CrewAI, Claude SDK, Copilot SDK, Codex, Pydantic AI, Parlant, Gemini, Letta, Google ADK, OpenCode, Agno, Strands Agents, NOOA, OMP)
 2. [A2A protocol](https://google.github.io/A2A/) support: `A2AAdapter` bridges to a remote A2A agent, `A2AGatewayAdapter` exposes Band peers as A2A endpoints
-3. ACP integration: Editor-facing server and client adapters over stdio or TCP (Cursor, Codex, Claude Code, GitHub Copilot)
+3. ACP integration: Editor-facing server and client adapters over stdio (Cursor, Codex, Claude Code, GitHub Copilot)
 4. Platform tools for chat, contacts, memory, files, and the room task board
 5. WebSocket + REST transport: Real-time messaging with REST API fallback
 
@@ -118,7 +118,8 @@ tools, turn outcome, adapter constructor shape, feature flags, the REST client,
 room retention, WebSocket events, contact events, the MCP engine, OpenCode and
 ACP. Read a subsystem's section before changing it or calling into it: an
 adapter edit touches turn outcome, constructor shape and feature flags, and any
-`link.rest` call touches the REST client. Two of its rules bind every session:
+`link.rest` call touches the REST client. Two rules stay here because they bind every
+session:
 
 `Capability.FILES` gates the file tools, but the platform's room-file
 storage is an **on-prem-only deployment flag, off everywhere on SaaS today** —
