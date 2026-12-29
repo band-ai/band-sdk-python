@@ -35,7 +35,7 @@ not been validated.
 ## Run the ACP example from the CLI
 
 Sign in to Devin CLI and check `devin auth status`. If your shell cannot find
-`devin`, see the [macOS CLI path](../README.md#connect-devin-local-to-band-once).
+`devin`, see the [macOS CLI path](../README.md#find-the-devin-cli-on-macos).
 In terminal two, with `EXAMPLE` set and your working directory set to
 `$DEMO` as in the reviewer setup, run the [shared runner](../run.py).
 
@@ -122,5 +122,7 @@ with a new ID. An existing tab can lose its connection to the room.
 
 ## Clean up
 
-[Disconnect the demo](../README.md#disconnect-or-remove-the-demo). The
-server records each room ID in `$DEMO/review-rooms.txt`.
+Stop the reviewer with Ctrl-C. In Desktop, disable **Band Review** and
+remove only its entry from the registry. The server records room IDs in
+`$DEMO/review-rooms.txt`. Remove the demo rooms and agents before deleting
+their local files. Keep any reviewer you still use with MCP.
