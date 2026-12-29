@@ -62,14 +62,3 @@ def room_event_handlers() -> dict[str, Callable[[Any], Awaitable[None]]]:
         "on_participant_removed": received.put,
         "on_room_deleted": received.put,
     }
-
-
-@pytest.fixture
-def contact_event_handlers() -> dict[str, Callable[[Any], Awaitable[None]]]:
-    received: asyncio.Queue[Any] = asyncio.Queue()
-    return {
-        "on_contact_request_received": received.put,
-        "on_contact_request_updated": received.put,
-        "on_contact_added": received.put,
-        "on_contact_removed": received.put,
-    }

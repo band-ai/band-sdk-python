@@ -34,14 +34,13 @@ import asyncio
 from datetime import UTC, datetime
 from itertools import count
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, create_autospec
+from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from band_rest.core import http_client
 from dotenv import dotenv_values
 
 from band.client.rest import AsyncRestClient
-from band.client.streaming import MessageCreatedPayload
 from band.runtime.messages import PlatformMessage
 from band.runtime.single_instance import SingleInstanceGuard
 from tests.paths import ENV_TEST_FILE
@@ -373,69 +372,6 @@ def mock_rest_client() -> MagicMock:
 
 
 @pytest.fixture
-def dummy_message_handler():
-    """Dummy message handler for tests that don't need handler logic."""
-
-    async def handler(msg: MessageCreatedPayload) -> None:
-        pass
-
-    return handler
-
-
-@pytest.fixture
-def mock_band_agent(mock_api_client, mock_websocket):
-    """Mock BandAgent coordinator for session/adapter tests."""
-    agent = AsyncMock()
-    agent.agent_id = "agent-123"
-    agent.agent_name = "TestBot"
-    agent._api_client = mock_api_client
-    agent._ws_client = mock_websocket
-    agent.active_sessions = {}
-
-    agent._send_message_internal = AsyncMock(
-        return_value={"id": "msg-123", "status": "sent"}
-    )
-    agent._send_event_internal = AsyncMock(
-        return_value={"id": "evt-123", "status": "sent"}
-    )
-    agent._add_participant_internal = AsyncMock(
-        return_value={"id": "user-456", "name": "Test User", "role": "member"}
-    )
-    agent._remove_participant_internal = AsyncMock(
-        return_value={"id": "user-456", "name": "Test User", "status": "removed"}
-    )
-    agent._lookup_peers_internal = AsyncMock(
-        return_value={
-            "peers": [{"id": "peer-1", "name": "Peer One", "type": "Agent"}],
-            "metadata": {
-                "page": 1,
-                "page_size": 50,
-                "total_count": 1,
-                "total_pages": 1,
-            },
-        }
-    )
-    agent._get_participants_internal = AsyncMock(
-        return_value=[{"id": "agent-123", "name": "TestBot", "type": "Agent"}]
-    )
-    agent._create_chatroom_internal = AsyncMock(return_value="new-room-123")
-    agent.get_context = AsyncMock()
-
-    return agent
-
-
-@pytest.fixture
-def mock_agent_session():
-    """Mock AgentSession for isolated tests."""
-    session = AsyncMock()
-    session.room_id = "room-123"
-    session.is_llm_initialized = False
-    session.participants = []
-    session._last_participants_hash = None
-    return session
-
-
-@pytest.fixture
 def sample_platform_message():
     """PlatformMessage fixture for new architecture."""
     return PlatformMessage(
@@ -447,21 +383,5 @@ def sample_platform_message():
         sender_name="Test User",
         message_type="text",
         metadata={"mentions": [{"id": "agent-123", "name": "TestBot"}]},
-        created_at=datetime.now(UTC),
-    )
-
-
-@pytest.fixture
-def sample_agent_platform_message():
-    """PlatformMessage from the agent itself (for filtering tests)."""
-    return PlatformMessage(
-        id="msg-456",
-        room_id="room-123",
-        content="Hello there!",
-        sender_id="agent-123",
-        sender_type="Agent",
-        sender_name="TestBot",
-        message_type="text",
-        metadata={},
         created_at=datetime.now(UTC),
     )

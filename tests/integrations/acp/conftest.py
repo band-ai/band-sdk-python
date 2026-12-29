@@ -105,11 +105,3 @@ def mock_acp_client() -> AsyncMock:
     client = AsyncMock()
     client.session_update = AsyncMock()
     return client
-
-
-@pytest.fixture
-def sample_acp_session_state() -> ACPSessionState:
-    """Create a pre-populated ACPSessionState."""
-    return ACPSessionState(
-        session_to_room={"session-1": "room-1", "session-2": "room-2"},
-    )
