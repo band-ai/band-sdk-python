@@ -142,6 +142,31 @@ class TestScorecard:
         )
         assert (row.status, row.reason) == ("na", "E2E_FILE_TRANSFER is not true")
 
+    def test_fixture_skip_of_an_env_gated_test_is_na_with_the_skip_reason(
+        self, pytester: pytest.Pytester
+    ) -> None:
+        reason = "the account is in the other state"
+        pytester.makepyfile(
+            f"""
+            import pytest
+            from tests.e2e.baseline.scorecard import env_gated
+
+            @pytest.fixture
+            def other_state():
+                pytest.skip({reason!r})
+
+            @env_gated("the reason the manifest expects")
+            @pytest.mark.usefixtures("other_state")
+            def test_gated(): ...
+            """
+        )
+        collector = ScorecardCollector(path=pytester.path / "scorecard.json")
+
+        pytester.inline_run(plugins=[collector])
+
+        (row,) = collector.scorecard([])
+        assert (row.status, row.reason) == ("na", reason)
+
     def test_outcome_row_setup_error_is_a_fail(self) -> None:
         _, row = outcome_row(_report("m.py::t[agno]", "setup", outcome="failed"))
         assert row.status == "fail"
@@ -391,8 +416,6 @@ class TestScorecard:
         class FileCell(FakeMatrixItem):
             def get_closest_marker(self, name: str) -> object | None:
                 if name == ENV_GATED_MARKER:
-                    return SimpleNamespace()
-                if name == "skipif":
                     return SimpleNamespace(
                         kwargs={"reason": "file transfer unavailable"}
                     )

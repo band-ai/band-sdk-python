@@ -63,20 +63,27 @@ _BASELINE_PREFIX = "tests/e2e/baseline/"
 Status = Literal["pass", "fail", "skip", "na"]
 _RANK: dict[Status, int] = {"skip": 0, "na": 1, "pass": 2, "fail": 3}
 
-# Distinguishes unsupported deployment capabilities from a required cell that skipped.
+# Distinguishes a cell its environment structurally cannot run from a required cell
+# that skipped.
 ENV_GATED_MARKER = "env_gated_skip"
 
 _F = TypeVar("_F", bound=Callable[..., object])
 
 
-def env_gated_skip(condition: bool, reason: str) -> Callable[[_F], _F]:
-    """``skipif``, tagged so ``outcome_row`` reports the skip as ``na`` (never
-    ``missing``) instead of a plain ``skip`` -- for a capability whose deployment
-    flag is structurally off in some environment, not one that merely hasn't run
-    yet. See ``ENV_GATED_MARKER``.
+def env_gated(reason: str) -> pytest.MarkDecorator:
+    """Tag a test so ``outcome_row`` reports its skip as ``na`` (never ``missing``).
+
+    For a cell the environment structurally cannot run, not one that merely
+    hasn't run yet. The skip itself comes from ``env_gated_skip`` when settings
+    decide it, or from a fixture that asks the platform and skips with ``reason``.
     """
+    return getattr(pytest.mark, ENV_GATED_MARKER)(reason=reason)
+
+
+def env_gated_skip(condition: bool, reason: str) -> Callable[[_F], _F]:
+    """``skipif`` on a settings-declared condition, tagged ``env_gated``."""
     skip = pytest.mark.skipif(condition, reason=reason)
-    tag = getattr(pytest.mark, ENV_GATED_MARKER)
+    tag = env_gated(reason)
 
     def decorator(fn: _F) -> _F:
         return skip(tag(fn))
@@ -154,7 +161,7 @@ def outcome_row(
 ) -> tuple[tuple[str, str], ScorecardRow] | None:
     """Map a report to its matrix or bespoke row.
 
-    Skips tagged by ``env_gated_skip`` are N/A. Any setup, call, or teardown
+    Skips tagged ``env_gated`` are N/A. Any setup, call, or teardown
     failure is a failure; passing setup and teardown reports add no outcome.
     """
     if report.when not in ("setup", "call", "teardown"):
@@ -255,8 +262,7 @@ def expected_cells(items: Iterable[pytest.Item]) -> list[ExpectedCell]:
         env_gated = item.get_closest_marker(ENV_GATED_MARKER)
         status: Literal["pass", "na"] = "na" if env_gated else "pass"
         lanes = all_lanes if env_gated or target is None else (target,)
-        skipif = item.get_closest_marker("skipif") if env_gated else None
-        reason = skipif.kwargs.get("reason") if skipif is not None else None
+        reason = env_gated.kwargs["reason"] if env_gated else None
         cells[(test, adapter)] = ExpectedCell(test, adapter, lanes, status, reason)
     for (test, adapter), row in na_rows(items).items():
         cells[(test, adapter)] = ExpectedCell(

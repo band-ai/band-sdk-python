@@ -442,7 +442,7 @@ markers = [
     "per_adapter(build): set by @per_adapter to steer per-cell construction (prompt/features/tools/peer); resolved by the cell/agent/peer fixtures",
     "assigned_lane(lane): set by @lane(Lane.X) to assign a cross-lane test to one explicit CI lane, overriding derived home-lane scheduling. See tests/e2e/baseline/lane_selection.py",
     "flaky(reruns, rerun_except): pytest-rerunfailures' marker, built only by tests/e2e/baseline/flaky.py; registered here because the scorecard manifest collects without that plugin",
-    "env_gated_skip: tags a skipif whose condition is a deployment flag permanently off in some environment, so tests/e2e/baseline/scorecard.py reports its skip as N/A rather than missing coverage",
+    "env_gated_skip(reason): built only by env_gated / env_gated_skip in tests/e2e/baseline/scorecard.py; tags a test its environment structurally cannot run (a deployment flag that is off, an account state), so tests/e2e/baseline/scorecard.py reports its skip as N/A rather than missing coverage",
 ]
 
 [tool.uv.workspace]
