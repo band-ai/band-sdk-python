@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "band": {
+      "command": "uvx",
+      "args": ["--env-file", "/absolute/path/to/mcp.env", "band-mcp==9.3.2", "--scope", "agent"]
+    }
+  }
+}

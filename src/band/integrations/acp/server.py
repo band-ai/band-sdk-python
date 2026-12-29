@@ -5,7 +5,13 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
-from acp import InitializeResponse, NewSessionResponse, PromptResponse, run_agent
+from acp import (
+    PROTOCOL_VERSION,
+    InitializeResponse,
+    NewSessionResponse,
+    PromptResponse,
+    run_agent,
+)
 from acp.exceptions import RequestError
 from acp.schema import (
     AgentCapabilities,
@@ -111,7 +117,7 @@ class ACPServer:
             client_info,
         )
         return InitializeResponse(  # type: ignore[call-arg]  # Pydantic alias: protocolVersion
-            protocol_version=protocol_version,
+            protocol_version=PROTOCOL_VERSION,
             agent_capabilities=AgentCapabilities(
                 load_session=True,
                 prompt_capabilities=PromptCapabilities(
