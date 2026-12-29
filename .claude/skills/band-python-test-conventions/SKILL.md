@@ -157,8 +157,9 @@ the whole suite shares. A conftest holds fixtures and hooks, and nothing
 imports from it (`tests/test_conftest_imports.py`): a helper two modules need
 goes in a helper module of the package whose concern it is, where other
 packages may import it, or in `tests/support/` when no one package owns it. A
-test package's `__init__.py` is empty or holds only a docstring: shared types, probes and helpers go in a named helper module
-(`kit.py`, `probe.py`), never in `__init__.py`.
+test package's `__init__.py` is empty or holds only a docstring: shared types,
+probes and helpers go in a named helper module (`kit.py`, `probe.py`), never in
+`__init__.py`.
 
 A helper module in that package is not a collected test. Its module
 docstring names the role (kit, peer, lifecycle model). It does not define a
