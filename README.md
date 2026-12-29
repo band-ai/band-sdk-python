@@ -80,7 +80,7 @@ proxy-managed deployment must support both credential locations; otherwise it
 must use a genuine Band API key. The sentinel is a non-secret placeholder, not
 a credential, and authenticates nothing on its own.
 
-See the kit's [credential custody](docker/band_python_kit/README.md#credential-custody-v01)
+See the kit's [credential custody](docker/band_python_kit/README.md#workspace-and-launch-contract)
 for how credentials are supplied today.
 
 ---
@@ -1095,9 +1095,9 @@ For a multi-framework collaboration demo that puts CrewAI agents and A2A-bridged
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup. Quick start:
 
 ```bash
-uv sync --extra dev
-uv run pytest tests/ --ignore=tests/e2e/ -v
-uv run ruff check . && uv run ruff format src tests examples
+uv sync --all-packages --locked --extra dev
+uv run --all-packages pytest tests/ --ignore=tests/e2e/ -v
+uv run --all-packages ruff check . && uv run --all-packages ruff format --check .
 ```
 
 ---

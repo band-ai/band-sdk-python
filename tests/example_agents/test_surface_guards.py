@@ -101,7 +101,11 @@ def customer_docs() -> list[Path]:
     """Markdown a customer reads: example READMEs + top-level + per-adapter docs."""
     docs = sorted(EXAMPLES_ROOT.rglob("*.md"))
     docs += sorted((REPO_ROOT / "docs" / "adapters").glob("*.md"))
-    docs += [REPO_ROOT / "README.md", REPO_ROOT / "CLAUDE.md"]
+    docs += [
+        REPO_ROOT / "README.md",
+        REPO_ROOT / "CLAUDE.md",
+        REPO_ROOT / "ARCHITECTURE.md",
+    ]
     return docs
 
 

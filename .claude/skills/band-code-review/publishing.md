@@ -5,8 +5,14 @@
   `--fix`, in the same review as the findings.
 - No findings and no records → post no review; the report says the review
   found nothing.
+- Post inline review comments via the GitHub Reviews API
+  (`gh api repos/{owner}/{repo}/pulls/{pr_number}/reviews --method POST --input -`,
+  JSON piped through a heredoc) — never `gh pr review --comment` (that adds a
+  general comment, not inline ones) and never diff line numbers (use line
+  numbers from the file's new version, e.g. via `gh pr view {pr} --json
+  headRefOid -q .headRefOid` then fetching that commit's file content).
 - Post all inline comments in **one** `POST /repos/{o}/{r}/pulls/{n}/reviews`,
-  sent as AGENTS.md "GitHub PR Inline Comments" says, with `commit_id` and a
+  with `commit_id` and a
   `comments` array (`path`, `line`, `side`, body) and no `event` (stays
   `PENDING`). Per-finding calls create separate auto-submitted reviews;
   never do that.

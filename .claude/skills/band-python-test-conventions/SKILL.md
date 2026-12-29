@@ -95,8 +95,8 @@ Exercise complex flows as realistic sequences, not just isolated steps.
 Where relevant, cover follow-up turns, failure and recovery, cancellation,
 restart/rehydration, concurrent rooms or agents, permissions, and cleanup.
 
-Extend useful existing tests before duplicating them. Follow `AGENTS.md` for
-synchronization and validation scope, without silently expanding the task or
+Extend useful existing tests before duplicating them. Follow `tests/AGENTS.md`
+for synchronization and `AGENTS.md` for validation scope, without silently expanding the task or
 launching unrelated suites.
 
 ## Assertions show intent, not plumbing or assumptions
@@ -228,9 +228,9 @@ test claims to prove.
   Do not import fixtures through helper modules or collected test files.
 - Keep scenario actions and outcome assertions visible in tests. Helpers may
   share mechanics and named assertions; they must not choose a scenario's
-  expected outcome or hide its sequence.
+  expected outcome, branch on scenario names, or hide its sequence.
 - Do not create a runtime subclass for each payload, event, callback, or
-  expected response. Drive simple inputs and callbacks explicitly in the test.
+  expected response. Drive simple cases with real data and explicit callbacks in the test.
   Retain stateful doubles only for external behavior the test needs.
 - Test mapping and validation at their owning function with real inputs. Test
   protocol, task context, ordering, and lifecycle with the real interacting
@@ -238,7 +238,8 @@ test claims to prove.
 - Never reproduce the subject's reader, scheduler, callback-context propagation,
   retry, or cleanup implementation in a fake. Do not replace a running subject's
   methods to coordinate a test; use explicit gates or an observation seam.
-- Keep each helper module focused on one concern. Share only necessary framing,
+- Keep each helper module focused on one concern; `kit.py` is not a
+  catch-all. Share only necessary framing,
   correlation, and resource mechanics. Do not build an omnibus scenario
   simulator or move one unchanged into several files.
 - Use one enum or constant definition for closed script, command, and status
@@ -250,8 +251,9 @@ test claims to prove.
 - Assert observable decisions, delivery, state, and cleanup. Do not reassert
   fake setup flags or claim that a recorded call proves the resulting behavior.
 
-**Review gate:** inspect changed helpers and peers with their consuming tests.
-Remove duplicated setup and unnecessary simulation before extracting modules.
+**Review gate:** inspect changed helpers and peers with their consuming tests,
+as strictly as collected tests. Treat growing helper machinery as a design
+problem. Remove duplicated setup and unnecessary simulation before extracting modules.
 Reject any abstraction that hides the scenario, copies the subject, or requires
 more machinery without removing repeated mechanics. Preserve meaningful
 scenarios and verify that plausible regressions fail; passing counts and smaller
@@ -269,13 +271,13 @@ order, and beside any other test on another worker.
 - No module-level mutable state shared between tests; build it in a fixture.
 - No live network. Doubles at the transport (above) or local peers only.
 - Await or cancel every task, process, and server the test starts, including
-  on failure, before the test ends (`AGENTS.md` "Test Synchronization").
+  on failure, before the test ends (`tests/AGENTS.md` "Synchronization").
 
 ## Time is a hung-test guard, not proof
 
 Prefer time-agnostic tests. Prove ordering, concurrency, cancellation, and
 lifecycle behavior with events, gates, barriers, observable state transitions,
-and awaited completion (`AGENTS.md` "Test Synchronization").
+and awaited completion (`tests/AGENTS.md` "Synchronization").
 
 The repo's controlled clock is `looptime` (`@pytest.mark.looptime`, or a
 module `pytestmark`), which runs the event loop on virtual time. Run a test
@@ -301,10 +303,6 @@ awaits an `asyncio.Event` that is never set, not a long sleep.
 - `timeout = 0` proves "still pending at the wait". It does not prove the
   complementary branch: work that finishes before the wait succeeds. Cover
   that with a sequence that completes, not with a longer sleep.
-
-Real subprocess and network readiness stay independent of a controlled
-clock. Cleanup must account for resources created during failed or cancelled
-startup and await their confirmed release.
 
 Before advancing virtual time, await unrelated native responses already in
 flight. A peer-side receipt does not prove all client response waits finished.

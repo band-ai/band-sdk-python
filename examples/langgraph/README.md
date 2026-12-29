@@ -17,7 +17,7 @@ uv add "git+https://github.com/band-ai/band-sdk-python.git[langgraph]"
 
 **Configuration:**
 - Set `OPENAI_API_KEY` environment variable. Optionally set `OPENAI_MODEL` to override the default `gpt-6-luna` model.
-- Configure agent credentials (see main [README](../../README.md#creating-remote-agents-on-band-platform)).
+- Configure agent credentials (see main [README](../../README.md#examples)).
 
 ---
 

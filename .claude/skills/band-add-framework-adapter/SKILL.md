@@ -127,7 +127,7 @@ Integration"), in this order, running the named suites after each step:
    "Test helpers and peers". Exercise real components for protocol, callback
    context, and lifecycle claims; do not reproduce those mechanisms in fakes.
 5. **Registration** in both `__init__.py`s, pyproject extra + dev list.
-6. **Example(s)** following `AGENTS.md` → "Example Files" (PEP 723 headers
+6. **Example(s)** following `examples/AGENTS.md` (PEP 723 headers
    and the rest), `ValueError` for missing config,
    run-from-repo-root noted, and a README with prerequisites, feature-flag
    and model guidance, and a symptom→cause→fix troubleshooting table.
@@ -141,7 +141,7 @@ Integration"), in this order, running the named suites after each step:
 
 ## Phase 4 — Quality bar (concrete standards)
 
-- **Constructor shape**: exactly as `AGENTS.md` "Adapter Constructor Shape"
+- **Constructor shape**: exactly as `ARCHITECTURE.md` "Adapter Constructor Shape"
   describes. In addition, a routing policy is one argument (`None | "mode" |
   handler`), not parallel booleans/callbacks that can contradict each other.
 - **No magic strings**: use `MessageType` (StrEnum) for event types; shared
