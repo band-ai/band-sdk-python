@@ -24,8 +24,7 @@ from band import Agent, configure_logging
 from band.adapters import AnthropicAdapter, AnthropicAdapterConfig
 from band.core.types import Capability
 from band.platform.event import ContactEvent, ContactRequestReceivedEvent
-from band.runtime.contact_tools import ContactTools
-from band.runtime.contacts import ContactEventConfig, ContactEventStrategy
+from band.runtime.contacts import ContactEventConfig, ContactEventStrategy, ContactTools
 
 configure_logging(logging.INFO, extra_loggers={"band_anthropic_agent": logging.INFO})
 logger = logging.getLogger(__name__)

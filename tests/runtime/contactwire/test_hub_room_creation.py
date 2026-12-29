@@ -8,8 +8,8 @@ import pytest
 from pytest_httpx import HTTPXMock
 
 from band.platform.link import BandLink
-from band.runtime.contact_handler import ContactEventHandler
 from band.runtime.contacts import ContactEventConfig, ContactEventStrategy
+from band.runtime.contacts.handler import ContactEventHandler
 from tests.fakeplatform import CHATS_URL
 from tests.runtime.contactwire.kit import HUB_ROOM_CREATED, HUB_ROOM_ID, sent
 

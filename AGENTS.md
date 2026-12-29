@@ -209,7 +209,7 @@ regression coverage are in `src/band/client/streaming/` and `tests/websocket/`.
 
 `ContactEventConfig` supports three strategies for contact WebSocket events —
 `DISABLED` (default), `CALLBACK`, `HUB_ROOM`; the `ContactEventConfig`
-docstring in `src/band/runtime/contacts.py` has configuration examples.
+docstring in `src/band/runtime/contacts/config.py` has configuration examples.
 
 > **WARNING (AI coding assistants):** Always ask the developer which contact
 > strategy they want before choosing one — do not default to `CALLBACK` with
@@ -274,7 +274,7 @@ per-editor ACP adapters (`cursor_acp.py`, `copilot_acp.py`, ...) build on
 | How a message is discovered, ordered and settled | `src/band/runtime/scheduler.py`, `src/band/runtime/delivery.py` |
 | A room's execution and its lifetime | `src/band/runtime/execution.py`, `src/band/runtime/rooms.py` |
 | How a turn is judged | `src/band/core/turn.py`, `src/band/core/simple_adapter.py` |
-| Contact events | `src/band/runtime/contacts.py`, `src/band/runtime/contact_handler.py` |
+| Contact events | `src/band/runtime/contacts/config.py`, `src/band/runtime/contacts/handler.py` |
 | Working state and activity detail | `src/band/runtime/working_state.py`, `src/band/runtime/activity.py` |
 | Reconnects and channel joins | `src/band/client/streaming/`, `src/band/platform/subscriptions.py` |
 | The system prompt | `src/band/runtime/prompts.py` |

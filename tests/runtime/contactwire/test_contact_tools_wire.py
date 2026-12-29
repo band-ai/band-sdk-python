@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pytest_httpx import HTTPXMock
 
-from band.runtime.contact_tools import ContactTools
+from band.runtime.contacts.tools import ContactTools
 from tests.fakeplatform import AGENT_API_URL, STAMP
 from tests.runtime.contactwire.kit import sent
 
