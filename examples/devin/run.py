@@ -121,16 +121,19 @@ def contains(text: str, phrase: str) -> bool:
     return re.search(rf"\b{re.escape(phrase)}\b", text) is not None
 
 
-def has_verdict(text: str, verdict: str, tag: str) -> bool:
+def verdict_for(text: str, tag: str) -> str | None:
     # A correction may quote the approval the reviewer wants to see next.
     match = re.match(rf"(?:@\S+\s+)?({CHANGES}|{APPROVED}) (\w+)\b", text.strip())
-    return match is not None and match.groups() == (verdict, tag)
+    return match.group(1) if match and match.group(2) == tag else None
 
 
 def check_reply(text: str, verdict: str, tag: str, *required: str) -> str:
-    if not has_verdict(text, verdict, tag) or not all(
-        contains(text, part) for part in required
-    ):
+    actual = verdict_for(text, tag)
+    if actual and actual != verdict:
+        raise ValueError(
+            f"Reviewer returned {actual} {tag}. Expected {verdict}. Check the feedback in Band."
+        )
+    if not actual or not all(contains(text, part) for part in required):
         raise ValueError(f"Missing {verdict} {tag} or required policy details")
     logger.info("Reviewer %s %s — %s", verdict, tag, ", ".join(required))
     return text
@@ -157,7 +160,7 @@ async def inbox(
                 elif (
                     sent
                     and message.sender_id == reviewer
-                    and has_verdict(message.content, verdict, tag)
+                    and verdict_for(message.content, tag)
                 ):
                     return check_reply(message.content, verdict, tag, UPLOAD_STATUS)
             if context.metadata.has_more:

@@ -25,19 +25,16 @@ sys.stdout.write("sent")
 )
 
 
+@pytest.mark.usefixtures("cli_environment")
 class TestCli:
     @pytest.mark.asyncio
-    async def test_only_confirmed_followup_resumes(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("HOME", str(tmp_path))
-        monkeypatch.setenv("USER", "example")
+    async def test_only_confirmed_followup_resumes(self, tmp_path: Path) -> None:
         with (
             create_pipe_input() as keys,
             create_app_session(input=keys, output=DummyOutput()),
         ):
             keys.send_text("y\r")
-            await runner.devin(tmp_path, "draft", command=CLI)
+            assert await runner.devin(tmp_path, "draft", command=CLI) == "sent"
             keys.send_text("\r")
             with pytest.raises(SystemExit, match="Stopped"):
                 await runner.devin(tmp_path, "declined", followup=True, command=CLI)
@@ -58,3 +55,22 @@ class TestCli:
             with pytest.raises(SystemExit, match="Stopped"):
                 await runner.devin(tmp_path, "cancelled", command=CLI)
         assert not (tmp_path / "turns").exists()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "child",
+        ["pass", "import sys; sys.stdout.write('partial'); sys.exit(1)"],
+        ids=["empty", "failed"],
+    )
+    async def test_incomplete_output_cannot_become_a_draft(
+        self, tmp_path: Path, child: str
+    ) -> None:
+        with (
+            create_pipe_input() as keys,
+            create_app_session(input=keys, output=DummyOutput()),
+        ):
+            keys.send_text("y\r")
+            with pytest.raises(RuntimeError, match="did not complete"):
+                await runner.devin(
+                    tmp_path, "draft", command=(sys.executable, "-c", child)
+                )

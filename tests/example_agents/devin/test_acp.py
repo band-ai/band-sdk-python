@@ -61,3 +61,19 @@ class TestAcp:
         assert reviewer.prompt_texts() == [DRAFT]
         assert reviewer.closed_sessions == reviewer.session_ids()
         assert reviewer.lifecycle == [EXIT_RECORD]
+
+    @pytest.mark.asyncio
+    async def test_rejected_revision_closes_the_session(self, tmp_path: Path) -> None:
+        reviewer = FakeACPAgent().will_say(FEEDBACK)
+        runtime = ACPRuntime(
+            command=["example"], spawn_process=spawn_in_process(reviewer)
+        )
+        revision = "[revision ABC] HTTP 429 without Retry-After."
+        turn = AsyncMock(side_effect=[DRAFT, revision])
+
+        with pytest.raises(ValueError, match="returned CHANGES ABC"):
+            await runner.acp(tmp_path, "ABC", runtime, turn)
+
+        assert reviewer.prompt_texts() == [DRAFT, revision]
+        assert reviewer.closed_sessions == reviewer.session_ids()
+        assert reviewer.lifecycle == [EXIT_RECORD]

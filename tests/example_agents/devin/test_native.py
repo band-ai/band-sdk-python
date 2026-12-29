@@ -45,7 +45,7 @@ class TestNative:
             ("other", "text", "APPROVED ABC 413 unrelated"),
             ("reviewer", "text", "APPROVED ABCD 413 stale"),
             ("reviewer", "thought", "APPROVED ABC 413 internal"),
-            ("reviewer", "text", "CHANGES ABC use 413"),
+            ("reviewer", "text", "CHANGES XYZ use 413"),
             ("reviewer", "text", "APPROVED ABC HTTP 413"),
         )
         fetch = mock_rest_client.agent_api_context.get_agent_chat_context
@@ -127,3 +127,22 @@ class TestNative:
             "Reviewer CHANGES ABC — 413",
             "Reviewer APPROVED ABC — 413",
         ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.looptime
+    async def test_rejected_revision_ends_polling(
+        self, mock_rest_client: MagicMock
+    ) -> None:
+        fetch = mock_rest_client.agent_api_context.get_agent_chat_context
+        fetch.return_value = SimpleNamespace(
+            data=history(
+                ("devin", "text", "[revision ABC] HTTP 500"),
+                ("reviewer", "text", "CHANGES ABC use 413"),
+            ),
+            metadata=SimpleNamespace(has_more=False, next_cursor=None),
+        )
+        with pytest.raises(ValueError, match="returned CHANGES ABC"):
+            await runner.inbox(
+                mock_rest_client, "room", "reviewer", "APPROVED", "ABC", "devin"
+            )
+        assert fetch.await_count == 1
