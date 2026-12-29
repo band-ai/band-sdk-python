@@ -101,7 +101,8 @@ jobs:
           uv venv /tmp/floor-check
           echo "Waiting for band-sdk==${FLOOR} to be indexed on PyPI..."
           for _ in $(seq 1 60); do
-            if uv pip install "band-sdk==${FLOOR}" --dry-run --python /tmp/floor-check/bin/python; then
+            # PyPI's index is cacheable for 10 minutes, so a retry must refetch it.
+            if uv pip install "band-sdk==${FLOOR}" --refresh-package band-sdk --dry-run --python /tmp/floor-check/bin/python; then
               echo "band-sdk==${FLOOR} is available."
               exit 0
             fi
