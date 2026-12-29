@@ -85,8 +85,12 @@ If you already use one, use a separate test profile to avoid replacing it.
 ```sh
 devin plugins list
 devin plugins install --local "$DEMO/plugin"
-devin skills show band:collaborate
+devin plugins info band
 ```
+
+Check that `band` appears under **MCP servers**. The plugin supplies only
+the MCP configuration. The runner asks Devin to contact the reviewer in
+plain language.
 
 ## Run the review
 
