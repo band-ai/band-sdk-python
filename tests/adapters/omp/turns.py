@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from band.adapters.omp import OmpAdapter
 from band.converters.omp import OmpSessionState
 from band.core.protocols import AgentToolsProtocol
-from band.integrations.omprpc import OmpRpcClient
-from band.integrations.ompwire import (
+from band.integrations.omp.rpc import OmpRpcClient
+from band.integrations.omp.wire import (
     OmpEvent,
     OmpHostToolCall,
     OmpToolResult,

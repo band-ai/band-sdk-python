@@ -10,7 +10,7 @@ from band.adapters.omp import (
     OmpAdapter,
     OmpAdapterConfig,
 )
-from band.integrations.ompprocess import OmpMcpServer, OmpMcpTransport
+from band.integrations.omp.process import OmpMcpServer, OmpMcpTransport
 from band.testing import FakeAgentTools, reported_failures
 from tests.adapters.omp.turns import run_turn
 

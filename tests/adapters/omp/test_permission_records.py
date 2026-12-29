@@ -12,12 +12,12 @@ from band.adapters.omp import (
     OMP_TOOL_APPROVAL_HEADER,
 )
 from band.core.protocols import TurnResultAlreadyReported
-from band.integrations.ompwire import OmpEventType, OmpUIMethod, OmpUIRequest
+from band.integrations.omp.wire import OmpEventType, OmpUIMethod, OmpUIRequest
 from tests.adapters.omp.activitykit import tool_end, tool_start
 from tests.adapters.omp.permissions import decline_permission, owned_rpc_turn
 from tests.adapters.omp.records import tool_call_records, tool_result_records
 from tests.adapters.omp.turns import NativeTurnFactory
-from tests.integrations.omppermissionpeer import (
+from tests.integrations.omp.permissionpeer import (
     DENIED_PATH,
     NATIVE_EVENT_ID,
     NATIVE_FAILURE_OUTPUT,

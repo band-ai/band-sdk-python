@@ -10,8 +10,8 @@ from dataclasses import dataclass, field
 from band.converters.omp import OmpSessionState
 from band.core.model_catalog import ModelSelection
 from band.core.retention import RetainedRoom
-from band.integrations.ompprocess import OmpMcpServer
-from band.integrations.omprpc import OmpRpcClient
+from band.integrations.omp.process import OmpMcpServer
+from band.integrations.omp.rpc import OmpRpcClient
 from band.runtime.sessionresume import SessionSeed
 
 OMP_SESSION_DIRECTORY = ".band-omp-sessions"

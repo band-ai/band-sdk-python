@@ -10,7 +10,7 @@ from pathlib import Path
 
 import psutil
 
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OmpEvent,
     OmpEventType,
     OmpFrameType,
@@ -18,11 +18,11 @@ from band.integrations.ompwire import (
     OmpToolResult,
     OmpUIRequest,
 )
-from tests.integrations.ompframes import Frame, send
-from tests.integrations.ompgate import ProcessReceipt
-from tests.integrations.omppeer import announce_ready
-from tests.integrations.omppeers.startup import StartupPeer
-from tests.integrations.ompscenarios import PeerScenario
+from tests.integrations.omp.frames import Frame, send
+from tests.integrations.omp.gate import ProcessReceipt
+from tests.integrations.omp.peer import announce_ready
+from tests.integrations.omp.peers.startup import StartupPeer
+from tests.integrations.omp.scenarios import PeerScenario
 
 
 class TurnControl(StrEnum):

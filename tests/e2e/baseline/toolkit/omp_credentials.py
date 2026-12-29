@@ -8,7 +8,7 @@ from band.integrations.omp import (
     omp_model_provider,
     omp_provider_api_key_env,
 )
-from band.integrations.ompprocess import DEFAULT_OMP_COMMAND
+from band.integrations.omp.process import DEFAULT_OMP_COMMAND
 from tests.e2e.baseline.settings import BaselineSettings
 
 

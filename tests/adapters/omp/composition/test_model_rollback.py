@@ -32,7 +32,7 @@ from tests.adapters.omp.mailboxpeer import (
 )
 from tests.adapters.omp.retirementkit import native_overlay
 from tests.adapters.omp.turns import run_turn
-from tests.integrations.omprpc.processes import owned_rpc_process
+from tests.integrations.omp.rpc.processes import owned_rpc_process
 from tests.runtime.helpers import ALICE
 
 

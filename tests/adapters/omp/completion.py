@@ -11,9 +11,9 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from band.adapters.omp import OmpAdapter
-from band.integrations.omprpc import OmpRpcClient
-from band.integrations.omprpc.client import OmpScheduler
-from band.integrations.ompwire import (
+from band.integrations.omp.rpc import OmpRpcClient
+from band.integrations.omp.rpc.client import OmpScheduler
+from band.integrations.omp.wire import (
     OmpEvent,
     OmpHostToolCall,
     OmpToolResult,
@@ -21,13 +21,13 @@ from band.integrations.ompwire import (
     OmpUIResponse,
 )
 from band.testing import FakeAgentTools
-from tests.integrations.omprpc.callbacks import StubbornCallbackObserver
-from tests.integrations.omprpc.completion import (
+from tests.integrations.omp.rpc.callbacks import StubbornCallbackObserver
+from tests.integrations.omp.rpc.completion import (
     CALLBACK_SETTLEMENT_BUDGET_S,
     COMPLETION_BUDGET_S,
     state_request_count,
 )
-from tests.integrations.ompscenarios import PeerCommand, PeerScenario
+from tests.integrations.omp.scenarios import PeerCommand, PeerScenario
 from tests.toolkit.timecontrol import ControlledClock
 
 

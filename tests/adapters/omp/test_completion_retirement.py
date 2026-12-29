@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from band.integrations.omprpc import OmpCompletionTimeout, OmpProcessError
+from band.integrations.omp.rpc import OmpCompletionTimeout, OmpProcessError
 from band.testing import reported_failures
 from tests.adapters.omp.completion import RetirementContext
 from tests.adapters.omp.turns import run_turn
 from tests.baseline.tools import BaselineTools
-from tests.integrations.omppeers.base import COMPLETE
-from tests.integrations.omprpc.completion import COMPLETION_BUDGET_S
+from tests.integrations.omp.peers.base import COMPLETE
+from tests.integrations.omp.rpc.completion import COMPLETION_BUDGET_S
 from tests.toolkit.clock import binary_clock_resolution
 
 WORKSPACE_CONTENDER_ID = "workspace-contender"

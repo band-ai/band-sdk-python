@@ -12,7 +12,7 @@ from band.testing import FakeAgentTools
 from tests.adapters.omp.custody import owned_room
 from tests.adapters.omp.runtime import AdapterFactory
 from tests.integrations.acp.serverkit import make_platform_message
-from tests.integrations.omprpc.wirelog import sent_prompt_messages
+from tests.integrations.omp.rpc.wirelog import sent_prompt_messages
 
 
 class TestReplayPages:

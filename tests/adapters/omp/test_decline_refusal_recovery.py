@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from band.integrations.omprpc.decline import (
+from band.integrations.omp.rpc.decline import (
     compose_decline_refusals,
     decline_backlog_refusal,
     decline_sole_tool_refusal,
 )
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OMP_ASSISTANT_ROLE,
     OmpContent,
     OmpContentKind,

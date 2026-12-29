@@ -8,7 +8,7 @@ import pytest
 
 from band.adapters.omp import OmpAdapter, OmpAdapterConfig
 from band.core.model_catalog import ModelSelection
-from band.integrations.ompwire import OmpCommandName
+from band.integrations.omp.wire import OmpCommandName
 from band.testing import FakeAgentTools
 from tests.adapters.omp.lifecyclekit import Launches
 from tests.adapters.omp.models import requests_named
