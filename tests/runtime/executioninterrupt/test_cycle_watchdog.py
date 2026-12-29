@@ -6,8 +6,8 @@ import asyncio
 from unittest.mock import patch
 
 from band.core.protocols import GENERIC_PROVIDER_FAILURE_MESSAGE
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.delivery import TurnOutcome
 from band.runtime.sessionconfig import SessionConfig
 from tests.runtime.executioninterrupt.kit import (
     assert_fresh_cycle_still_propagates_shutdown_cancel,

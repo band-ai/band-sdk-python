@@ -47,7 +47,7 @@ from band.integrations.slack.adapter import (
     SlackTeeingTools,
 )
 from band.integrations.slack.types import SlackRoomBinding
-from band.runtime.cycle import TurnScope
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.tools import AgentTools, ToolCallOutcome
 from band.testing import MISSING_REPLY_FAILURE, FakeAgentTools, failure_reports
 from tests.integrations.slack.wrappingkit import (

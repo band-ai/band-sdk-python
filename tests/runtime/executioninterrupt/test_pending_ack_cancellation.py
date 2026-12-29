@@ -10,8 +10,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.delivery import TurnOutcome
 from tests.runtime.executioninterrupt.kit import (
     backlog_message,
 )
@@ -28,7 +28,7 @@ class TestPendingAckCancellationGap:
     still routes redelivery through the ack-retry path instead of replaying
     the handler. Scoped to in-process cancellation with the same live
     ClaimRegistry still reachable -- not a process-restart durability
-    guarantee (see execution.py's ``_abort_cycle``/step-4 docs).
+    guarantee.
     """
 
     @staticmethod

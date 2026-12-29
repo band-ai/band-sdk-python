@@ -13,8 +13,8 @@ import httpx
 
 from band.adapters.opencode.adapter import TurnState
 from band.adapters.opencode.approvals.room import RoomApprovals
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.delivery import TurnOutcome
 from band.runtime.tools.agent import AgentTools
 from tests.adapters.opencode.helpers import FakeOpencodeClient
 from tests.runtime.activityownership.kit import message_content

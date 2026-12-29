@@ -6,7 +6,7 @@ import logging
 
 import pytest
 
-from band.runtime.working_state import WORKING_CAP_PAUSED, WorkingStateReporter
+from band.runtime.activity.workingstate import WORKING_CAP_PAUSED, WorkingStateReporter
 from tests.runtime.workingreporter.kit import DetailRecorder, Projection
 
 

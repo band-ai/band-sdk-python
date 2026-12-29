@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from band.runtime.cycle import TurnScope
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.cycle import TurnScope
+from band.runtime.execution.delivery import TurnOutcome
 from tests.runtime.executioninterrupt.kit import auxiliary_context, backlog_message
 from tests.runtime.helpers import LifecyclePlatform, rest_client_over
 from tests.runtime.scheduler.driver import attempt_delivery

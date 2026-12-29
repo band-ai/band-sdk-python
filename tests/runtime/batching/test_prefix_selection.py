@@ -7,7 +7,7 @@ from datetime import timedelta
 
 import pytest
 
-from band.runtime.selection import (
+from band.runtime.execution.selection import (
     Candidate,
     Disposition,
     MessageKey,

@@ -80,6 +80,7 @@ from band.integrations.opencode.events import (
     OpencodeQuestionRequest,
 )
 from band.integrations.opencode.identity import MessageIds
+from band.runtime.activity.toolactivity import end_activity, start_native_tool_activity
 from band.runtime.custom_tools import CustomToolDef, get_custom_tool_name
 from band.runtime.formatters import (
     SENDER_METADATA_INSTRUCTION,
@@ -89,7 +90,6 @@ from band.runtime.formatters import (
 )
 from band.runtime.prompts import SYSTEM_UPDATE_PREFIX, render_system_prompt
 from band.runtime.sessionresume import SessionSeed
-from band.runtime.toolactivity import end_activity, start_native_tool_activity
 from band.runtime.tools import CHAT_ID_FIELD_NAME, selected_tool_definitions
 
 logger = logging.getLogger(__name__)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import timedelta
 
-from band.runtime.selection import MessageKey
+from band.runtime.execution.selection import MessageKey
 from tests.runtime.batching.kit import EPOCH
 from tests.runtime.linkkit import platform_msg
 from tests.support.events import make_message_event

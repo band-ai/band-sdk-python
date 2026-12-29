@@ -13,7 +13,7 @@ from copilot.generated.session_events import (
 )
 
 from band.core.protocols import AgentToolsProtocol
-from band.runtime.toolactivity import end_activity, start_memory_activity
+from band.runtime.activity.toolactivity import end_activity, start_memory_activity
 
 
 class CompactionSignal(Enum):

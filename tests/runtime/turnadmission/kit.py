@@ -8,7 +8,7 @@ from typing import Any
 from band.core.simple_adapter import SimpleAdapter
 from band.platform.event import MessageEvent
 from band.runtime.execution import ExecutionContext
-from band.runtime.originals import is_synthetic
+from band.runtime.execution.originals import is_synthetic
 from tests.runtime.helpers import LifecyclePlatform, synthetic_message
 from tests.runtime.waiting import wait_for_condition
 

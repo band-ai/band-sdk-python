@@ -155,7 +155,7 @@ class Capability(_FlagEnum):
     These control tool-schema inclusion only -- they do NOT affect
     runtime event routing (WebSocket subscriptions, contact-event
     strategies, hub-room creation).  Those remain under
-    ContactEventConfig / ContactEventStrategy in runtime/contacts.py.
+    ContactEventConfig / ContactEventStrategy in runtime/contacts/config.py.
     """
 
     MEMORY = "memory"

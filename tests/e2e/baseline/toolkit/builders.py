@@ -468,7 +468,7 @@ def _build_crewai_flow(
         # where a peer's directed probe has to drive a turn. The SDK default is the
         # conservative False (a router ignores agent-initiated turns to avoid A<->B echo
         # loops); opting in here is safe because the runtime already drops an agent's
-        # OWN messages before dispatch (execution.py self-filter), so crewai_flow reacts
+        # OWN messages before dispatch (the self-echo skip), so crewai_flow reacts
         # to peers without ever looping on its own output.
         CrewAIFlowAdapterConfig(accept_agent_initiated=True),
         flow_factory=_E2EFlow,

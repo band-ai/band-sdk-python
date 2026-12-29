@@ -13,8 +13,8 @@ import pytest
 
 from band.agent import Agent
 from band.client.streaming import ControlMode
-from band.runtime.cycle import TurnScope
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.oneshot import OneShotInvoker
 from band.runtime.runtime import AgentRuntime
 from tests.adaptercleanup import (

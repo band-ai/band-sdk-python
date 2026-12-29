@@ -12,8 +12,8 @@ from band.platform.event import (
     ContactAddedEvent,
     ContactRequestUpdatedEvent,
 )
-from band.runtime.contact_handler import ContactEventHandler
 from band.runtime.contacts import ContactEventConfig, ContactEventStrategy
+from band.runtime.contacts.handler import ContactEventHandler
 
 
 @pytest.fixture

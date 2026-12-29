@@ -6,8 +6,8 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator
 
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.delivery import TurnOutcome
 from tests.runtime.executioninterrupt.kit import auxiliary_context, backlog_message
 from tests.runtime.helpers import LifecyclePlatform, ResponseGate, rest_client_over
 from tests.runtime.scheduler.driver import attempt_delivery

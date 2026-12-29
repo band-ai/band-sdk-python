@@ -12,8 +12,8 @@ from band_sdk_core import ClaimRegistry
 from band.client.streaming import DeliveryStatus
 from band.core.protocols import GENERIC_PROVIDER_FAILURE_MESSAGE
 from band.platform.message_lifecycle import ActionablePage
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.delivery import TurnOutcome
 from band.runtime.messages import PlatformMessage
 from band.runtime.sessionconfig import SessionConfig
 from tests.runtime.batching.kit import Turns

@@ -23,7 +23,7 @@ from band.integrations.acp.types import (
     ToolStatus,
 )
 from band.runtime.activity import UNKNOWN_ACTIVITY_TOOL_NAME, retain_request_permission
-from band.runtime.toolactivity import (
+from band.runtime.activity.toolactivity import (
     end_activity,
     rename_native_tool_activity,
     start_native_tool_activity,

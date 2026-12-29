@@ -20,7 +20,7 @@ from band.core.types import (
     HistoryProvider,
     PlatformMessage,
 )
-from band.runtime.delivery import DeliveryLifecycle
+from band.runtime.execution.delivery import DeliveryLifecycle
 from band.runtime.tools import BandTool
 from band.testing import MISSING_REPLY_FAILURE
 from tests.runtime.helpers import (

@@ -206,7 +206,8 @@ class TestReconciliationCadence:
     ) -> None:
         ctx, peer, _ = reconciled_room
         monkeypatch.setattr(
-            "band.runtime.resync.first_wake_offset", lambda interval: interval / 2
+            "band.runtime.execution.resync.first_wake_offset",
+            lambda interval: interval / 2,
         )
         await ctx.start()
         await wait_for_condition(lambda: ctx.scheduler.sync_complete)

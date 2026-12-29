@@ -16,7 +16,7 @@ from band.integrations.parlant.sessiontools import (
     set_session_tools,
 )
 from band.integrations.parlant.tools import create_parlant_tools
-from band.runtime.cycle import TurnScope
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.tools.agent import AgentTools
 from band.testing import FakeAgentTools
 from tests.integrations.activitykit import LookupInput

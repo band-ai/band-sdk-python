@@ -8,8 +8,8 @@ import pytest
 
 from band.integrations.claude_sdk.dedup_tools import DedupingAgentTools
 from band.runtime.activity import permission_wait
+from band.runtime.activity.toolactivity import start_tool_activity
 from band.runtime.execution import ExecutionContext
-from band.runtime.toolactivity import start_tool_activity
 from band.runtime.tools.agent import AgentTools
 from band.testing.activity import ActivityRecorder
 from tests.activitysupport import PERMISSION_BODY, REASONING_BODY

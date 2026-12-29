@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.delivery import TurnOutcome
 from tests.runtime.scheduler.driver import attempt_delivery
 from tests.support.blockinghandler import BlockingHandler
 from tests.support.events import make_message_event

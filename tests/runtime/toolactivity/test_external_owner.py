@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from band.runtime.toolactivity import suppress_tool_activity
+from band.runtime.activity.toolactivity import suppress_tool_activity
 from band.runtime.tools import AgentTools
 from band.runtime.tools.types import BandTool
 from band.testing.activity import ActivityRecorder

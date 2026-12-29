@@ -5,9 +5,9 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock
 
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
-from band.runtime.scheduler import ResyncOutcome
+from band.runtime.execution.delivery import TurnOutcome
+from band.runtime.execution.scheduler import ResyncOutcome
 from tests.runtime.executioninterrupt.kit import auxiliary_context, backlog_message
 from tests.runtime.helpers import LifecyclePlatform, rest_client_over
 from tests.runtime.scheduler.driver import attempt_delivery

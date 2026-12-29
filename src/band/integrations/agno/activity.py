@@ -24,7 +24,7 @@ from band.core.turn_lifecycle import (
 )
 from band.integrations.agno.context import current_activity, current_tools
 from band.runtime.activity import activity_observer_of
-from band.runtime.toolactivity import (
+from band.runtime.activity.toolactivity import (
     end_activity,
     require_activity_authority,
     start_native_tool_activity,

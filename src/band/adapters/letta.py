@@ -51,9 +51,9 @@ from band.integrations.letta.config import (
 from band.integrations.letta.mcp import LettaMCPBridge, bounded_teardown
 from band.integrations.letta.orgscope import resolve_org_scoped_headers
 from band.integrations.letta.prompts import render_tool_enforcement
+from band.runtime.activity.toolactivity import end_activity, start_memory_activity
 from band.runtime.formatters import format_current_inputs
 from band.runtime.prompts import render_system_prompt
-from band.runtime.toolactivity import end_activity, start_memory_activity
 from band.runtime.tools import (
     CHAT_ID_FIELD_NAME,
     redact_tool_call_args,

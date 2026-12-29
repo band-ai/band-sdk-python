@@ -13,7 +13,7 @@ from agno.tools.function import Function, FunctionCall
 from band.integrations.agno.activity import observing_run
 from band.integrations.agno.entrypoints import observe_function
 from band.runtime.activity import tool_call_activity
-from band.runtime.cycle import TurnScope
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.tools.agent import AgentTools
 from band.testing.activity import ActivityRecorder
 from tests.adapters.agno.helpers import CapturingModel
