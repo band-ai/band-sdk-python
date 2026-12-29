@@ -229,6 +229,7 @@ class TestBandACPServerAdapterHandlePrompt:
             await adapter.handle_prompt("unknown-session", "Hello")
 
     @pytest.mark.asyncio
+    @pytest.mark.looptime
     @pytest.mark.parametrize("text", BLANK_CONTENT_CASES)
     async def test_handle_prompt_fails_fast_on_blank_content(
         self, mock_rest_client: MagicMock, text: str
