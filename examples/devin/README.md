@@ -74,7 +74,11 @@ devin mcp add --scope user band -- uvx --env-file "$DEMO/mcp.env" band-mcp==9.3.
 devin mcp get band
 ```
 
-Check that the command shown uses the absolute path to your private file.
+Check **Source** for the user configuration and **Command** for the path
+to your own `mcp.env`. The CLI capture below uses a temporary example path.
+
+<img src="images/cli-mcp.png" width="800" alt="devin mcp get band shows the user configuration file and the uvx command with agent scope">
+
 Registration alone doesn't verify the key. Try the read-only request below
 before sending a message. If your organization restricts MCP servers, ask
 your administrator to allow Band.
@@ -107,13 +111,19 @@ change and test results. Approve only information you intend to share.
 
 ## Use Devin Desktop
 
-1. Open your project. In the Agents window, open **Customize → MCPs → This
-   computer**. Refresh the list and confirm `band` is enabled.
-2. Start a new conversation and choose **Devin Local** in the bottom-right
-   agent selector. Try the same participant check and review request as in
-   the CLI. Review the tool permissions when prompted.
-3. Keep working in that tab. When the reviewer answers in Band, bring the
-   relevant feedback into the tab and ask Devin to update the code and tests.
+1. Switch from **IDE** to **Agents** in the top-left menu. Open
+   **Customizations → MCPs**, choose **This computer** in the scope menu
+   and refresh. Look for `band` under **On this machine**. If you installed
+   [the plugin](#when-would-i-install-the-plugin), check **Plugins** instead.
+2. Back in your project, start a conversation with **Devin Local**. Ask
+   for the room participants before sharing anything. Check the requested
+   tool permissions when prompted.
+
+   <img src="images/desktop-prompt.jpg" width="612" alt="Devin Local selected below an unsent prompt asking Band to list participants without sending a message">
+
+3. Use the [CLI review prompt](#use-devin-cli) in that same tab. When the
+   reviewer answers in Band, bring the feedback back to the tab and ask
+   Devin to update the code and tests.
 
 For example, during a pull request review, ask Devin to summarize the failing
 test locally. Select the details you can share, ask Devin to send only those
@@ -138,7 +148,11 @@ devin plugins install --local "$DEMO/plugin"
 devin plugins info band
 ```
 
-Both options provide the same tools. No custom skill or slash command is required.
+In Desktop, open **Customizations → Plugins → This computer** and select
+**band**. Look for `band` under **MCPs** with transport `stdio`. Both setup
+options provide the same tools. No custom skill or slash command is required.
+
+<img src="images/desktop-plugin.jpg" width="768" alt="Local Band plugin details showing its manifest and the band stdio MCP server">
 
 ## Run the two-turn example
 
@@ -248,10 +262,20 @@ exec "/absolute/path/to/uv" run "/absolute/path/to/examples/devin/server.py"
 }
 ```
 
-4. Open the Command Palette, choose **Devin User Settings → Agents**, and
-   enable **Band Review**. In a new conversation, select **Band Review**.
-   Use a disposable workspace because the session includes its directory path.
-5. Send `[review DESK01] Rate limiting returns HTTP 503.` After the reviewer
+4. In the Command Palette, run **Open Devin User Settings**. Under
+   **Agents**, search for `Band` and enable **Band Review**. The name
+   comes from the registry entry. The installation pictured here uses
+   **Band** as its display name.
+
+   <img src="images/desktop-agents.jpg" width="500" alt="Devin Settings filtered to Band with the green Enabled status">
+
+5. Start a new conversation, open the agent picker below the message box
+   and switch from **Devin Local** to **Band Review**. Use a disposable
+   workspace because the session includes its directory path.
+
+   <img src="images/desktop-picker.jpg" width="616" alt="Agent picker showing Devin Local currently selected and Band as the other choice">
+
+6. Send `[review DESK01] Rate limiting returns HTTP 503.` After the reviewer
    responds, send `[revision DESK01] Return HTTP 429 with a Retry-After header.`
    Look for `APPROVED DESK01` in Desktop. Take the agreed change back to
    your Devin Local tab for implementation.
