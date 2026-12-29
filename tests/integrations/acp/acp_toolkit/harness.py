@@ -621,10 +621,10 @@ async def started_acp_adapter(
 
 def pair_in_process(adapter: ACPClientAdapter, agent: FakeACPAgent) -> None:
     """Wire every room runtime ``adapter`` opens to ``agent`` in process."""
-    inject_acp_spawn(adapter, _pair_in_process(agent))
+    inject_acp_spawn(adapter, spawn_in_process(agent))
 
 
-def _pair_in_process(agent: FakeACPAgent) -> Callable[..., Any]:
+def spawn_in_process(agent: FakeACPAgent) -> Callable[..., Any]:
     """A ``spawn_process`` that pairs the adapter's client with ``agent`` over a
     socketpair — real ACP JSON-RPC on real asyncio streams, no subprocess."""
 

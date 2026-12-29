@@ -6,11 +6,14 @@
 # ///
 """Run an editor-facing Band ACP agent that invites one reviewer per session."""
 
+from __future__ import annotations
+
 import asyncio
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
+from reviewpolicy import REVIEWER
 
 from band import Agent
 from band.adapters import ACPServer, BandACPServerAdapter
@@ -54,7 +57,7 @@ class ReviewAdapter(BandACPServerAdapter):
 
 async def main() -> None:
     load_dotenv(Path(__file__).resolve().parents[2] / ".env.test", override=True)
-    reviewer_id, _ = load_agent_config("devin_reviewer")
+    reviewer_id, _ = load_agent_config(REVIEWER)
     agent_id, api_key = load_agent_config("devin_acp")
     if agent_id == reviewer_id:
         raise ValueError("The ACP agent and reviewer need separate identities")

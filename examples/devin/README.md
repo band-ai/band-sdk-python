@@ -226,9 +226,9 @@ approved it. Follow review ID `37E97FDF53` through all four messages.
 
 <img src="assets/cli-review.png" width="850" alt="CLI transcript showing Devin proposing HTTP 500, the reviewer requesting 413, Devin sending the revision and the reviewer approving it">
 
-This excerpt shows the live command output with identifiers masked and
-lines wrapped for readability. Sign-in messages and confirmation prompts
-are omitted.
+This capture shows a live run with identifiers masked and lines wrapped.
+The runner now logs only the verdict, review ID and required HTTP details.
+Check the full exchange in your private Band room.
 
 ## Use Band as a custom agent in Desktop
 
