@@ -7,7 +7,7 @@ import pytest
 from band.runtime.execution import ExecutionContext
 from band.runtime.sessionconfig import SessionConfig
 from tests.runtime.scheduler.driver import attempt_delivery
-from tests.sessionsync.kit import (
+from tests.runtime.sessionsync.kit import (
     make_message,
 )
 from tests.support.events import make_message_event, make_participant_added_event

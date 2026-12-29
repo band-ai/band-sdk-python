@@ -9,7 +9,7 @@ from band.runtime.execution import ExecutionContext
 from band.runtime.scheduler import ResyncRequest
 from band.runtime.sessionconfig import SessionConfig
 from tests.runtime.scheduler.driver import attempt_delivery
-from tests.sessionsync.kit import (
+from tests.runtime.sessionsync.kit import (
     make_message,
 )
 

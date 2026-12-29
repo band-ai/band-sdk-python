@@ -9,9 +9,9 @@ from band_rest import AgentMe, GetAgentMeResponse
 from pytest_httpx import HTTPXMock
 
 from band.runtime.tools import CHAT_PAGE_SIZE
-from tests.agentcontacts.kit import ContactAdapter
 from tests.fakeplatform import AGENT_API_URL, CHATS_URL, STAMP
 from tests.identifiers import AGENT_ID
+from tests.runtime.agentcontacts.kit import ContactAdapter
 
 REGISTERED = datetime.fromisoformat(STAMP)
 AGENT_ME = GetAgentMeResponse(
