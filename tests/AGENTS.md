@@ -43,6 +43,30 @@ To wire a new framework adapter into the matrix, follow
 - `DOCKER_TESTS_ENABLED`: Set to `true` to run `docker_build`-marked tests (e.g. `tests/docker/test_band_python_kit.py`), which shell out to a real `docker build`/`docker run` (default: disabled; CI's `docker-kit` job sets it — a Docker daemon alone never opts a run in, so this needs the same explicit opt-in as `E2E_TESTS_ENABLED`)
 - `CLOUDFLARE_TESTS_ENABLED`: Set to `true` to run `tests/cloudflare/`, which serves the example Python Worker in a local `workerd` (no Cloudflare account; needs the Node and uv versions in `examples/cloudflare/README.md`) (default: disabled; CI's `cloudflare-worker` job sets it)
 
+## Markdown snippets
+
+Tracked Markdown outside `examples/` runs through `pytest-markdown-docs` in CI.
+That gate exercises fences in files that already exist or that a developer
+explicitly requested. Runnable Python fences execute as checks:
+
+```bash
+uv run --all-packages pytest --markdown-docs $(git ls-files '*.md' ':!:examples/*') --no-cov
+```
+
+Fence tags: plain ` ```python ` **executes** (top-level `assert`s are the
+checks); ` ```python notest ` is collected out — reserve it for pseudo-code,
+placeholder names, or snippets that genuinely need a live platform/LLM;
+` ```python fixture:<name> ` executes with that pytest fixture (resolved from
+the nearest `conftest.py`) injected into the block's namespace. Prefer a
+runnable block with a small `assert` over reaching for `notest`, so a rename
+breaks the doc.
+
+**Gotcha — snippets under `tests/e2e/**` skip in CI**, silently, since that
+tree's conftest skips every collected item unless `E2E_TESTS_ENABLED=true`
+and CI's markdown-docs step never sets it — worse than honest `notest`. Keep
+snippets there `notest`; put a runnable check of E2E-adjacent symbols in
+Markdown outside `tests/e2e/**` instead, where it actually executes.
+
 ## Synchronization
 
 Tests must prove ordering, concurrency, and lifecycle behavior through explicit

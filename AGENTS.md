@@ -93,9 +93,6 @@ explicit user approval.
 |---|---|
 | [band-python-conventions](.claude/skills/band-python-conventions/SKILL.md) | Python source, comments, docstrings, and error handling |
 | [band-python-test-conventions](.claude/skills/band-python-test-conventions/SKILL.md) | writing/reviewing any test (non-live unit tests included); before-writing gate and before-finishing checklist; complementary branches not line counts; intent assertions; seams not patches; non-live isolation; no wall-clock proof |
-
-| Skill | Use when |
-|---|---|
 | [band-plan](.claude/skills/band-plan/SKILL.md) | turning a Linear ticket into a reviewed implementation plan |
 | [band-linear-create-branch](.claude/skills/band-linear-create-branch/SKILL.md) | creating a branch for Linear work with `git lb` |
 | [band-add-framework-adapter](.claude/skills/band-add-framework-adapter/SKILL.md) | adding a new framework adapter |
@@ -413,28 +410,9 @@ then run `tests/framework_conformance/` — its drift guards
 
 ## Markdown Snippet Testing
 
-Tracked Markdown outside `examples/` runs through `pytest-markdown-docs` in CI.
-That gate exercises fences in files that already exist or that a developer
-explicitly requested — it is not permission to add documentation `.md` files.
-Runnable Python fences execute as checks:
-
-```bash
-uv run --all-packages pytest --markdown-docs $(git ls-files '*.md' ':!:examples/*') --no-cov
-```
-
-Fence tags: plain ` ```python ` **executes** (top-level `assert`s are the
-checks); ` ```python notest ` is collected out — reserve it for pseudo-code,
-placeholder names, or snippets that genuinely need a live platform/LLM;
-` ```python fixture:<name> ` executes with that pytest fixture (resolved from
-the nearest `conftest.py`) injected into the block's namespace. Prefer a
-runnable block with a small `assert` over reaching for `notest`, so a rename
-breaks the doc.
-
-**Gotcha — snippets under `tests/e2e/**` skip in CI**, silently, since that
-tree's conftest skips every collected item unless `E2E_TESTS_ENABLED=true`
-and CI's markdown-docs step never sets it — worse than honest `notest`. Keep
-snippets there `notest`; put a runnable check of E2E-adjacent symbols in
-Markdown outside `tests/e2e/**` instead, where it actually executes.
+Runnable Python fences in tracked Markdown outside `examples/` execute in CI.
+That gate is not permission to add documentation `.md` files. The command,
+the fence tags and the `tests/e2e/**` gotcha are in `tests/AGENTS.md`.
 
 ## External Research & Code Reuse
 
@@ -485,14 +463,9 @@ Mixed changes use the union of applicable checks. Existing required CI checks
 remain required for merging; selecting local checks does not bypass them.
 Do not repeat a passing gate without new relevant changes or evidence of a problem.
 
-Full Python gate (commands are a toolbox, not a requirement for prose changes):
-
-```bash
-uv run --all-packages ruff check .
-uv run --all-packages ruff format --check .
-uv run --all-packages pyrefly check
-uv run --all-packages pytest tests/ --ignore=tests/e2e/ -q
-```
+The full Python gate is the lint, format-check, type-check and serial unit-test
+commands in [Commands](#commands). They are a toolbox, not a requirement for
+prose changes.
 
 ## Git Workflow
 
@@ -511,16 +484,8 @@ Prefixes:
 - `docs/` - Documentation changes
 - `chore/` - Maintenance tasks
 
-#### Creating Branches from Linear Issues
-
-Use `git lb` to create properly named branches from Linear issues:
-
-```bash
-git lb INT-84
-```
-
-This automatically fetches the issue title from Linear and creates a branch with the correct naming convention.
-
+Create the branch with `git lb <ISSUE-ID>`, following
+[band-linear-create-branch](.claude/skills/band-linear-create-branch/SKILL.md).
 If `git lb` is not installed, ask the developer for the proper branch name.
 
 ### Commit Messages
@@ -539,14 +504,8 @@ Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`,
 `ci`, `chore`, `revert`. `.github/workflows/pr-title.yml` holds the allowed
 types and scopes and limits the subject to 80 characters.
 
-### Pull Request Titles
-
-PR titles MUST use the same conventional commits format as commit messages
-(above), e.g.:
-
-- `feat: Add custom tools support to all adapters`
-- `fix: Handle validation errors in execute_tool_call`
-- `docs: Update README with new adapter examples`
+PR titles MUST use the same format, e.g.
+`feat: Add custom tools support to all adapters`; CI validates them.
 
 ### Pull Request Descriptions
 
@@ -586,8 +545,7 @@ The readiness review checks the actual diff and relevant existing tests:
   Checklist passed for the implementation being reviewed. Record the reviewed
   head, checks and outcomes, scenario coverage, and material limitations in
   the linked Linear issue or evidence attachment. Reuse earlier results only
-  when subsequent changes do not affect what they prove. Keep the PR body in
-  the existing Why / What / Scope format.
+  when subsequent changes do not affect what they prove.
 
 If a criterion fails or required author validation is blocked or unrun, keep
 the PR in draft and state what remains. Do not replace evidence with a
@@ -614,12 +572,6 @@ readiness as permission to merge. See the
 - Keep PRs focused and reasonably sized
 - Respond to review comments promptly
 - Squash commits when merging if history is messy
-
-## GitHub PR Inline Comments
-
-Post inline review comments via the GitHub Reviews API
-(`gh api repos/{owner}/{repo}/pulls/{pr_number}/reviews --method POST --input -`,
-JSON piped through a heredoc) — never `gh pr review --comment` (that adds a
-general comment, not inline ones) and never diff line numbers (use line
-numbers from the file's new version, e.g. via `gh pr view {pr} --json
-headRefOid -q .headRefOid` then fetching that commit's file content).
+- Post inline review comments through the Reviews API as
+  [posting mechanics](.claude/skills/band-code-review/publishing.md) says, never
+  with `gh pr review --comment`
