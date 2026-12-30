@@ -165,7 +165,7 @@ class LettaMCPBridge:
         if self.ready:
             return
 
-        if self._config.mode == "external":
+        if self._config.is_external:
             await self.register(
                 client,
                 server_name=self._config.server_name or "band",
@@ -285,7 +285,7 @@ class LettaMCPBridge:
         past; it is unused now that release never calls the server.
         """
         del client  # no server call — see docstring
-        if self._config.mode == "external":
+        if self._config.is_external:
             return
         self._forget_registration()
 

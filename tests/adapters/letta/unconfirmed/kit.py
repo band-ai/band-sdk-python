@@ -107,6 +107,18 @@ async def refused_as_unavailable(adapter: LettaAdapter) -> FakeAgentTools:
     return tools
 
 
+class HeldPostTools(FakeAgentTools):
+    """Room tools that hold each named message until its ``posts`` hold opens."""
+
+    def __init__(self, *contents: str) -> None:
+        super().__init__(participants=[ALICE])
+        self.posts = {content: Hold() for content in contents}
+
+    async def send_message(self, content: str, *args: Any, **kwargs: Any) -> Any:
+        await self.posts[content].wait()
+        return await super().send_message(content, *args, **kwargs)
+
+
 class DeliveringTools(FakeAgentTools):
     """Room tools whose reply waits at ``addressing``, while it looks up whom
     to mention, and then at ``posting``."""

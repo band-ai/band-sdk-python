@@ -45,31 +45,53 @@ def other_version(client: RecordingLettaClient) -> None:
     client.version = "0.16.7"
 
 
+def unreadable_version(client: RecordingLettaClient) -> None:
+    client.health_error = ConnectionError("no answer")
+
+
 UNPROVEN = [
     pytest.param(
         answered_by(
             lambda: LettaStream([], fails_with=ConnectionResetError("dropped"))
         ),
         {},
+        "cut off (ConnectionResetError)",
         id="connection-dropped-after-the-cancelled-frame",
     ),
     pytest.param(
-        answered_by(lambda: LettaStream([], retries=1)), {}, id="request-was-re-sent"
+        answered_by(lambda: LettaStream([], retries=1)),
+        {},
+        "re-sent",
+        id="request-was-re-sent",
     ),
-    pytest.param(other_version, {}, id="unverified-server-version"),
-    pytest.param(ordinary, {"base_url": "https://api.letta.com"}, id="letta-cloud"),
-    pytest.param(ordinary, {"mcp": EXTERNAL_MCP}, id="external-band-mcp"),
+    pytest.param(
+        other_version, {}, "not a verified one", id="unverified-server-version"
+    ),
+    pytest.param(
+        unreadable_version, {}, "not a verified one", id="unreadable-server-version"
+    ),
+    pytest.param(
+        ordinary,
+        {"base_url": "https://api.letta.com"},
+        "not a verified one",
+        id="letta-cloud",
+    ),
+    pytest.param(
+        ordinary, {"mcp": EXTERNAL_MCP}, "external MCP server", id="external-band-mcp"
+    ),
 ]
 
 
 class TestUnprovenEnd:
     @pytest.mark.parametrize("mode", MODES)
-    @pytest.mark.parametrize(("script", "settings"), UNPROVEN)
-    async def test_the_room_fails_new_input_without_running_it(
+    @pytest.mark.parametrize(("script", "settings", "reason"), UNPROVEN)
+    async def test_the_room_fails_new_input_and_logs_why(
         self,
         mode: StreamingMode,
         script: Callable[[RecordingLettaClient], None],
         settings: dict[str, Any],
+        reason: str,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
         adapter, client = adapter_over_recording_server(mode, **settings)
         script(client)
@@ -81,6 +103,7 @@ class TestUnprovenEnd:
 
         assert refused.messages_sent == []
         assert client.journal == [mode.sent, cancelled(1)]
+        assert reason in caplog.text
 
     @pytest.mark.looptime
     @pytest.mark.parametrize("mode", MODES)
@@ -107,6 +130,24 @@ class TestUnprovenEnd:
             client.release.set()
 
         assert client.cancels == [cancelled(1)]
+
+    @pytest.mark.looptime
+    async def test_input_is_refused_while_the_run_is_still_unnamed(
+        self,
+    ) -> None:
+        adapter, client = adapter_over_recording_server(
+            StreamingMode.PER_ROOM, mcp=EXTERNAL_MCP
+        )
+        named = asyncio.Event()
+        client.script_turns(LettaStream([], named=named))
+        async with running_turn(adapter, client, new_tools()) as turn:
+            await stop(adapter, turn)
+            await adapter.backend_turns.drain()
+
+            await refused_as_unavailable(adapter)
+
+            named.set()
+            client.release.set()
 
     async def test_a_run_that_ends_without_a_stop_reason_is_unproven(self) -> None:
         adapter, client = adapter_over_recording_server(StreamingMode.PER_ROOM)

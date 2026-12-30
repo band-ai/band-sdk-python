@@ -614,7 +614,7 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
                 room_ctx.last_interaction = datetime.now(UTC)
             except LettaRunUncertain as uncertain:
                 logger.error(
-                    "Room %s: Letta run left unconfirmed: %s",
+                    "Room %s: Letta run did not complete: %s",
                     room_id,
                     uncertain,
                     exc_info=uncertain,
@@ -622,14 +622,13 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
                 await tools.send_failure(
                     AgentFailure(
                         _PROVIDER,
-                        PROVIDER_UNAVAILABLE_MESSAGE
-                        if self.backend_turns.unavailable(room_id)
-                        else RUN_CANCELLED_MESSAGE,
+                        RUN_CANCELLED_MESSAGE
+                        if run.response.cancelled
+                        and not self.backend_turns.unavailable(room_id)
+                        else PROVIDER_UNAVAILABLE_MESSAGE,
                     )
                 )
-                raise TurnResultAlreadyReported(
-                    "Letta run outcome is unconfirmed"
-                ) from None
+                raise TurnResultAlreadyReported("Letta run did not complete") from None
             except TimeoutError:
                 # Caught and reported here, at the exact call this timeout
                 # bounds -- a TimeoutError surfacing from anywhere else in
@@ -791,11 +790,17 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
         cancelling = asyncio.create_task(self._request_cancel(run))
         ended = False
         try:
-            if ended := await self._has_ended(run):
+            unproven = await self._why_unproven(run)
+            if ended := unproven is None:
                 # Before reopening: a rejoined room must not share the agent
                 # with its own cleanup.
                 await self._forget_if_left(run.room_id)
             else:
+                logger.warning(
+                    "Room %s: cannot prove that the stopped Letta run ended: %s",
+                    run.room_id,
+                    unproven,
+                )
                 self.backend_turns.mark_unavailable(run.room_id)
                 # The response stays open until it names the run to cancel.
                 await cancelling
@@ -807,20 +812,20 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
             else:
                 self.backend_turns.mark_unavailable(run.room_id)
 
-    async def _has_ended(self, run: LettaRun) -> bool:
-        """Wait for the run's end; False when nothing here can prove it.
+    async def _why_unproven(self, run: LettaRun) -> str | None:
+        """Wait for the run's end; why nothing here can prove it, if so.
 
         An external Band MCP server's calls are invisible here, so nothing
         shows that the last one returned.
         """
-        if self.config.mcp.mode == "external":
-            return False
+        if self.config.mcp.is_external:
+            return "an external MCP server runs its Band calls"
         if not await ends_responses_with_the_worker(run.client, self.config.base_url):
-            return False
-        if not await run.response.shows_worker_ended():
-            return False
+            return "the Letta server is not a verified one"
+        if (unproven := await run.response.why_unproven()) is not None:
+            return unproven
         await run.calls_returned.wait()
-        return True
+        return None
 
     async def _process_response_messages(
         self,
@@ -920,7 +925,7 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
         A self-hosted call runs on this room's own tools, which record it
         themselves; an external server's call is visible only in the stream.
         """
-        if self.config.mcp.mode == "external" and result.status == "success":
+        if self.config.mcp.is_external and result.status == "success":
             tools.turn.record(turn_effect(tool_name))
 
     async def _report_tool_call(self, tools: AgentToolsProtocol, call: Any) -> None:

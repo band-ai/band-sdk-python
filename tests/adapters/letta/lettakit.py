@@ -30,6 +30,7 @@ from band.adapters.letta import LettaAdapter, LettaAdapterConfig, RoomContext
 from band.core.types import FeatureKwargs, PlatformMessage
 from band.integrations.letta.prompts import render_tool_enforcement
 from band.integrations.letta.runresponse import (
+    CANCELLED_STOP_REASON,
     RETRY_COUNT_HEADER,
     VERIFIED_SERVER_VERSION,
 )
@@ -396,7 +397,7 @@ class LettaStream:
         yield make_letta_message("ping", run_id=self.run_id)
         if self.release is not None:
             await self.release.wait()
-        ending = [make_stop_reason_message("cancelled")]
+        ending = [make_stop_reason_message(CANCELLED_STOP_REASON)]
         for message in ending if self.cancelled else self.messages:
             yield message
         if self.fails_with is not None:
@@ -420,7 +421,8 @@ class RecordingLettaClient:
     uncancelled. ``script_turns`` answers the next creates with the given
     streams, in order, instead of an ordinary completed turn. ``version`` is
     what the health endpoint reports. A journaled agent delete is answered once
-    ``delete_release`` is set.
+    ``delete_release`` is set, and a health check once ``health_release`` is,
+    with ``health_error`` when there is one.
     """
 
     def __init__(self) -> None:
@@ -435,6 +437,9 @@ class RecordingLettaClient:
         self._cancel_release: asyncio.Event | None = None
         self.delete_release = asyncio.Event()
         self.delete_release.set()
+        self.health_release = asyncio.Event()
+        self.health_release.set()
+        self.health_error: Exception | None = None
         self.agents = SimpleNamespace(
             messages=SimpleNamespace(
                 create=self._create_agent_turn, cancel=self._cancel_runs
@@ -465,6 +470,9 @@ class RecordingLettaClient:
         return [entry for entry in self.journal if entry.startswith("cancel ")]
 
     async def health(self) -> HealthResponse:
+        await self.health_release.wait()
+        if self.health_error is not None:
+            raise self.health_error
         return HealthResponse(status="ok", version=self.version)
 
     async def _create_agent_turn(

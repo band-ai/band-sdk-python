@@ -96,6 +96,11 @@ class LettaMCPConfig(BaseAdapterConfig):
     advertised_host: str | None = None
     transport: MCPTransport = "sse"
 
+    @property
+    def is_external(self) -> bool:
+        """Whether a separate server, not this process, runs the Band tools."""
+        return self.mode == "external"
+
 
 class LettaAdapterConfig(EnvAdapterConfig):
     """Configuration for the Letta adapter.

@@ -6,6 +6,7 @@ import pytest
 
 from band.adapters.letta import RUN_CANCELLED_MESSAGE
 from band.core.protocols import TurnResultAlreadyReported
+from band.integrations.letta.runresponse import CANCELLED_STOP_REASON
 from band.testing import failure_reports
 from tests.adapters.letta.lettakit import (
     LettaStream,
@@ -31,7 +32,7 @@ class TestProviderCancel:
             LettaStream(
                 [
                     make_assistant_message("partial"),
-                    make_stop_reason_message("cancelled"),
+                    make_stop_reason_message(CANCELLED_STOP_REASON),
                     make_assistant_message("late"),
                 ]
             )

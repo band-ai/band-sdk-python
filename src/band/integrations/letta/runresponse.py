@@ -82,8 +82,14 @@ class RunResponse:
         """The run's id, sent in its first frame; ``None`` if none ever came."""
         return await asyncio.shield(self._run_id)
 
-    async def shows_worker_ended(self) -> bool:
-        """Read to the end; whether that end proves the run's worker finished.
+    @property
+    def cancelled(self) -> bool:
+        """Whether Letta reported the run cancelled rather than completed."""
+        return self._stop_reason == CANCELLED_STOP_REASON
+
+    async def why_unproven(self) -> str | None:
+        """Read to the end; why that end proves nothing about the run's worker,
+        or ``None`` when it shows that the worker finished.
 
         A completion is typed by the worker as it finishes. A cancellation is
         typed while the worker may still run, so it counts only with the clean
@@ -91,9 +97,13 @@ class RunResponse:
         """
         if self._reading is not None:
             await asyncio.wait({self._reading})
-        if self._stop_reason is None or not self._first_attempt:
-            return False
-        return self._stop_reason != CANCELLED_STOP_REASON or self._read_to_end
+        if self.opened and not self._first_attempt:
+            return "the client re-sent the request"
+        if self._read_to_end and self._stop_reason is None:
+            return "its response ended without a stop reason"
+        if self._read_to_end or (self._stop_reason and not self.cancelled):
+            return None
+        return f"its response was cut off ({type(self._failure).__name__})"
 
     def close(self) -> None:
         """Stop reading; a run still working goes on unobserved."""

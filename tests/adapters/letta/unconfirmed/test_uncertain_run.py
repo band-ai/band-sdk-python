@@ -19,6 +19,7 @@ from tests.adapters.letta.unconfirmed.kit import (
     new_tools,
     refused_as_unavailable,
 )
+from tests.framework_conformance.stopprobes import wait_until
 from tests.framework_conformance.turnprobes import ROOM_ID, turn_input
 
 # How a run's stream ends without any stop reason.
@@ -63,3 +64,17 @@ class TestUncertainRun:
 
         assert later.messages_sent == again.messages_sent == []
         assert client.sent == [mode.sent]
+
+    @pytest.mark.looptime
+    async def test_a_hung_server_is_not_reported_as_a_cancelled_run(self) -> None:
+        adapter, client = adapter_over_recording_server(StreamingMode.PER_ROOM)
+        client.script_turns(LettaStream([], fails_with=ConnectionResetError("lost")))
+        client.health_release.clear()
+        tools = new_tools()
+
+        with pytest.raises(TurnResultAlreadyReported):
+            await adapter.on_event(turn_input(tools))
+        client.health_release.set()
+        await wait_until(lambda: adapter.backend_turns.unavailable(ROOM_ID))
+
+        assert failure_reports(tools) == [("letta", PROVIDER_UNAVAILABLE_MESSAGE)]

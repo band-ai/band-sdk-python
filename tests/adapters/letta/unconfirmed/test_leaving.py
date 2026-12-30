@@ -17,6 +17,7 @@ from tests.adapters.letta.unconfirmed.kit import (
     running_turn,
     stop,
 )
+from tests.adapters.waiting import spin
 from tests.framework_conformance.stopprobes import wait_until
 from tests.framework_conformance.turnprobes import ROOM_ID, turn_input
 
@@ -60,6 +61,21 @@ class TestLeaving:
 
         assert client.journal == [MODE.sent, cancelled(1), DELETED]
         assert not adapter.backend_turns.unavailable(ROOM_ID)
+
+    async def test_an_agent_whose_run_never_provably_ended_is_kept(self) -> None:
+        adapter, client = adapter_over_recording_server(
+            MODE, delete_agents_on_cleanup=True
+        )
+        client.version = "0.16.7"
+        async with running_turn(adapter, client, new_tools()) as turn:
+            await stop(adapter, turn)
+            await adapter.on_cleanup(ROOM_ID)
+            client.release.set()
+            await adapter.backend_turns.drain()
+            await spin()
+
+        await refused_as_unavailable(adapter)
+        assert client.journal == [MODE.sent, cancelled(1)]
 
     async def test_shutdown_stops_waiting_and_leaves_the_room_closed(self) -> None:
         adapter, client = adapter_over_recording_server(MODE)

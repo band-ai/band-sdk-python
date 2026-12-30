@@ -5,6 +5,11 @@ from __future__ import annotations
 import pytest
 
 from band.core.exceptions import InputNotAccepted
+from tests.adapters.letta.lettakit import (
+    LettaStream,
+    make_assistant_message,
+    make_letta_response,
+)
 from tests.adapters.letta.unconfirmed.kit import (
     MODES,
     StreamingMode,
@@ -67,11 +72,20 @@ class TestStoppedRoom:
 
         assert followup.chat == [ANSWER]
 
+    @pytest.mark.parametrize(
+        "fails_with",
+        [
+            pytest.param(None, id="clean-end"),
+            pytest.param(ConnectionResetError("dropped"), id="dropped-afterwards"),
+        ],
+    )
     async def test_a_run_that_completes_despite_a_failed_cancel_reopens_the_room(
-        self, mode: StreamingMode
+        self, mode: StreamingMode, fails_with: Exception | None
     ) -> None:
         adapter, client = adapter_over_recording_server(mode)
         client.reject_cancels = True
+        completed = make_letta_response(make_assistant_message("stopped text"))
+        client.script_turns(LettaStream(completed.messages, fails_with=fails_with))
         stopped, followup = new_tools(), new_tools()
         async with running_turn(adapter, client, stopped) as turn:
             await stop(adapter, turn)
