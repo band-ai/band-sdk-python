@@ -27,6 +27,7 @@ from tests.adapters.opencode.approvals.kit import (
     BlockingReplyClient,
     ExpiryCase,
     approval_phases,
+    ignore_abort,
     make_room_approvals,
 )
 from tests.adapters.opencode.helpers import (
@@ -185,10 +186,7 @@ class TestExpiry:
         client: dict[str, OpencodeClientProtocol | None] = {
             "current": cast(OpencodeClientProtocol, FakeOpencodeClient())
         }
-        aborted: list[bool] = []
-
-        async def record_abort() -> None:
-            aborted.append(True)
+        failures: list[str] = []
 
         approvals = RoomApprovals(
             OpencodeAdapterConfig(approval_mode="manual"),
@@ -200,8 +198,8 @@ class TestExpiry:
                 ),
                 turn_mentions=list,
                 release_turn_wait=lambda: None,
-                fail_turn=lambda _message: None,
-                abort_session=record_abort,
+                fail_turn=failures.append,
+                abort_session=ignore_abort,
                 is_own_band_tool=lambda _permission: False,
             ),
         )
@@ -215,6 +213,6 @@ class TestExpiry:
         client["current"] = None
         await approvals.try_handle_reply("approve perm-1", "user-1")
 
-        assert aborted == [True]
+        assert failures == ["OpenCode failed to reply to permission `perm-1`."]
         approvals.cancel()
         await asyncio.wait([timer])

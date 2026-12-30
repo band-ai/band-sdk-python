@@ -61,6 +61,7 @@ class TestAskAbandonment:
         await adapter._handle_event(
             parse_opencode_event(event_session_error("sess-1", "boom"))
         )
+        await adapter.backend_turns.drain()
 
         assert fake_client.aborted_sessions == ["sess-1"]
         assert not turn.approvals.awaiting_human()
@@ -142,6 +143,7 @@ class TestAskAbandonment:
         await adapter._handle_event(
             parse_opencode_event(event_session_error("sess-1", "boom"))
         )
+        await adapter.backend_turns.drain()
 
         assert fake_client.aborted_sessions == ["sess-1"]
         assert not turn.approvals.awaiting_human()

@@ -628,11 +628,10 @@ class RoomApprovals:
             self._ports.room_id,
             exc_info=error is not None,
         )
-        # abort_session kills the whole session, so no sibling ask can be
+        # Failing the turn aborts the whole session, so no sibling ask can be
         # answered either -- drop them all, timers included.
         self.cancel()
         self._ports.fail_turn(message)
-        await self._ports.abort_session()
 
     @asynccontextmanager
     async def _reply_guard(self, action: str, request_id: str) -> AsyncIterator[None]:
