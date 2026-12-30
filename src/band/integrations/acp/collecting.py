@@ -6,13 +6,14 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 
-from acp.schema import ConfigOptionUpdate, DeclineElicitationResponse
+from acp.schema import ConfigOptionUpdate
 
 from band.integrations.acp.client_profiles import ACPClientProfile, NoopACPClientProfile
 from band.integrations.acp.permissions import (
     ElicitationHandler,
     PermissionHandler,
     cancel_permission,
+    decline_elicitation,
     elicitation_session_id,
 )
 from band.integrations.acp.session_config import SessionConfigOption
@@ -125,7 +126,7 @@ class ACPCollectingClient(ACPUpdateParser):
         logger.debug(
             "Auto-declining elicitation for session %s (no handler)", session_id
         )
-        return DeclineElicitationResponse(action="decline")
+        return decline_elicitation()
 
     def set_elicitation_handler(
         self,

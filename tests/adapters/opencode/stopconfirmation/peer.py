@@ -17,6 +17,7 @@ from tests.adapters.opencode.helpers import (
     batch_input,
     event_message_updated,
     event_text_part,
+    event_user_message_updated,
     make_platform_message,
 )
 from tests.adapters.opencode.resume.kit import answer, room_tools
@@ -135,6 +136,9 @@ class OpencodePeer:
                 session = path.split("/")[2]
                 self.prompts.append(session)
                 self.prompt_ids.append(json.loads(request.content)["messageID"])
+                self.events.enqueue(
+                    event_user_message_updated(session, self.prompt_ids[-1])
+                )
                 if len(self.prompts) == 1:
                     await self.first_prompt.wait()
                     if self.fail_first:

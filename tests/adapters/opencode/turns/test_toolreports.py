@@ -9,6 +9,7 @@ from band.testing import FakeAgentTools, events_of_type
 from tests.adapters.audiences import ROOM_MEMBERS
 from tests.adapters.dispatch import deliver_message
 from tests.adapters.opencode.helpers import (
+    THIS_PROMPT,
     FakeOpencodeClient,
     event_message_updated,
     event_session_idle,
@@ -26,6 +27,7 @@ class TestToolReports:
         fake_client = FakeOpencodeClient(
             prompt_event_sequences=[
                 [
+                    event_message_updated("sess-1", "msg-4", parent_id=THIS_PROMPT),
                     event_tool_part(
                         "sess-1",
                         "msg-4",
@@ -84,6 +86,7 @@ class TestToolReports:
         fake_client = FakeOpencodeClient(
             prompt_event_sequences=[
                 [
+                    event_message_updated("sess-1", "msg-4", parent_id=THIS_PROMPT),
                     event_tool_part(
                         "sess-1",
                         "msg-4",
@@ -139,6 +142,7 @@ class TestToolReports:
         fake_client = FakeOpencodeClient(
             prompt_event_sequences=[
                 [
+                    event_message_updated("sess-1", "msg-7", parent_id=THIS_PROMPT),
                     event_tool_part(
                         "sess-1",
                         "msg-7",
@@ -182,6 +186,7 @@ class TestToolReports:
         fake_client = FakeOpencodeClient(
             prompt_event_sequences=[
                 [
+                    event_message_updated("sess-1", "msg-8", parent_id=THIS_PROMPT),
                     event_tool_part(
                         "sess-1",
                         "msg-8",
@@ -234,7 +239,7 @@ class TestToolReports:
         prefixed = f"{adapter._mcp_server_name}_band_store_memory"
         fake_client._prompt_event_sequences = [
             [
-                event_message_updated("sess-1", "msg-1"),
+                event_message_updated("sess-1", "msg-1", parent_id=THIS_PROMPT),
                 event_tool_part(
                     "sess-1",
                     "msg-1",

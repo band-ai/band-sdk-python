@@ -87,13 +87,14 @@ class LettaRunUncertain(Exception):
 
 @dataclass(frozen=True)
 class LettaRun:
-    """What cancelling one room's runs needs: the room's conversation in
-    shared mode, its own agent otherwise."""
+    """One room's run: the tools its MCP calls use, and what cancelling it
+    needs, the room's conversation in shared mode, its own agent otherwise."""
 
     client: Any
     agent_id: str
     conversation_id: str | None
     room_id: str
+    tools: AgentToolsProtocol
 
 
 @dataclass
@@ -104,8 +105,8 @@ class RoomContext:
     conversation_id: str | None = None
     last_interaction: datetime | None = None
     summary: str | None = None
-    # The room's current platform tools, refreshed each turn; the self-hosted
-    # MCP server resolves tool calls through this.
+    # The tools of the turn that may still deliver here: kept past its run, for
+    # the automatic reply, and cleared when the run is cancelled.
     tools: AgentToolsProtocol | None = None
     # Replay lines from platform history awaiting injection into the next
     # message — set when a fresh Letta agent is created for a room that
@@ -228,9 +229,13 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
         self._mcp = self._build_mcp_bridge()
 
     def _get_room_tools(self, room_id: str) -> AgentToolsProtocol | None:
-        """Resolve room-scoped tools for the self-hosted MCP server."""
-        room_ctx = self._rooms.get(room_id)
-        return room_ctx.tools if room_ctx else None
+        """The running run's tools, for the self-hosted MCP server.
+
+        A call names only its room, so once the run ends or its cancel is asked
+        for, calls are refused even while the turn still delivers its reply.
+        """
+        run = self.backend_turns.active_handle(room_id)
+        return None if run is None else run.tools
 
     async def on_started(self, agent_name: str, agent_description: str) -> None:
         """Build system prompt, create Letta SDK client, wire the MCP tool path."""
@@ -526,7 +531,11 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
         turn_usage = TurnUsage()
 
         run = LettaRun(
-            self._client, agent_id, self._shared_conversation(room_ctx), room_id
+            self._client,
+            agent_id,
+            self._shared_conversation(room_ctx),
+            room_id,
+            tools,
         )
         try:
             try:
@@ -534,9 +543,6 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
                 # processing (including deliver_reply, below) runs unbounded so a
                 # slow Band-side delivery is never mislabeled as a Letta timeout.
                 async with self.backend_turns.running(room_id, run):
-                    # Point the MCP resolver at this turn's tools only once the
-                    # previous run's cancel has settled, so a late call from
-                    # that run cannot reach them.
                     room_ctx.tools = tools
                     try:
                         response_messages, turn_usage = await asyncio.wait_for(
@@ -691,7 +697,7 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
         deployment-owner action outside this adapter can reopen it.
         """
         if (room_ctx := self._rooms.get(run.room_id)) is not None:
-            # A late tool call from the abandoned run finds no room tools.
+            # The abandoned turn may not deliver its reply either.
             room_ctx.tools = None
         self.backend_turns.mark_unavailable(run.room_id)
         if run.conversation_id:
@@ -782,7 +788,8 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
             has_visible_content(reply or "") or not tools.turn.complete
         ):
             mentions = await automatic_mentions(tools, reply_to_sender_ids)
-            if self._get_room_tools(room_id) is not tools:
+            room_ctx = self._rooms.get(room_id)
+            if room_ctx is None or room_ctx.tools is not tools:
                 raise asyncio.CancelledError
             await finish_automatic_reply(tools, reply, mentions)
 

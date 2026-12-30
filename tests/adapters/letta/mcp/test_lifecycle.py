@@ -407,14 +407,6 @@ class TestSelfHostedMCPLifecycle:
         )
         assert adapter._mcp.advertised_url(50001) == "http://127.0.0.1:50001/sse"
 
-    def test_room_tools_resolver(self) -> None:
-        """The MCP resolver reads the room context's current tools."""
-        adapter = LettaAdapter()
-        tools = FakeAgentTools(participants=ROOM_MEMBERS)
-        adapter._rooms["room-1"] = RoomContext(agent_id="agent-1", tools=tools)
-        assert adapter._get_room_tools("room-1") is tools
-        assert adapter._get_room_tools("other") is None
-
     @pytest.mark.asyncio
     async def test_cleanup_all_selfhost_keeps_registration(self) -> None:
         """Ephemeral self-host cleanup must NOT deregister the Letta row.

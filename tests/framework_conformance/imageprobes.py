@@ -35,6 +35,13 @@ from band.core.types import AdapterFeatures, Capability
 from band.integrations.mcp import BandMCPTransport
 from band.integrations.omp.wire import OmpHostToolCall
 from band.runtime.tools import TOOL_DEFINITIONS, TOOL_MODELS, BandTool, ToolCallOutcome
+from tests.adapters.copilot_sdk.fakes import (
+    FakeCopilotClient,
+    FakeCopilotSession,
+    ToolSchemaFakeTools,
+    make_started_adapter,
+    run_message,
+)
 
 try:
     import crewai  # noqa: F401
@@ -341,29 +348,29 @@ async def _probe_copilot_sdk() -> bool:
 
     from copilot import (  # noqa: PLC0415 -- copilot_sdk extra, absent from the standard dev-crewai/dev-parlant lane venvs
         ToolInvocation,
+        ToolResult,
     )
 
-    from band.adapters.copilot_sdk import (  # noqa: PLC0415 -- copilot_sdk extra, absent from the standard dev-crewai/dev-parlant lane venvs
-        CopilotSDKAdapter,
-    )
+    results: list[ToolResult] = []
 
-    room_tools = MagicMock(turn=Turn())
+    async def read_file(session: FakeCopilotSession) -> None:
+        del session
+        handler = adapter._make_tool_handler(adapter._sessions["room-1"].callbacks)
+        results.append(
+            await handler(
+                ToolInvocation(
+                    tool_call_id="c1", tool_name=BandTool.READ_ROOM_FILE, arguments={}
+                )
+            )
+        )
+
+    adapter = await make_started_adapter(FakeCopilotClient(turn_events=[read_file]))
+    room_tools = ToolSchemaFakeTools()
     room_tools.execute_tool_call_structured = AsyncMock(
         return_value=ToolCallOutcome(value=_IMAGE_RESULT, ok=True)
     )
-    adapter = CopilotSDKAdapter.__new__(CopilotSDKAdapter)
-    adapter.features = SimpleNamespace(emit=())
-    adapter._custom_tools = []
-    adapter._custom_effects = {}
-    adapter._turn_state = {}
-    adapter._room_tools = {"room-1": room_tools}
-
-    result = await adapter._execute_bridged_tool(
-        "room-1",
-        ToolInvocation(
-            tool_call_id="c1", tool_name=BandTool.READ_ROOM_FILE, arguments={}
-        ),
-    )
+    await run_message(adapter, room_tools)
+    [result] = results
 
     binary = result.binary_results_for_llm
     if not binary or len(binary) != 1:

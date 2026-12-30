@@ -650,7 +650,11 @@ def spawn_in_process(agent: FakeACPAgent) -> Callable[..., Any]:
             )
             stack.push_async_callback(close_connection, agent_conn)
             conn = connect_to_agent(
-                client, writer_c, reader_c, observers=[agent.record_client_send]
+                client,
+                writer_c,
+                reader_c,
+                observers=[agent.record_client_send],
+                use_unstable_protocol=True,
             )
             stack.push_async_callback(close_connection, conn)
             stack.callback(agent.lifecycle.append, EXIT_RECORD)

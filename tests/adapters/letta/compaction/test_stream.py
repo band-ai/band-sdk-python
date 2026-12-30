@@ -39,7 +39,7 @@ class TestStreamCompaction:
             async with asyncio.TaskGroup() as group:
                 running = group.create_task(
                     adapter._call_provider(
-                        LettaRun(client, "agent", conversation, "room"),
+                        LettaRun(client, "agent", conversation, "room", tools),
                         messages,
                         tools,
                     )
