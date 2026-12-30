@@ -29,8 +29,9 @@ import asyncio
 import inspect
 import logging
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal, Protocol
+from typing import Annotated, Any, Literal, Protocol, cast
 
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.tools import Tool
@@ -148,6 +149,14 @@ class CustomToolSpec:
 
 RoomToolResolver = Callable[[str], AgentToolsProtocol | None]
 
+# Entered around each platform tool call with its room, once an owner is found.
+RoomCallScope = Callable[[str], AbstractContextManager[None]]
+
+
+def unscoped_call(_room_id: str) -> AbstractContextManager[None]:
+    """The call scope of an adapter that tracks no calls."""
+    return nullcontext()
+
 
 def require_room_tools(
     get_tools: RoomToolResolver, chat_id: str | None, *, tool_name: str
@@ -198,8 +207,11 @@ class EmbeddedResolver:
     nothing here worth re-caching (divergence-matrix row 11).
     """
 
-    def __init__(self, get_tools: RoomToolResolver) -> None:
+    def __init__(
+        self, get_tools: RoomToolResolver, call_scope: RoomCallScope = unscoped_call
+    ) -> None:
         self._get_tools = get_tools
+        self._call_scope = call_scope
 
     async def invoke(
         self,
@@ -208,7 +220,8 @@ class EmbeddedResolver:
         arguments: dict[str, Any],
     ) -> Any:
         tools = require_room_tools(self._get_tools, chat_id, tool_name=definition.name)
-        return await dispatch_tool(tools, definition, arguments)
+        with self._call_scope(cast("str", chat_id)):
+            return await dispatch_tool(tools, definition, arguments)
 
 
 def resolve_tool_method(tools: Any, definition: ToolDefinition) -> Callable[..., Any]:
@@ -715,6 +728,7 @@ def build_resolved_band_mcp_tool_registrations(
     additional_tools: list[CustomToolDef] | None = None,
     tool_definitions: Sequence[ToolDefinition] | None = None,
     room_from_connection: bool = False,
+    call_scope: RoomCallScope = unscoped_call,
 ) -> list[MCPToolRegistration]:
     """Build MCP registrations that resolve room-scoped tools at call time.
 
@@ -729,7 +743,7 @@ def build_resolved_band_mcp_tool_registrations(
     definitions = _resolve_agent_definitions(
         capabilities=capabilities, tool_definitions=tool_definitions
     )
-    resolver = EmbeddedResolver(get_tools=get_tools)
+    resolver = EmbeddedResolver(get_tools=get_tools, call_scope=call_scope)
     registrations = [
         build_tool_registration(
             definition,

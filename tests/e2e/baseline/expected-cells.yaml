@@ -162,6 +162,9 @@ smoke/adapters/test_letta.py:
 smoke/adapters/test_letta_isolation.py::TestLettaIdentityIsolation:
   test_two_identities_keep_separate_orgs_tools_and_agents:
     pass: [letta]
+smoke/adapters/test_letta_stop.py::TestLettaStop:
+  test_a_followup_is_answered_without_the_stopped_result:
+    pass: [letta]
 smoke/adapters/test_nooa.py::TestNooaValidationAliases:
   test_aliased_payload_round_trips: nooa
 smoke/adapters/test_omp_acp.py:
@@ -535,10 +538,10 @@ smoke/matrix/test_stop_followup.py::TestStopFollowup:
   test_a_resumed_room_answers_without_the_stopped_result:
     pass: [copilot_acp, copilot_sdk, cursor_acp, nooa, omp_acp, opencode]
     na:
-    - reason: a stop closes the room for good (INT-2110)
-      adapters: [letta]
     - reason: stop and resume runs live on a sample of the session-keeping adapters
       adapters: [agno, anthropic, antigravity_acp, claude_sdk, codex, crewai, crewai_flow, gemini, google_adk, langgraph, omp, pydantic_ai, strands]
+    - reason: takes no custom tool to hold; its own smoke covers the stop
+      adapters: [letta]
 smoke/matrix/test_strands_rehydration.py::TestStrandsPeerRehydration:
   test_receives_peer_note_in_bootstrap_history:
     pass: [strands]
