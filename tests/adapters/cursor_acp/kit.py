@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,6 +21,7 @@ from band.adapters.cursor_acp import (
 )
 from band.core.protocols import AgentToolsProtocol
 from band.core.types import AgentInput, HistoryProvider, PlatformMessage
+from band.integrations.acp.client_types import ACPTurn
 from band.runtime.custom_tools import CustomToolDef
 from band.runtime.execution import ExecutionContext
 from band.runtime.tools.registry import BAND_MCP_SERVER_NAME, mcp_tool_spelling
@@ -214,19 +216,19 @@ def activate(adapter: CursorACPAdapter, turn: CursorTurn) -> CursorTurn:
     return turn
 
 
-async def resident(open_room: Callable[..., Awaitable[CursorRoom]]) -> CursorACPAdapter:
-    """A Cursor adapter whose ``room-1`` has a live residency, so a turn
-    activated there speaks for it."""
-    room = await open_room(
-        FakeACPAgent().will_call_mcp_tool(
-            "reply",
-            BandTool.SEND_MESSAGE,
-            arguments={"content": "ready", "mentions": ["@user-1"]},
-        )
-    )
-    await room.send("start")
-    await room.turns_finished()
-    return room.adapter
+@asynccontextmanager
+async def prompting_turn(
+    adapter: CursorACPAdapter, turn: CursorTurn
+) -> AsyncIterator[None]:
+    """Give ``turn`` its room's live process and a running prompt, which is the
+    only time Cursor may ask the room anything."""
+    room = turn.room
+    async with adapter._using_room(room, turn.tools) as runtime:
+        activate(adapter, turn)
+    assert turn.session_id is not None
+    prompt = ACPTurn(runtime, turn.session_id, room, room.generation)
+    async with adapter.backend_turns.running(room.room_id, prompt):
+        yield
 
 
 def cursor_in(

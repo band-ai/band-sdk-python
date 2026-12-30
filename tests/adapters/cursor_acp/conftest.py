@@ -13,7 +13,9 @@ import pytest_asyncio
 from band.adapters.cursor_acp import (
     CursorACPAdapter,
     CursorACPAdapterConfig,
+    CursorTurn,
 )
+from band.core.protocols import AgentToolsProtocol
 from band.core.types import Capability
 from band.runtime.custom_tools import CustomToolDef
 from band.runtime.sessionconfig import SessionConfig
@@ -22,7 +24,9 @@ from tests.adapters.cursor_acp.kit import (
     CursorRoom,
     ScopedCursorRoom,
     cursor_custom_tools,
+    cursor_turn,
     echo,
+    prompting_turn,
 )
 from tests.adapters.cursor_acp.process import CursorProcess
 from tests.adapters.lifecycle.kit import hosted
@@ -73,6 +77,27 @@ async def cursor_room() -> AsyncIterator[Callable[..., Awaitable[CursorRoom]]]:
     yield open_room
     for adapter in adapters:
         await adapter.stop()
+
+
+@pytest_asyncio.fixture(loop_scope="function")
+async def prompting(
+    cursor_room: Callable[..., Awaitable[CursorRoom]],
+) -> AsyncIterator[Callable[..., Awaitable[CursorTurn]]]:
+    """Open a turn whose prompt runs until the test ends."""
+    async with AsyncExitStack() as prompts:
+
+        async def open_turn(
+            adapter: CursorACPAdapter,
+            tools: AgentToolsProtocol,
+            *,
+            room_id: str = "room-1",
+            sender_id: str = "user-1",
+        ) -> CursorTurn:
+            turn = cursor_turn(adapter, room_id, tools, sender_id, "session-1")
+            await prompts.enter_async_context(prompting_turn(adapter, turn))
+            return turn
+
+        yield open_turn
 
 
 @pytest_asyncio.fixture(loop_scope="function")

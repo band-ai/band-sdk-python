@@ -16,6 +16,7 @@ from band.adapters.cursor_acp import CursorACPAdapter, CursorACPAdapterConfig
 from band.client.streaming import ControlMode
 from band.core.model_catalog import ModelSelection
 from band.core.retention import ReleaseCause
+from band.core.types import MessageType
 from band.integrations.acp import client_runtime
 from band.integrations.acp.client_adapter import ACPClientAdapter
 from band.integrations.acp.client_types import ACPRoom
@@ -27,6 +28,7 @@ from tests.integrations.acp.acp_toolkit import (
     AcpSession,
     FakeACPAgent,
     Reply,
+    TranscriptTools,
     acp_adapter,
     decision_command,
     decision_token,
@@ -78,6 +80,28 @@ async def woken(adapter: ACPClientAdapter, room: ACPRoom) -> AsyncIterator[None]
         yield
     finally:
         await adapter._release_room(room, ReleaseCause.RECOVERY)
+
+
+class HeldRecordTools(TranscriptTools):
+    """Room tools whose resume-record post waits at ``recording``, and whose
+    lookup of whom to mention waits at ``addressing`` when one is given."""
+
+    def __init__(self, addressing: Gate | None = None) -> None:
+        super().__init__()
+        self.recording = Gate()
+        self.addressing = addressing
+
+    async def get_participants_snapshot(self) -> Any:
+        if self.addressing is not None:
+            await self.addressing.hold()
+        return await super().get_participants_snapshot()
+
+    async def send_event(
+        self, content: str, message_type: str, metadata: dict[str, Any] | None = None
+    ) -> Any:
+        if message_type == MessageType.TASK:
+            await self.recording.hold()
+        return await super().send_event(content, message_type, metadata)
 
 
 def decisions(reply: Reply) -> list[str]:

@@ -182,6 +182,11 @@ class PendingDecision:
     multi_select: frozenset[str] = frozenset()
 
 
+def _cancelled_request() -> dict[str, object]:
+    """The answer to an extension request nobody decided."""
+    return {"outcome": {"outcome": "cancelled"}}
+
+
 def _close_turn(turn: CursorTurn) -> None:
     turn.closed = True
     turn.session_id = None
@@ -506,6 +511,16 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
             return None
         return turn
 
+    def _is_prompting(self, turn: CursorTurn) -> bool:
+        """Whether ``turn``'s prompt still runs. The turn stays open after it, to
+        flush the stream and post its records."""
+        prompt = self.backend_turns.active_handle(turn.room.room_id)
+        return (
+            prompt is not None
+            and prompt.session_id == turn.session_id
+            and self._prompt_is_live(prompt)
+        )
+
     def _extension_session(self, room: ACPRoom, generation: int) -> str | None:
         turn = self._turn_of(room, generation)
         return None if turn is None else turn.session_id
@@ -600,9 +615,16 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
         method: str,
         params: dict[str, object],
     ) -> dict[str, object]:
+        """Answer an extension request, as cancelled once its prompt ended."""
         turn = self._turn_of(room, generation)
-        if turn is None or turn.session_id is None:
-            return {"outcome": {"outcome": "cancelled"}}
+        if turn is None or not self._is_prompting(turn):
+            return _cancelled_request()
+        result = await self._extension_result(turn, method, params)
+        return result if self._is_prompting(turn) else _cancelled_request()
+
+    async def _extension_result(
+        self, turn: CursorTurn, method: str, params: dict[str, object]
+    ) -> dict[str, object]:
         match method:
             case value if value == CURSOR_ASK_QUESTION_METHOD:
                 return await self._resolve_question(turn, params)
@@ -620,7 +642,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
         # exchange rather than silently presenting the others as if it were
         # complete without it.
         if not questions or any(not question.options for question in questions):
-            return {"outcome": {"outcome": "cancelled"}}
+            return _cancelled_request()
         choices = {
             question.id: tuple(option_id for option_id, _ in question.options)
             for question in questions
@@ -634,7 +656,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
                     }
                 )
             case "auto_cancel":
-                return {"outcome": {"outcome": "cancelled"}}
+                return _cancelled_request()
             case "manual":
                 multi_select = frozenset(
                     question.id for question in questions if question.allow_multiple
@@ -650,11 +672,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
                         + self._question_summary(questions)
                     ),
                 )
-                return (
-                    result
-                    if isinstance(result, dict)
-                    else {"outcome": {"outcome": "cancelled"}}
-                )
+                return result if isinstance(result, dict) else _cancelled_request()
 
     async def _resolve_plan(
         self, turn: CursorTurn, params: dict[str, object]
@@ -676,11 +694,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
                         token="{token}",
                     ),
                 )
-                return (
-                    result
-                    if isinstance(result, dict)
-                    else {"outcome": {"outcome": "cancelled"}}
-                )
+                return result if isinstance(result, dict) else _cancelled_request()
 
     async def _wait_for_decision(
         self,
@@ -710,7 +724,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
             mentions = await automatic_mentions(turn.tools, turn.audience)
             if turn.closed:
                 raise asyncio.CancelledError
-            if not mentions:
+            if not mentions or not self._is_prompting(turn):
                 if decisions.withdraw(entry):
                     return None
             elif entry in decisions.unclaimed():

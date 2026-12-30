@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from typing import cast
 
@@ -11,18 +12,19 @@ from acp.schema import PermissionOption
 
 from band.adapters.cursor_acp import (
     CursorACPAdapter,
-    CursorACPAdapterConfig,
+    CursorTurn,
 )
 from band.core.types import PlatformMessage
 from band.integrations.acp.client_adapter import ACPPermissionRequest
 from band.integrations.acp.cursor import ROOM_COMMAND, CursorCommandWord
 from band.integrations.acp.types import ACPToolCall
 from tests.adapters.cursor_acp.kit import (
+    CursorRoom,
     DecisionTools,
-    cursor_turn,
     pending_tokens,
     room_message,
 )
+from tests.integrations.acp.acp_toolkit.agent import FakeACPAgent
 
 
 class TestCursorACPAdapterControlMessages:
@@ -79,12 +81,16 @@ class TestCursorACPAdapterControlMessages:
         )
 
     @pytest.mark.asyncio
-    async def test_a_structurally_invalid_decision_command_is_rejected(self) -> None:
+    async def test_a_structurally_invalid_decision_command_is_rejected(
+        self,
+        cursor_room: Callable[..., Awaitable[CursorRoom]],
+        prompting: Callable[..., Awaitable[CursorTurn]],
+    ) -> None:
         tools = DecisionTools()
-        adapter = CursorACPAdapter()
+        adapter = (await cursor_room(FakeACPAgent())).adapter
         pending = asyncio.create_task(
             adapter._resolve_plan(
-                cursor_turn(adapter, "room-1", tools, "user-1", "session-1"),
+                await prompting(adapter, tools),
                 {"plan": "Plan"},
             )
         )
@@ -136,29 +142,25 @@ class TestCursorACPAdapterControlMessages:
     @pytest.mark.asyncio
     async def test_exceeding_max_pending_decisions_evicts_the_rooms_oldest(
         self,
+        cursor_room: Callable[..., Awaitable[CursorRoom]],
+        prompting: Callable[..., Awaitable[CursorTurn]],
     ) -> None:
-        adapter = CursorACPAdapter(CursorACPAdapterConfig(max_pending_decisions=1))
-        first_tools = DecisionTools()
-        second_tools = DecisionTools()
+        adapter = (await cursor_room(FakeACPAgent(), max_pending_decisions=1)).adapter
+        tools = DecisionTools()
+        turn = await prompting(adapter, tools)
 
-        first = asyncio.create_task(
-            adapter._wait_for_decision(
-                kind="plan",
-                turn=cursor_turn(adapter, "room-1", first_tools, "user-1", "session-1"),
-                prompt="Plan {token}",
+        def ask() -> asyncio.Task[object | None]:
+            tools.prompt_sent.clear()
+            return asyncio.create_task(
+                adapter._wait_for_decision(
+                    kind="plan", turn=turn, prompt="Plan {token}"
+                )
             )
-        )
-        await first_tools.prompt_sent.wait()
-        second = asyncio.create_task(
-            adapter._wait_for_decision(
-                kind="plan",
-                turn=cursor_turn(
-                    adapter, "room-1", second_tools, "user-1", "session-1"
-                ),
-                prompt="Plan {token}",
-            )
-        )
-        await second_tools.prompt_sent.wait()
+
+        first = ask()
+        await tools.prompt_sent.wait()
+        second = ask()
+        await tools.prompt_sent.wait()
 
         assert await first is None
         assert len(pending_tokens(adapter)) == 1
@@ -166,17 +168,19 @@ class TestCursorACPAdapterControlMessages:
         await second
 
     @pytest.mark.asyncio
-    async def test_a_full_room_never_evicts_another_rooms_decision(self) -> None:
-        adapter = CursorACPAdapter(CursorACPAdapterConfig(max_pending_decisions=1))
+    async def test_a_full_room_never_evicts_another_rooms_decision(
+        self,
+        cursor_room: Callable[..., Awaitable[CursorRoom]],
+        prompting: Callable[..., Awaitable[CursorTurn]],
+    ) -> None:
+        adapter = (await cursor_room(FakeACPAgent(), max_pending_decisions=1)).adapter
         rooms = ("room-1", "room-2")
         tools = {room: DecisionTools() for room in rooms}
         waits = [
             asyncio.create_task(
                 adapter._wait_for_decision(
                     kind="plan",
-                    turn=cursor_turn(
-                        adapter, room, tools[room], "user-1", f"session-{room}"
-                    ),
+                    turn=await prompting(adapter, tools[room], room_id=room),
                     prompt="Plan {token}",
                 )
             )
