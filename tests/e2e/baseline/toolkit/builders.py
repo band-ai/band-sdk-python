@@ -819,10 +819,20 @@ def _build_omp(
     return adapter
 
 
-def cursor_config_kwargs(s: BaselineSettings, *, prompt: str | None) -> dict[str, Any]:
+def cursor_config_kwargs(
+    s: BaselineSettings, *, prompt: str | None, trust_own_folders: bool = False
+) -> dict[str, Any]:
     """``CursorACPAdapterConfig`` kwargs shared by the matrix builder and the
     bespoke Cursor workflow and approval adapters, so the key and command
-    override stay in one place. Questions always resolve on their own."""
+    override stay in one place. Questions always resolve on their own.
+
+    ``trust_own_folders`` is for a test that picks the workspaces itself: the
+    adapter leaves trusting those to their owner."""
+    from band.adapters.cursor_acp import (  # noqa: PLC0415 -- isolates the ACP extra from other framework builders
+        CURSOR_TRUST_WORKSPACE_FLAG,
+        DEFAULT_CURSOR_ACP_COMMAND,
+    )
+
     config_kwargs: dict[str, Any] = {
         "api_key": s.backends.cursor_api_key,
         "custom_section": prompt or "",
@@ -830,6 +840,11 @@ def cursor_config_kwargs(s: BaselineSettings, *, prompt: str | None) -> dict[str
     }
     if s.backends.cursor_command.strip():
         config_kwargs["command"] = tuple(s.backends.cursor_command.split())
+    elif trust_own_folders:
+        config_kwargs["command"] = (
+            *DEFAULT_CURSOR_ACP_COMMAND,
+            CURSOR_TRUST_WORKSPACE_FLAG,
+        )
     return config_kwargs
 
 
@@ -854,7 +869,9 @@ def _build_cursor_acp(
 
     sandbox = tempfile.TemporaryDirectory(prefix="band-e2e-cursor-acp-")
     config_kwargs = {
-        **cursor_config_kwargs(s, prompt=prompt),
+        **cursor_config_kwargs(
+            s, prompt=prompt, trust_own_folders=workspace_for_room is not None
+        ),
         "cwd": sandbox.name,
         # Nothing in the baseline matrix answers /cursor prompts, so a
         # decision request must resolve on its own or the cell stalls for

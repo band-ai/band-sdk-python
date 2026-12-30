@@ -12,7 +12,7 @@ import pytest
 
 from band.client.streaming import ControlMode
 from band.core.turn_lifecycle import BACKEND_CANCEL_TIMEOUT_SECONDS
-from band.testing import FakeAgentTools
+from band.testing import FakeAgentTools, reported_failures
 from tests.adapters.audiences import ROOM_MEMBERS
 from tests.adapters.hold import Hold
 from tests.adapters.opencode.activity.kit import SESSION, publish_events
@@ -595,3 +595,20 @@ class TestEarlyStop:
                 await deliver_once_admitted(adapter, followup)
 
         assert followup.chat == [FOLLOWUP_ANSWER]
+
+    async def test_an_error_before_any_run_ends_the_turn_at_once(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+    ) -> None:
+        """Nobody stopped it, so its report must not wait for a start."""
+        adapter = make_adapter(client)
+        async with background(deliver_twice(adapter, stopped)) as turn:
+            await client.submission.arrived()
+            await client.advance(Start.ACCEPTED)
+            await publish_events(client, event_named_error(SESSION, "UnknownError"))
+            await spin()
+
+            assert turn.done()
+        assert len(reported_failures(stopped[1])) == 1

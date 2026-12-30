@@ -241,9 +241,12 @@ If automatic recovery cannot establish settlement, the deployment owner must:
 
 For Copilot and shared Parlant runtimes this is a coordinated host operation,
 not a per-room reset. For OpenCode and A2A, the remote service owner must confirm
-the executing worker stopped. Letta's cancellation status, stream EOF and DONE
-do not prove worker settlement; its owner must stop and verify the executing
-worker before reconnecting. If a managed deployment provides neither an
+the executing worker stopped. A stopped Letta room reopens by itself once the
+run's own response ends with a stop reason and its Band calls have returned,
+when Letta is self-hosted at version 0.16.8 and the adapter hosts the Band
+tools. On Letta Cloud, another version or an external `band-mcp`, and after a
+dropped connection, a request the client had to re-send or an adapter shutdown,
+its owner must stop and verify the executing worker before reconnecting. If a managed deployment provides neither an
 authoritative settlement receipt nor verified worker termination, recovery after
 uncertain cancellation is unsupported. The SDK offers no force-reset bypass.
 
