@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from band.client.streaming import ControlMode
@@ -31,7 +33,10 @@ from tests.adapters.opencode.helpers import (
     run_single_turn,
     turn_finished,
 )
-from tests.adapters.opencode.turns.kit import FailingRunnerClient
+from tests.adapters.opencode.turns.kit import (
+    FailingRunnerClient,
+    UndeliveredReplyClient,
+)
 from tests.toolkit.clock import binary_clock_resolution
 from tests.toolkit.tasks import background
 
@@ -185,6 +190,35 @@ class TestFailedPrompt:
         assert client.aborted_sessions == ["sess-1"]
         assert followup.chat == [SECOND_ANSWER]
 
+    async def test_a_reply_that_fails_after_its_turn_leaves_the_next_turn_running(
+        self, make_adapter, tools, followup: FakeAgentTools
+    ) -> None:
+        replying, answering = Hold(), Hold()
+        client = UndeliveredReplyClient(
+            prompt_event_sequences=[
+                [PARKED_ASK, replying.arrived, *model_answer("msg-1", FIRST_ANSWER)],
+                [answering.wait, *model_answer("msg-2", SECOND_ANSWER)],
+            ]
+        )
+        client.failing_reply = replying
+        adapter = make_adapter(client)
+        await run_single_turn(adapter, tools)
+        turn = await room_turn(adapter)
+
+        async with background(approve(adapter)) as approval:
+            await turn_finished(turn)
+            async with background(
+                deliver_followup(adapter, followup, content="two")
+            ) as following:
+                async with answering:
+                    async with replying:
+                        pass
+                    await approval
+                await following
+
+        assert followup.chat == [SECOND_ANSWER]
+        assert client.aborted_sessions == []
+
     async def test_an_unreachable_abort_leaves_the_room_open(
         self, make_adapter, tools, failed: FakeAgentTools, followup: FakeAgentTools
     ) -> None:
@@ -229,9 +263,12 @@ class TestFailedPrompt:
         adapter = make_adapter(client)
         await run_single_turn(adapter, tools)
         async with (
-            background(deliver_followup(adapter, failed, content="two")),
+            background(deliver_followup(adapter, failed, content="two")) as turn,
             aborting,
         ):
+            # The runtime cancels the message's handler, then tells the adapter.
+            turn.cancel()
+            await asyncio.wait({turn})
             await adapter.on_interrupt("room-1", ControlMode.STOP)
         await adapter.backend_turns.drain()
         await publish_events(client)
@@ -277,13 +314,9 @@ class TestFailedPrompt:
         self, make_adapter, tools, failed: FakeAgentTools
     ) -> None:
         aborting, replying = Hold(), Hold()
-
-        async def approval_in_flight() -> None:
-            await replying.arrived()
-
         client = FailingRunnerClient(
             PARKED_ASK,
-            approval_in_flight,
+            replying.arrived,
             REJECTED,
             abort_gate=aborting,
         )

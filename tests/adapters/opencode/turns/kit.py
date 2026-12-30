@@ -25,7 +25,21 @@ class CancelOnAbortClient(FakeOpencodeClient):
         raise asyncio.CancelledError
 
 
-class FailingRunnerClient(FakeOpencodeClient):
+class UndeliveredReplyClient(FakeOpencodeClient):
+    """OpenCode that loses an approval's reply once ``failing_reply`` lets it go."""
+
+    def __init__(self, **fake: Any) -> None:
+        super().__init__(**fake)
+        self.failing_reply = Hold()
+
+    async def reply_permission(
+        self, permission_id: str, *, reply: ApprovalReply, message: str | None = None
+    ) -> None:
+        await self.failing_reply.wait()
+        raise httpx.ConnectError("The approval was not delivered")
+
+
+class FailingRunnerClient(UndeliveredReplyClient):
     """OpenCode whose second prompt fails in a session that already answered one.
 
     As in OpenCode 1.18.4, the failure publishes an error and an idle while the
@@ -52,7 +66,6 @@ class FailingRunnerClient(FakeOpencodeClient):
         self.abort_gate = abort_gate
         # Both of the failure's idles are lost with the connection.
         self.unreachable = unreachable
-        self.failing_reply = Hold()
         self._cleaning_up = False
 
     async def _start_cleanup(self) -> None:
@@ -75,12 +88,6 @@ class FailingRunnerClient(FakeOpencodeClient):
         )
         await self.push_event(event_user_message_updated(session_id, message_id))
         await self._end_cleanup()
-
-    async def reply_permission(
-        self, permission_id: str, *, reply: ApprovalReply, message: str | None = None
-    ) -> None:
-        await self.failing_reply.wait()
-        raise httpx.ConnectError("The approval was not delivered")
 
     async def abort_session(self, session_id: str) -> None:
         await super().abort_session(session_id)

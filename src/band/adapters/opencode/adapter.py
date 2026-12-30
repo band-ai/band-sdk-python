@@ -701,7 +701,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
             if turn.turn_future.done():
                 await turn_task
         # NOTE: the turn timeout is owned solely by _watch_turn_completion (via
-        # asyncio.wait_for), which aborts the session and emits the error event.
+        # _await_turn), which aborts the session and emits the error event.
         # Nothing awaited here re-raises asyncio.TimeoutError, so the input handler has no
         # timeout handler of its own.
         except asyncio.CancelledError:
@@ -1621,9 +1621,10 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
 
         while True:
             try:
-                await asyncio.wait_for(
-                    asyncio.shield(turn.turn_future), max(deadline() - loop.time(), 0.0)
-                )
+                # Not wait_for: on Python 3.11 it drops a user's stop that lands
+                # just as the turn ends.
+                async with asyncio.timeout_at(deadline()):
+                    await asyncio.shield(turn.turn_future)
                 return
             except TimeoutError:
                 # Genuinely out of compute budget with nobody deliberating.
@@ -1650,8 +1651,8 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
     def _fail_turn(self, room_id: str, turn: TurnState) -> None:
         """End a turn whose error is recorded, stopping its session.
 
-        The stop is asked for before anything awaits: from here on the turn
-        serves no tool call, and a user's stop cannot drop its report. It also
+        The stop is asked for before anything awaits, so from here on the turn
+        serves no tool call and a user's stop leaves the room open. It also
         abandons an ask still parked on a human.
         """
         if self.backend_turns.is_active(room_id, turn):
