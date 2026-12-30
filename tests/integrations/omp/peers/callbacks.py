@@ -8,6 +8,7 @@ from typing import cast
 from pydantic import JsonValue
 
 from band.integrations.omp.wire import (
+    OMP_ASSISTANT_ROLE,
     OmpEventType,
     OmpFrameType,
     OmpUIMethod,
@@ -208,7 +209,7 @@ class CallbackPeer(RpcPeer):
                 {
                     "type": OmpEventType.MESSAGE_UPDATE,
                     "message": {
-                        "role": "assistant",
+                        "role": OMP_ASSISTANT_ROLE,
                         "content": burst_snapshot_text(self.message_snapshots),
                     },
                 }

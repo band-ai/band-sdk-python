@@ -19,6 +19,7 @@ from band.integrations.omp.wire import (
 from tests.integrations.omp.frames import UI_APPROVE
 from tests.integrations.omp.peers.base import COMPLETE
 from tests.integrations.omp.peers.callbacks import burst_call_id, burst_snapshot_text
+from tests.integrations.omp.rpc.callbacks import BlockedEventObserver
 from tests.integrations.omp.rpc.events import EventRecorder, follow_up_texts
 from tests.integrations.omp.rpc.heldevents import (
     HeldPrompt,
@@ -167,6 +168,46 @@ class TestEventBackpressure:
         assert held.observer.message_snapshots == [
             burst_snapshot_text(1),
             burst_snapshot_text(3),
+        ]
+
+    async def test_snapshot_being_handled_is_not_replaced_by_later_ones(
+        self, client_factory: ClientFactory
+    ) -> None:
+        client = await client_factory(PeerScenario.EVENT_BACKPRESSURE)
+        observer = BlockedEventObserver()
+        later_snapshots = EVENT_BACKLOG_LIMIT * 2
+        running = asyncio.create_task(
+            client.prompt(
+                "first",
+                on_event=observer.on_event,
+                on_tool=observer.on_tool,
+                on_ui=observer.on_ui,
+            )
+        )
+        try:
+            async with asyncio.timeout(8):
+                await observer.wait_for(OmpEventType.AGENT_START)
+                await client.request(PeerCommand.MESSAGE_BURST, count=1)
+                await observer.entered.wait()
+                await client.request(PeerCommand.MESSAGE_BURST, count=later_snapshots)
+                observer.resume.set()
+                await client.request(PeerCommand.EVENT_RESULT)
+                await running
+        finally:
+            running.cancel()
+            observer.resume.set()
+            await asyncio.gather(running, return_exceptions=True)
+
+        assert observer.outline == [
+            OmpEventType.AGENT_START,
+            OmpEventType.MESSAGE_UPDATE,
+            OmpEventType.MESSAGE_UPDATE,
+            OmpEventType.MESSAGE_END,
+            OmpEventType.AGENT_END,
+        ]
+        assert observer.message_snapshots == [
+            burst_snapshot_text(0),
+            burst_snapshot_text(later_snapshots),
         ]
 
     async def test_snapshot_replaces_the_newest_update_in_a_full_backlog(
