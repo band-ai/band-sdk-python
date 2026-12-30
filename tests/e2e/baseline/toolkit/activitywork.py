@@ -17,6 +17,7 @@ from tests.e2e.baseline.toolkit.observations.tool_calls import ToolCall
 from tests.e2e.baseline.toolkit.tools import ToolSpec
 
 LOOKUP_PATH = "/users/1"
+ACTIVITY_PROMPT = "For each request call the requested activity tool afresh, then report its complete opaque result using band_send_message. Earlier results cannot answer a new request."
 
 
 class Operation(StrEnum):
