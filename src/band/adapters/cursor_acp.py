@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from functools import partial
+from pathlib import Path
 from typing import ClassVar, Literal, Self
 
 from band_sdk_core import is_authorized_sender
@@ -77,11 +78,15 @@ from band.runtime.decisions import (
     Timeout,
 )
 from band.runtime.tools.registry import BAND_MCP_SERVER_NAME
-from band.workspaces import WorkspaceResolver
+from band.workspaces import WorkspaceResolver, default_workspace_root
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_CURSOR_ACP_COMMAND: tuple[str, ...] = (CURSOR_CLI_BINARY, "acp")
+# Without it Cursor refuses a session in a folder nobody trusted. Cursor remembers
+# the trust, for that folder and everything below it. Unlike ``--force``, it
+# allows no commands.
+CURSOR_TRUST_WORKSPACE_FLAG = "--trust"
 CursorAuthMethod = Literal["cursor_login"]
 QuestionMode = Literal["manual", "auto_first", "auto_cancel"]
 PlanMode = Literal["manual", "auto_accept", "auto_decline"]
@@ -95,7 +100,9 @@ class CursorACPAdapterConfig(ACPClientAdapterConfig):
     Inherits every :class:`ACPClientAdapterConfig` setting.
 
     Attributes:
-        command: The ``agent acp`` launch command.
+        command: The ``agent acp`` launch command. Left unset, it gains
+            ``--trust`` in the room folders the adapter keeps under ``cwd`` or
+            ``./.band-workspaces``. A command you set runs exactly as given.
         auth_method: ACP ``authenticate`` method; off by default. Cursor reads
             ``api_key``, ``auth_token`` or a stored ``agent login`` without
             it, and never answers ``authenticate`` when no login is stored.
@@ -136,6 +143,14 @@ class CursorACPAdapterConfig(ACPClientAdapterConfig):
     turn_timeout_s: PositiveFloat = 900.0
     max_pending_decisions: PositiveInt = 10
     decision_authorized_senders: frozenset[str] | None = None
+
+    @property
+    def uses_default_command(self) -> bool:
+        """Whether neither the caller nor a subclass chose the command."""
+        return (
+            "command" not in self.model_fields_set
+            and self.command == DEFAULT_CURSOR_ACP_COMMAND
+        )
 
     @model_validator(mode="after")
     def _check_auth_and_decision_deadline(self) -> Self:
@@ -245,12 +260,20 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
             config: The Cursor command, auth and decision settings.
             additional_tools: Custom tools served next to the Band tools.
             workspace_for_room: Maps a room id to its absolute workspace;
-                exclusive with ``config.cwd``.
+                exclusive with ``config.cwd``. Cursor refuses these folders
+                until you trust them: run ``agent`` in each one, or set a
+                ``config.command`` that includes ``--trust``.
             resolve_session_config: Picks session config options.
             resolve_mcp_servers: Returns native MCP server descriptors once per
                 room session setup; see :class:`ACPClientAdapter`.
         """
         config = config or CursorACPAdapterConfig()
+        self._trusts_kept_folders = (
+            workspace_for_room is None and config.uses_default_command
+        )
+        self._cwd_root = (
+            None if config.cwd is None else Path(config.cwd).expanduser().resolve()
+        )
         # Each room's one accepted turn, from acceptance until it actually
         # ends; independent rooms prompt concurrently.
         self._turns: dict[str, CursorTurn] = {}
@@ -274,6 +297,26 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
             "CURSOR_AUTH_TOKEN": self.config.auth_token,
         }
         return {name: value for name, value in credentials.items() if value}
+
+    def _spawn_command(self, workspace: str | None) -> list[str]:
+        command = super()._spawn_command(workspace)
+        if (
+            self._trusts_kept_folders
+            and workspace is not None
+            and self._keeps_folder(workspace)
+        ):
+            command.append(CURSOR_TRUST_WORKSPACE_FLAG)
+        return command
+
+    def _keeps_folder(self, workspace: str) -> bool:
+        """Whether ``workspace`` is still the folder this adapter keeps for its
+        room. One linked elsewhere may hold someone's own Cursor configuration,
+        so trusting it is their call."""
+        room_id = self._workspaces.owner(workspace)
+        if room_id is None:
+            return False
+        root = self._cwd_root or default_workspace_root()
+        return Path(workspace).resolve() == root / room_id
 
     def _canonical_tool_name(self, name: str) -> str:
         return canonicalize_cursor_tool_name(name, self._own_tool_names)
@@ -949,6 +992,7 @@ def _cancel_decisions(
 
 
 __all__ = [
+    "CURSOR_TRUST_WORKSPACE_FLAG",
     "DEFAULT_CURSOR_ACP_COMMAND",
     "ApprovalMode",
     "CursorACPAdapter",

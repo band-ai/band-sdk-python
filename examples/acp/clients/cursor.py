@@ -37,6 +37,8 @@ Prerequisites:
     3. Optionally configure:
        - CURSOR_API_KEY: Cursor API key (alternative to `agent login`)
        - ACP_AGENT_CWD: Working directory for Cursor sessions (default: .)
+       - CURSOR_COMMAND: Launch command to run instead of `agent acp`; include
+         `--trust` or Cursor refuses the room folders
        - CURSOR_MODEL: Select a model if Cursor advertises it
        - CURSOR_REASONING_EFFORT: Select a reasoning effort if Cursor advertises it
 
@@ -78,7 +80,7 @@ class Settings(BaseSettings):
     acp_agent_cwd: str = "."
     cursor_api_key: str = ""
     cursor_auth_token: str = ""
-    cursor_command: str = "agent acp"
+    cursor_command: str = ""
     cursor_model: str = ""
     cursor_reasoning_effort: str = ""
 
@@ -140,9 +142,11 @@ async def main() -> None:
     settings = Settings()
     cwd = settings.acp_agent_cwd
 
+    # A command set here runs as given, so it must include `--trust` itself.
+    command = settings.cursor_command.split()
     adapter = CursorACPAdapter(
         CursorACPAdapterConfig(
-            command=tuple(settings.cursor_command.split()),
+            **({"command": tuple(command)} if command else {}),
             cwd=cwd,
             api_key=settings.cursor_api_key or None,
             auth_token=settings.cursor_auth_token or None,

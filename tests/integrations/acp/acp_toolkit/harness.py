@@ -341,7 +341,7 @@ def inject_acp_spawn(
 
     def _build_runtime(room: ACPRoom, generation: int) -> ACPRuntime:
         return ACPRuntime(
-            command=_resolve_launcher(adapter._spawn_command(None)),
+            command=_resolve_launcher(adapter._spawn_command(room.workspace)),
             env=adapter._spawn_env(room.room_id),
             cwd=room.workspace,
             auth_method=adapter.config.auth_method,
@@ -636,7 +636,8 @@ def spawn_in_process(agent: FakeACPAgent) -> Callable[..., Any]:
         cwd: Any = None,
         transport_kwargs: Any = None,
     ) -> AsyncIterator[tuple[Any, Any]]:
-        del args, env, cwd, transport_kwargs
+        del env, cwd, transport_kwargs
+        agent.launch_command = args
         async with AsyncExitStack() as stack:
             client_sock, agent_sock = socket.socketpair()
             stack.callback(client_sock.close)

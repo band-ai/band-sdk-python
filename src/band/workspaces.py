@@ -30,6 +30,10 @@ class RoomWorkspaces:
     def workspace(self, room_id: str) -> str:
         return self._paths[room_id]
 
+    def owner(self, workspace: str) -> str | None:
+        """The room holding ``workspace``, if any."""
+        return self._owners.get(workspace)
+
     def claim(self, room_id: str, workspace: str | None = None) -> str:
         path = self._paths.get(room_id)
         if path is None:
@@ -74,9 +78,16 @@ def resolve_room_workspace(
         Path(resolved_workspace).mkdir(parents=True, exist_ok=True)
         return resolved_workspace
 
-    return create_room_workspace_resolver(Path.cwd() / _DEFAULT_WORKSPACE_DIRECTORY)(
-        room_id
-    )
+    return create_room_workspace_resolver(default_workspace_root())(room_id)
+
+
+def default_workspace_root() -> Path:
+    """Where room folders go when the caller names no root.
+
+    Only the current directory is resolved, so a root that is itself a link still
+    differs from where it leads.
+    """
+    return Path.cwd().resolve() / _DEFAULT_WORKSPACE_DIRECTORY
 
 
 def claim_room_workspace(

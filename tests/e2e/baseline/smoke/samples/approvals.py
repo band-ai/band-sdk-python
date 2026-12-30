@@ -487,7 +487,7 @@ def cursor_test_adapter(
     if setup.native_home is None:
         raise ValueError("Cursor needs a disposable native_home for its config")
     config_kwargs: dict[str, Any] = {
-        **cursor_config_kwargs(settings, prompt=custom_section),
+        **cursor_config_kwargs(settings, prompt=custom_section, trust_own_folders=True),
         "approval_mode": setup.approval,
         "plan_mode": "auto_accept",
         "decision_timeout_s": setup.wait_timeout_s,
