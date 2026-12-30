@@ -96,7 +96,11 @@ from band.runtime.formatters import (
     format_current_inputs,
 )
 from band.runtime.prompts import SYSTEM_UPDATE_PREFIX, render_system_prompt
-from band.runtime.sessionresume import SessionSeed, fetch_transcript
+from band.runtime.sessionresume import (
+    SessionSeed,
+    fetch_transcript,
+    seeding_roster,
+)
 from band.runtime.tools import CHAT_ID_FIELD_NAME, selected_tool_definitions
 
 logger = logging.getLogger(__name__)
@@ -663,6 +667,12 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 tools,
                 history,
                 messages=messages,
+                is_session_bootstrap=is_session_bootstrap,
+            )
+            participants_msg = seeding_roster(
+                room_state.seed,
+                tools,
+                participants_msg,
                 is_session_bootstrap=is_session_bootstrap,
             )
 

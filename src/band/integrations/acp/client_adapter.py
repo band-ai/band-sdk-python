@@ -154,7 +154,6 @@ from band.runtime.custom_tools import (
 )
 from band.runtime.formatters import (
     SENDER_METADATA_INSTRUCTION,
-    build_participants_message,
     format_current_inputs,
 )
 from band.runtime.prompts import (
@@ -163,7 +162,11 @@ from band.runtime.prompts import (
     render_system_prompt,
     system_updates,
 )
-from band.runtime.sessionresume import SessionSeed, fetch_transcript
+from band.runtime.sessionresume import (
+    SessionSeed,
+    fetch_transcript,
+    seeding_roster,
+)
 from band.runtime.tools import (
     BAND_MCP_SERVER_NAME,
     CHAT_ID_FIELD_NAME,
@@ -973,10 +976,12 @@ class ACPClientAdapter(
             replay = await self._fetch_replay(tools, room_id=room_id, messages=messages)
             # Answered without it, the room gets another fresh session next turn.
             session.seed.carried = replay is not None
-            if participants_msg is None:
-                # The runtime sends the roster only when it changes, and may have
-                # sent it to the session this one replaces.
-                participants_msg = build_participants_message(tools.participants)
+        participants_msg = seeding_roster(
+            session.seed,
+            tools,
+            participants_msg,
+            is_session_bootstrap=is_session_bootstrap,
+        )
 
         prompt_text = self._build_prompt_text(
             room_id=room_id,

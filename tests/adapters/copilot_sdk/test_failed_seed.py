@@ -8,6 +8,7 @@ import pytest
 
 from band.adapters.copilot_sdk import HISTORY_HEADING
 from band.converters.copilot_sdk import COPILOT_RESUME_RECORD, CopilotSDKSessionState
+from band.runtime.formatters import build_participants_message
 from band.testing import reported_failures
 from tests.adapters.copilot_sdk.fakes import (
     EARLIER_LINE,
@@ -15,6 +16,7 @@ from tests.adapters.copilot_sdk.fakes import (
     make_platform_message,
     make_started_adapter,
     requires_copilot_sdk,
+    room_after_failed_seed,
     room_message,
     room_with_earlier_message,
     run_message,
@@ -83,6 +85,52 @@ class TestFailedSeed:
         assert len(reported_failures(tools)) == 1
         assert client.deleted == []
 
+    async def test_the_replacement_session_learns_every_page_of_the_history(self):
+        client, adapter, tools = await room_after_failed_seed()
+        for number in range(80):
+            tools.append_room_context(room_message(f"m-{number}", f"line {number}."))
+
+        await run_message(adapter, tools, is_session_bootstrap=False)
+
+        (seeding,) = client.sessions[-1].prompts
+        assert [call["page"] for call in tools.context_calls] == [1, 2]
+        assert EARLIER_LINE in seeding
+        assert "[Alice]: line 79." in seeding
+
+    @pytest.mark.parametrize("sent_by_runtime", [False, True])
+    async def test_the_replacement_session_learns_the_roster_once(
+        self, sent_by_runtime: bool
+    ):
+        client, adapter, tools = await room_after_failed_seed()
+        roster = build_participants_message(tools.participants)
+
+        await run_message(
+            adapter,
+            tools,
+            is_session_bootstrap=False,
+            participants_msg=roster if sent_by_runtime else None,
+        )
+        await run_message(adapter, tools, is_session_bootstrap=False)
+
+        seeding, later = client.sessions[-1].prompts
+        assert seeding.count(roster) == 1
+        assert roster not in later
+
+    async def test_a_room_without_earlier_messages_seeds_a_recorded_session(self):
+        """Its only message is retried: there is no history, but it was read."""
+        client, adapter, tools = await room_after_failed_seed()
+        retried = make_platform_message()
+        tools.set_room_context([room_message(retried.id, retried.content)])
+
+        await run_message(adapter, tools, is_session_bootstrap=False, msg=retried)
+        await run_message(adapter, tools, is_session_bootstrap=False)
+
+        _, fresh = client.sessions
+        assert len(fresh.prompts) == 2
+        assert COPILOT_RESUME_RECORD.candidates(tools.events_sent) == {
+            "room-1": fresh.session_id
+        }
+
     @pytest.mark.parametrize(
         ("fetch_error", "context"),
         [
@@ -96,11 +144,7 @@ class TestFailedSeed:
         fetch_error: Exception | None,
         context: list[dict[str, Any]],
     ):
-        client = FakeCopilotClient(prompt_errors=[RuntimeError("model unavailable")])
-        adapter = await make_started_adapter(client)
-        tools = room_with_earlier_message()
-        with pytest.raises(RuntimeError, match="model unavailable"):
-            await run_message(adapter, tools)
+        client, adapter, tools = await room_after_failed_seed()
         tools.fetch_room_context_error = fetch_error
         tools.set_room_context(context)
 
