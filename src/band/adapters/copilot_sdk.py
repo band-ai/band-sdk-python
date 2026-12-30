@@ -73,9 +73,13 @@ from band.runtime.custom_tools import (
     format_validation_error,
     run_custom_tool,
 )
-from band.runtime.formatters import build_participants_message, format_current_inputs
+from band.runtime.formatters import format_current_inputs
 from band.runtime.prompts import render_system_prompt
-from band.runtime.sessionresume import SessionSeed, fetch_transcript
+from band.runtime.sessionresume import (
+    SessionSeed,
+    fetch_transcript,
+    seeding_roster,
+)
 from band.runtime.tools import (
     get_band_tool_category,
     image_block_placeholder,
@@ -130,6 +134,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _PROVIDER = "copilot_sdk"
+
+# The part of the setup budget that reading a room's history may take.
+_HISTORY_READ_SHARE = 0.5
 
 # Frames the room transcript replayed into a fresh session's seeding prompt.
 HISTORY_HEADING = "[Previous conversation context:]"
@@ -200,8 +207,9 @@ class SessionCallbacks:
 class RoomSession:
     """The room's live Copilot session and the session ids it resumes from.
 
-    ``resumable`` moves to the live session only once its seed completes, so a
-    session that never received its seed is never resumed.
+    ``resumable`` moves to the live session only once a prompt of it completes,
+    so a session that never answered is never resumed. One that answered without
+    the room's history is resumed only here: it is not recorded until it has it.
     """
 
     live: str | None = None
@@ -216,15 +224,20 @@ class RoomSession:
 
     @property
     def unseeded(self) -> str | None:
-        """The live session's id while its seeding prompt has not completed."""
-        return self.live if self.seed.replay_due else None
+        """The live session's id while none of its prompts has completed."""
+        owed = self.seed.replay_due and self.live != self.resumable
+        return self.live if owed else None
+
+    @property
+    def unrecordable(self) -> str | None:
+        """The id of a session that answered but still lacks the room's history."""
+        owed = self.seed.replay_due and self.live == self.resumable
+        return self.live if owed else None
 
     def confirm_seed(self) -> None:
-        """Record that the live session's seeding prompt completed; one that
-        lacked the room's history seeds nothing to resume."""
+        """Record that a prompt of the live session completed."""
         self.seed.confirm()
-        if self.unseeded is None:
-            self.resumable = self.live
+        self.resumable = self.live
 
     def forget(self, session_id: str) -> None:
         """Stop resuming ``session_id``, which the runtime lost or disposed."""
@@ -534,13 +547,21 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         await self.backend_turns.settled(room_id)
         self._require_session_settled(room_id)
         self._room_tools.pop(room_id, None)
-        if self._session_manager:
-            await self._session_manager.cleanup_session(room_id)
+        await self._close_session(room_id)
         if (
             room := self._sessions.get(room_id)
         ) is not None and room.activity is not None:
             await room.activity.close()
         self._sessions.pop(room_id, None)
+
+    async def _close_session(self, room_id: str) -> None:
+        """Disconnect the room's session, deleting one no restart could resume."""
+        if self._session_manager is None:
+            return
+        await self._session_manager.cleanup_session(room_id)
+        room = self._sessions.get(room_id)
+        if room is not None and room.unrecordable is not None:
+            await self._session_manager.delete_session(room.unrecordable)
 
     def _require_session_settled(self, room_id: str) -> None:
         """Keep callback ownership until the session supplies settlement evidence."""
@@ -554,6 +575,8 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         await self.backend_turns.drain()
         for room_id in self._sessions:
             self._require_session_settled(room_id)
+        for room_id in list(self._sessions):
+            await self._close_session(room_id)
         if self._session_manager:
             await self._session_manager.stop()
         for room in self._sessions.values():
@@ -627,14 +650,12 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
                     live.room.activity = SessionActivity(session)
                 activity = live.room.activity
                 activity.bind(tools)
-                if (
-                    participants_msg is None
-                    and not is_session_bootstrap
-                    and live.room.unseeded is not None
-                ):
-                    # The runtime sends the roster only when it changes, and may
-                    # have sent it to the session this one replaces.
-                    participants_msg = build_participants_message(tools.participants)
+                participants_msg = seeding_roster(
+                    live.room.seed,
+                    tools,
+                    participants_msg,
+                    is_session_bootstrap=is_session_bootstrap,
+                )
                 prompt = self._compose_prompt(
                     messages,
                     participants_msg,
@@ -698,10 +719,10 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         return self._sessions.setdefault(room_id, RoomSession())
 
     async def _drop_session(self, room_id: str, room: RoomSession) -> None:
-        """Abort and drop a failed turn's session, discarding it if never seeded.
+        """Abort and drop a failed turn's session, discarding it if it never answered.
 
-        An unseeded session was created by this process and is never resumed,
-        so its disk state is only clutter; a seeded one is resumed next turn.
+        One that never answered was created by this process and is never resumed,
+        so its disk state is only clutter; any other is resumed next turn.
         """
         assert self._session_manager is not None
         if (unseeded := room.unseeded) is not None:
@@ -768,57 +789,47 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
 
         Without a live session, the room's resumable session is resumed, or
         a fresh one created when no persisted identity exists. Until its seed
-        completes, a fresh session is owed the room's transcript. One that
-        answered without it is replaced once the transcript can be read, not
-        before: a session opened without it would not know those answers either.
+        completes, a fresh session is owed the room's transcript; one that
+        answered without it stays, and gets it once it can be read.
         """
-        assert self._session_manager is not None  # guarded by on_turn
-        room = self._room(room_id)
-        session = self._session_manager.get_session(room_id)
-        if session is not None:
-            if not room.seed.replay_due:
-                return session, None
-            text = await self._fetch_transcript(tools, room_id, messages)
-            if text is None:
-                return session, None
-            await self._drop_session(room_id, room)
-            return await self._open_session(room_id, tools), text or None
+        manager = self._session_manager
+        assert manager is not None  # guarded by on_message
 
-        # A seeded session this process knows is never older than the record.
-        if is_session_bootstrap and room.resumable is None and not room.history_applied:
-            room.resumable = room.recorded = history.room_to_session.get(room_id)
-            room.history_applied = True
-        session = await self._open_session(room_id, tools)
+        room = self._room(room_id)
+        session = manager.get_session(room_id)
+        if session is None:
+            # A seeded session this process knows is never older than the record.
+            if (
+                is_session_bootstrap
+                and room.resumable is None
+                and not room.history_applied
+            ):
+                room.resumable = room.recorded = history.room_to_session.get(room_id)
+                room.history_applied = True
+            await manager.ensure_started()
+            callbacks = SessionCallbacks()
+            kwargs = self._session_kwargs(
+                callbacks, self._build_bridged_tools(callbacks, tools)
+            )
+            session = (
+                await self._resume_session(room_id, room.resumable, kwargs)
+                if room.resumable
+                else None
+            )
+            if session is None:
+                session = await self._create_session(room_id, kwargs)
+            manager.store_session(room_id, session)
+            room.callbacks = callbacks
+
         if not room.seed.replay_due:
             return session, None
-        if is_session_bootstrap:
-            return session, history.text or None
-        text = await self._fetch_transcript(tools, room_id, messages)
+        text = (
+            history.text
+            if is_session_bootstrap
+            else await self._fetch_transcript(tools, room_id, messages)
+        )
         room.seed.carried = text is not None
         return session, text or None
-
-    async def _open_session(
-        self, room_id: str, tools: AgentToolsProtocol
-    ) -> CopilotSession:
-        """Resume the room's resumable session, or create a fresh one."""
-        manager = self._session_manager
-        assert manager is not None
-        room = self._room(room_id)
-        await manager.ensure_started()
-        callbacks = SessionCallbacks()
-        kwargs = self._session_kwargs(
-            callbacks, self._build_bridged_tools(callbacks, tools)
-        )
-        session = (
-            await self._resume_session(room_id, room.resumable, kwargs)
-            if room.resumable
-            else None
-        )
-        if session is None:
-            session = await self._create_session(room_id, kwargs)
-        manager.store_session(room_id, session)
-        room.callbacks = callbacks
-        return session
 
     async def _fetch_transcript(
         self,
@@ -826,14 +837,19 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         room_id: str,
         messages: Sequence[PlatformMessage],
     ) -> str | None:
-        """The room transcript for a session seeded off-bootstrap, or ``None``
-        when it could not be read."""
+        """Fetch the transcript for an off-bootstrap seed; ``None`` if unreadable."""
         assert self.history_converter is not None  # set in __init__
         try:
-            raw = await fetch_transcript(tools, room_id=room_id, messages=messages)
+            # Within the setup budget, so a slow read costs the turn its history,
+            # not its answer.
+            async with asyncio.timeout(
+                self.config.transition_timeout_s * _HISTORY_READ_SHARE
+            ):
+                raw = await fetch_transcript(tools, room_id=room_id, messages=messages)
         except Exception:
             logger.warning(
-                "Room %s: could not fetch history to seed the new Copilot session",
+                "Room %s: could not read history; its Copilot session answers "
+                "without it and is not recorded for resume",
                 room_id,
                 exc_info=True,
             )
@@ -869,7 +885,8 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
                 raise
             room.forget(stored_id)
             raise
-        room.live, room.seed = stored_id, SessionSeed(restored=True)
+        if stored_id != room.live:
+            room.live, room.seed = stored_id, SessionSeed(restored=True)
         logger.info("Room %s: resumed Copilot session %s", room_id, stored_id)
         return session
 

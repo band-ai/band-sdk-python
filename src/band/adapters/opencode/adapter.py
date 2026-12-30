@@ -89,11 +89,14 @@ from band.runtime.activity.toolactivity import end_activity, start_native_tool_a
 from band.runtime.custom_tools import CustomToolDef, get_custom_tool_name
 from band.runtime.formatters import (
     SENDER_METADATA_INSTRUCTION,
-    build_participants_message,
     format_current_inputs,
 )
 from band.runtime.prompts import SYSTEM_UPDATE_PREFIX, render_system_prompt
-from band.runtime.sessionresume import SessionSeed, fetch_transcript
+from band.runtime.sessionresume import (
+    SessionSeed,
+    fetch_transcript,
+    seeding_roster,
+)
 from band.runtime.tools import CHAT_ID_FIELD_NAME, selected_tool_definitions
 
 logger = logging.getLogger(__name__)
@@ -629,14 +632,12 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 messages=messages,
                 is_session_bootstrap=is_session_bootstrap,
             )
-            if (
-                participants_msg is None
-                and not is_session_bootstrap
-                and room_state.seed.replay_due
-            ):
-                # The runtime sends the roster only when it changes, and may have
-                # sent it to the session this one replaces.
-                participants_msg = build_participants_message(tools.participants)
+            participants_msg = seeding_roster(
+                room_state.seed,
+                tools,
+                participants_msg,
+                is_session_bootstrap=is_session_bootstrap,
+            )
 
             turn = self._begin_turn(
                 room_state,

@@ -99,10 +99,10 @@ class TestOffBootstrapSeed:
             ROOM_ID: "sess-2"
         }
 
+    @pytest.mark.parametrize("sent_by_runtime", [False, True])
     async def test_a_replacement_session_learns_the_roster_once(
-        self, make_adapter: Callable[..., OpencodeAdapter]
+        self, make_adapter: Callable[..., OpencodeAdapter], sent_by_runtime: bool
     ) -> None:
-        """The failed session took the room's only roster update."""
         client = FakeOpencodeClient(
             prompt_event_sequences=[
                 [event_session_error("sess-1", "provider unavailable")],
@@ -111,17 +111,28 @@ class TestOffBootstrapSeed:
             ]
         )
         adapter = await started(make_adapter(client, emit=()))
-        tools = room_tools()
+        roster = build_participants_message(room_tools().participants)
 
-        await adapter.on_event(room_input(tools, history=TRANSCRIPT, bootstrap=True))
-        for _ in range(2):
-            await adapter.on_event(
-                room_input(room_tools(), history=[], bootstrap=False)
+        await adapter.on_event(
+            room_input(
+                room_tools(),
+                history=TRANSCRIPT,
+                bootstrap=True,
+                participants_msg=roster,
             )
+        )
+        await adapter.on_event(
+            room_input(
+                room_tools(),
+                history=[],
+                bootstrap=False,
+                participants_msg=roster if sent_by_runtime else None,
+            )
+        )
+        await adapter.on_event(room_input(room_tools(), history=[], bootstrap=False))
 
-        roster = build_participants_message(tools.participants)
         _, seeding, later = client.prompt_calls
-        assert roster in prompt_text(seeding)
+        assert prompt_text(seeding).count(roster) == 1
         assert roster not in prompt_text(later)
 
     async def test_the_replay_names_mentioned_participants_by_handle(
