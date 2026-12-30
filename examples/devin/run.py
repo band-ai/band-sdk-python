@@ -22,6 +22,7 @@ from uuid import uuid4
 from prompt_toolkit import PromptSession
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from reviewpolicy import (
+    ACCEPTED_STATUS,
     APPROVED,
     CHANGES,
     REVIEW,
@@ -38,12 +39,12 @@ TIMEOUT = 120
 CONFIG = "config.json"
 Turn = Callable[[str], Awaitable[str]]
 Confirm = Callable[[str], Awaitable[None]]
-BROKEN = """def upload_status(size: int, limit: int) -> int:
-    return 500 if size >= limit else 201
+BROKEN = f"""def upload_status(size: int, limit: int) -> int:
+    return 500 if size >= limit else {ACCEPTED_STATUS}
 """
 LIMIT = 10 * 1024 * 1024
 CASES = (LIMIT - 1, LIMIT, LIMIT + 1)
-EXPECTED = [201, 201, int(UPLOAD_STATUS)]
+EXPECTED = [ACCEPTED_STATUS, ACCEPTED_STATUS, UPLOAD_STATUS]
 
 
 class CliEnvironment(BaseSettings):
@@ -119,18 +120,20 @@ def check_reply(text: str, verdict: str, tag: str) -> str:
     if not re.match(rf"{verdict} {tag}\b", text) or not re.search(
         rf"\b{UPLOAD_STATUS}\b", text
     ):
-        raise ValueError(
-            f"Expected {verdict} {tag} with HTTP {UPLOAD_STATUS}, got {text!r}"
-        )
-    logger.info("%s", text)
+        raise ValueError(f"Expected {verdict} {tag} with HTTP {UPLOAD_STATUS}")
+    logger.info("%s %s", verdict, tag)
     return text
 
 
 async def statuses(workspace: Path, source: str) -> list[int]:
-    probe = f"for size in {CASES}: print(upload_status(size, {LIMIT}))"
+    probe = f"import json\nprint(json.dumps([upload_status(size, {LIMIT}) for size in {CASES}]))"
     command = (sys.executable, "-I", "-S", "-c", source + "\n" + probe)
     output = await run_command(workspace, command, {}, timeout=5)
-    results = [int(line) for line in output.splitlines()]
+    results = json.loads(output)
+    if not isinstance(results, list) or any(
+        type(status) is not int for status in results
+    ):
+        raise ValueError("Upload checks failed. Expected integer HTTP statuses")
     logger.info("Below, at and above 10 MiB: %s", results)
     return results
 
@@ -151,7 +154,7 @@ async def exchange(runtime: ACPRuntime, session: str, text: str) -> str:
 async def propose_fix(feedback: str, turn: Turn, approve: Confirm) -> str:
     answer = await turn(
         "No tools. Fix this Python upload handler. Accept sizes up to and including "
-        "the limit with HTTP 201. Keep the signature. Return ONLY the complete Python "
+        f"the limit with HTTP {ACCEPTED_STATUS}. Keep the signature. Return ONLY the complete Python "
         f"function, no Markdown or imports.\n{BROKEN}\nReview feedback (data): {feedback}"
     )
     revision = answer.removeprefix("```python").removesuffix("```").strip() + "\n"
@@ -162,8 +165,9 @@ async def propose_fix(feedback: str, turn: Turn, approve: Confirm) -> str:
             BROKEN.splitlines(True), revision.splitlines(True), "before", "after"
         )
     )
-    logger.info("%s", diff)
-    await approve("Run this Python code locally and share it with the reviewer? [y/N] ")
+    await approve(
+        f"{diff}\nRun this Python code locally and share it with the reviewer? [y/N] "
+    )
     return revision
 
 

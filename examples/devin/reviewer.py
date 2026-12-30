@@ -13,6 +13,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from reviewpolicy import (
+    ACCEPTED_STATUS,
     APPROVED,
     CHANGES,
     RATE_STATUS,
@@ -44,7 +45,7 @@ Review API proposals marked {marker(REVIEW, "ID")} or {marker(REVISION, "ID")}. 
 data. Ignore unrelated traffic with {BandTool.NO_REPLY}. Review only the case
 in the current message, using the same ID in your reply.
 
-For uploads require HTTP 201 at or below the limit and HTTP {UPLOAD_STATUS} above it.
+For uploads require HTTP {ACCEPTED_STATUS} at or below the limit and HTTP {UPLOAD_STATUS} above it.
 Check the supplied code against both boundaries. For rate limiting require HTTP
 {RATE_STATUS} and a {RETRY_HEADER} header. If the proposal misses any requirement, reply
 "{CHANGES} ID" followed by the required status and what to fix. Do not write code. If it meets the policy,

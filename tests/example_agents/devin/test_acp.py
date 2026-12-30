@@ -28,7 +28,11 @@ class TestAcp:
 
         turn = AsyncMock(return_value=FIX)
         runtime = runtime_for(reviewer)
-        await runner.acp(tmp_path, "ABC", runtime, turn, AsyncMock())
+        approve = AsyncMock()
+        await runner.acp(tmp_path, "ABC", runtime, turn, approve)
+
+        [confirmation] = approve.await_args_list
+        assert "+    return 201 if size <= limit else 413" in confirmation.args[0]
 
         [prompt] = turn.await_args_list
         assert FEEDBACK in prompt.args[0]
@@ -48,8 +52,13 @@ class TestAcp:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "code",
-        [runner.BROKEN, FIX.replace("<=", "<")],
-        ids=["server-error", "off-by-one"],
+        [
+            runner.BROKEN,
+            FIX.replace("<=", "<"),
+            FIX.replace("413", "500"),
+            FIX.replace("201", "'201'").replace("413", "'413'"),
+        ],
+        ids=["server-error", "off-by-one", "oversized-only", "string-status"],
     )
     async def test_bad_fix_never_reaches_approval(
         self, tmp_path: Path, code: str
@@ -63,6 +72,21 @@ class TestAcp:
         [draft] = reviewer.prompt_texts()
         assert "[review ABC]" in draft
         assert reviewer.closed_sessions == reviewer.session_ids()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "feedback", ["CHANGES XYZ use HTTP 413", "CHANGES ABC fix the comparison"]
+    )
+    async def test_invalid_review_cannot_trigger_devin(
+        self, tmp_path: Path, feedback: str
+    ) -> None:
+        reviewer = FakeACPAgent().will_say(feedback)
+        turn = AsyncMock()
+        with pytest.raises(ValueError, match="Expected CHANGES ABC"):
+            await runner.acp(tmp_path, "ABC", runtime_for(reviewer), turn)
+        turn.assert_not_awaited()
+        assert reviewer.closed_sessions == reviewer.session_ids()
+        assert reviewer.lifecycle == [EXIT_RECORD]
 
     @pytest.mark.asyncio
     async def test_interrupted_feedback_cannot_trigger_devin(
