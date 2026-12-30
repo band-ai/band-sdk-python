@@ -29,6 +29,7 @@ from pydantic.fields import FieldInfo
 
 from band.core.exceptions import HOST_CONTROL_ERRORS, BandToolError
 from band.core.protocols import AgentToolsProtocol, send_event_safe
+from band.core.turn_lifecycle import caller_is_cancelled
 from band.core.types import MessageType, ToolEventKey
 from band.runtime.custom_tools import (
     CustomToolDef,
@@ -144,12 +145,6 @@ class TurnBinding:
 _turn_binding: ContextVar[TurnBinding | None] = ContextVar(
     "nooa_room_turn_binding", default=None
 )
-
-
-def caller_is_cancelled() -> bool:
-    """Whether the task awaiting a tool call is itself being cancelled."""
-    task = asyncio.current_task()
-    return task is not None and task.cancelling() > 0
 
 
 class RoomTools:

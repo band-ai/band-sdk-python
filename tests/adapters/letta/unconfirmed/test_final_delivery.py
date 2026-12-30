@@ -3,41 +3,22 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
 
 import pytest
 
 from band.adapters.letta import LettaAdapter
 from band.runtime.tools import CHAT_ID_FIELD_NAME, BandTool
-from band.testing import FakeAgentTools
-from tests.adapters.hold import Hold
 from tests.adapters.letta.lettakit import band_mcp_registrations
 from tests.adapters.letta.unconfirmed.kit import (
     MODES,
+    DeliveringTools,
     StreamingMode,
     adapter_over_recording_server,
 )
-from tests.framework_conformance.turnprobes import ALICE, ROOM_ID, turn_input
+from tests.framework_conformance.turnprobes import ROOM_ID, turn_input
 from tests.toolkit.tasks import background
 
 RELAYED = "Hello!"
-
-
-class DeliveringTools(FakeAgentTools):
-    """Room tools whose reply waits at ``addressing``, while it looks up whom
-    to mention, and then at ``posting``."""
-
-    def __init__(self) -> None:
-        super().__init__(participants=[ALICE])
-        self.addressing, self.posting = Hold(), Hold()
-
-    async def get_participants_snapshot(self) -> Any:
-        await self.addressing.wait()
-        return await super().get_participants_snapshot()
-
-    async def send_message(self, *args: object, **kwargs: object) -> object:
-        await self.posting.wait()
-        return await super().send_message(*args, **kwargs)
 
 
 async def call_late(adapter: LettaAdapter) -> None:

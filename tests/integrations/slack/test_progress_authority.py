@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
-from band.core.turn_lifecycle import TaskRole, TurnTask, bind_turn_task, resource_tools
+from band.core.turn_lifecycle import TaskRole, bind_turn_task, resource_tools
 from band.integrations.slack.adapter import (
     SLACK_SEND_MESSAGE_TOOL_NAME,
     SlackTeeingTools,
@@ -18,28 +17,11 @@ from band.integrations.slack.adapter import (
 from band.integrations.slack.types import SlackRoomBinding
 from band.runtime.execution.cycle import TurnScope
 from band.runtime.tools import AgentTools, BandTool, ToolCallOutcome
-from tests.integrations.slack.wrappingkit import _make_band_tools
+from tests.integrations.slack.wrappingkit import ProgressTurn, _make_band_tools
 from tests.toolkit.tasks import background
 
 CREATED = SimpleNamespace(data={"id": "event-1"})
 THOUGHT = {"content": "working", "message_type": "thought"}
-
-
-@dataclass
-class ProgressTurn:
-    """A Slack-wrapped turn whose worker can be revoked."""
-
-    tools: SlackTeeingTools
-    slack: AsyncMock
-    worker: TurnTask
-
-    @property
-    def writes(self) -> tuple[int, int]:
-        """How many progress posts and updates reached Slack."""
-        return (
-            self.slack.chat_postMessage.await_count,
-            self.slack.chat_update.await_count,
-        )
 
 
 def slack_client() -> AsyncMock:

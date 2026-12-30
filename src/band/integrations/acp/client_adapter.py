@@ -26,7 +26,6 @@ from acp.exceptions import RequestError
 from acp.schema import (
     AcpMcpServer,
     ClientCapabilities,
-    DeclineElicitationResponse,
     HttpHeader,
     HttpMcpServer,
     McpServerStdio,
@@ -48,6 +47,7 @@ from typing_extensions import TypeVar, Unpack
 from band.converters.acp_client import (
     ACP_CLIENT_RESUME_RECORD,
     ACPClientHistoryConverter,
+    retirement_metadata,
 )
 from band.converters.helpers import (
     HISTORY_REPLAY_HEADER,
@@ -65,6 +65,7 @@ from band.core.protocols import (
     FAILURE_CODE_TIMEOUT,
     GENERIC_PROVIDER_FAILURE_MESSAGE,
     AgentToolsProtocol,
+    send_event_safe,
 )
 from band.core.retention import (
     ProviderActivity,
@@ -87,6 +88,7 @@ from band.core.types import (
     Capability,
     Emit,
     FeatureKwargs,
+    MessageType,
     PlatformMessage,
 )
 from band.integrations.acp.client_profiles import ACPClientProfile
@@ -115,6 +117,7 @@ from band.integrations.acp.permissions import (
     PermissionNarrator,
     allow_permission,
     cancel_permission,
+    decline_elicitation,
     permission_option_ids,
     select_allow_option_id,
 )
@@ -252,9 +255,10 @@ class SessionCloseReason(StrEnum):
     CANCELLED = "prompt was cancelled"
 
 
-def _declined_elicitation(request: Mapping[str, Any]) -> DeclineElicitationResponse:
+def _refused_elicitation(request: Mapping[str, Any]) -> object:
+    """The answer to a form whose prompt no longer runs."""
     del request
-    return DeclineElicitationResponse(action="decline")
+    return decline_elicitation()
 
 
 def _setup_interrupted(room: ACPRoom) -> bool:
@@ -961,6 +965,7 @@ class ACPClientAdapter(
         # carried it; a session minted later (the previous process was torn down
         # mid-run) re-fetches it.
         session = self._live_room_session(room)
+        await self._record_retirement(room, tools)
         replay: list[str] | None = None
         if session.seed.replay_due:
             replay = (
@@ -1267,7 +1272,7 @@ class ACPClientAdapter(
                     turn,
                     elicitation_handler,
                     narrator="narrate_elicitation",
-                    refuse=_declined_elicitation,
+                    refuse=_refused_elicitation,
                 ),
             )
 
@@ -1290,10 +1295,20 @@ class ACPClientAdapter(
         async def guarded(**request: Any) -> Any:
             if not self._prompt_is_live(turn):
                 return refuse(request)
-            if (narrate := request.get(narrator)) is not None:
-                request[narrator] = partial(self._narrate_while_live, turn, narrate)
+            # Indexed, so a renamed narrator fails rather than goes unguarded.
+            request[narrator] = partial(
+                self._narrate_while_live, turn, request[narrator]
+            )
             decision = await handler(**request)
-            return decision if self._prompt_is_live(turn) else refuse(request)
+            if self._prompt_is_live(turn):
+                return decision
+            logger.info(
+                "Room %s: dropped an approval decision that outlived its prompt "
+                "in ACP session %s",
+                turn.room.room_id,
+                turn.session_id,
+            )
+            return refuse(request)
 
         return guarded
 
@@ -1552,7 +1567,13 @@ class ACPClientAdapter(
                 type(error).__name__,
             )
             return None
-        return binding.tools if accepted is True else None
+        if accepted is not True:
+            logger.warning(
+                "Refusing a Band tool call in room %s: its origin was not accepted",
+                binding.origin.room_id,
+            )
+            return None
+        return binding.tools
 
     @final
     def _owns_route(self, binding: PromptBinding, route: ToolRoute) -> bool:
@@ -1579,6 +1600,21 @@ class ACPClientAdapter(
         """
         del origin
         return True
+
+    @staticmethod
+    async def _record_retirement(room: ACPRoom, tools: AgentToolsProtocol) -> None:
+        """Tell the room's history its recorded session was replaced, so a restart
+        does not restore it without the input its replacement received."""
+        if (retired := room.unrecorded_retirement) is None:
+            return
+        if await send_event_safe(
+            tools,
+            ACP_CLIENT_RESUME_RECORD.label,
+            MessageType.TASK,
+            metadata=retirement_metadata(room.room_id, retired),
+            log_label=f"ACP session retirement for room {room.room_id}",
+        ):
+            room.unrecorded_retirement = None
 
     def _discard_route(self, route: ToolRoute | None) -> None:
         """Refuse every later call on ``route``; other routes are unaffected."""
@@ -1608,6 +1644,8 @@ class ACPClientAdapter(
         )
         room.session = None
         room.retired_sessions.add(session.session_id)
+        if not session.seed.replay_due:
+            room.unrecorded_retirement = session.session_id
         self._discard_route(session.route)
         runtime.reset_session(session.session_id)
         if room.runtime is runtime and room.retained.has_authority(room.generation):

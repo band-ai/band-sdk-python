@@ -21,6 +21,7 @@ class ACPClientMetadataKey(StrEnum):
 
     ROOM = "acp_client_room_id"
     SESSION = "acp_client_session_id"
+    RETIRED = "acp_client_retired_session_id"
 
 
 ACP_CLIENT_RESUME_RECORD = ResumeRecord(
@@ -30,11 +31,34 @@ ACP_CLIENT_RESUME_RECORD = ResumeRecord(
 )
 
 
+def retirement_metadata(room_id: str, session_id: str) -> dict[str, str]:
+    """The metadata of a resume record saying ``session_id`` was replaced.
+
+    It is posted before the replacement has a record of its own, so a restart
+    in between replays the transcript rather than restoring the old session.
+    """
+    return {
+        ACPClientMetadataKey.ROOM: room_id,
+        ACPClientMetadataKey.RETIRED: session_id,
+    }
+
+
+def _retired_sessions(raw: list[dict[str, Any]]) -> set[str]:
+    return {
+        metadata[ACPClientMetadataKey.RETIRED]
+        for message in raw
+        if ACP_CLIENT_RESUME_RECORD.matches(message)
+        and (metadata := message.get("metadata") or {}).get(
+            ACPClientMetadataKey.RETIRED
+        )
+    }
+
+
 class ACPClientHistoryConverter(HistoryConverter["ACPClientSessionState"]):
     """Extracts room-to-session resume candidates plus a replayable transcript.
 
-    The candidates are the newest ``ACP_CLIENT_RESUME_RECORD`` per room; the
-    adapter validates each with the connected ACP agent before reusing it.
+    The candidates are the newest ``ACP_CLIENT_RESUME_RECORD`` per room, unless
+    a later record says that session was retired; the adapter validates each with the connected ACP agent before reusing it.
 
     It also renders the room's text messages as replay lines (the adapter's
     fallback context when no persisted session can be restored); the adapter's
@@ -58,7 +82,12 @@ class ACPClientHistoryConverter(HistoryConverter["ACPClientSessionState"]):
             ACPClientSessionState,
         )
 
-        room_to_session = ACP_CLIENT_RESUME_RECORD.candidates(raw)
+        retired = _retired_sessions(raw)
+        room_to_session = {
+            room: session
+            for room, session in ACP_CLIENT_RESUME_RECORD.candidates(raw).items()
+            if session not in retired
+        }
         state = ACPClientSessionState(
             room_to_session=room_to_session,
             replay_messages=build_replay_messages(raw),

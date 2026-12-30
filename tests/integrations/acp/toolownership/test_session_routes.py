@@ -7,7 +7,6 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import pytest
-from acp.schema import LoadSessionResponse
 
 from band.integrations.acp.client_types import ACPClientSessionState
 from band.integrations.acp.types import CANCELLED_STOP
@@ -25,6 +24,7 @@ from tests.integrations.acp.acp_toolkit.mcpresolver import (
 )
 from tests.integrations.acp.toolownership.kit import (
     HeldPrompts,
+    RememberingAgent,
     band_server,
     prompted,
     send_message,
@@ -39,21 +39,6 @@ pytestmark = pytest.mark.timeout(60)
 
 def injected(**settings: Any) -> Any:
     return fake_agent_config(inject_band_tools=True, **settings)
-
-
-class RememberingAgent(FakeACPAgent):
-    """An agent that keeps the Band URL of every session it was asked to load,
-    including those it reports missing."""
-
-    def __init__(self) -> None:
-        super().__init__(supports_session_load=True)
-        self.load_urls: list[str] = []
-
-    async def load_session(
-        self, cwd: str, session_id: str, mcp_servers: Any = None, **kwargs: Any
-    ) -> LoadSessionResponse:
-        self.load_urls.append(mcp_servers[-1].url)
-        return await super().load_session(cwd, session_id, mcp_servers, **kwargs)
 
 
 class TestSessionRoutes:
@@ -118,7 +103,7 @@ class TestSessionRoutes:
     async def test_a_retired_session_is_not_restored_from_stale_history(
         self, inject: bool
     ) -> None:
-        """The history still names the retired session while its close is held."""
+        """The history still names the retired session after its close was sent."""
         agent = FakeACPAgent(supports_session_load=True).knows_session("kept")
         prompts = HeldPrompts(agent)
         history = ACPClientSessionState(room_to_session={DEFAULT_ROOM: "kept"})
@@ -155,18 +140,25 @@ class TestSessionRoutes:
             await acp.send("hello", history=history, bootstrap=True)
             await acp.send("again")
             created = band_server(agent, acp.session_id(DEFAULT_ROOM))
-            routes = list(acp.adapter._routes)
+            [lost_url] = agent.load_urls
+            async with prompted(acp, HeldPrompts(agent), "third") as third:
+                lost = created.model_copy(update={"url": lost_url})
+                async with advertised_session(lost) as client:
+                    refused = await send_message(client, "to the lost endpoint")
+                await third.finish()
 
-        [lost_url] = agent.load_urls
         assert created.url != lost_url
+        assert (refused.isError, third.tools.reply.texts) == (True, [])
         assert len(resolver.workspaces) == 1
         assert ["the heron landed" in prompt for prompt in agent.prompt_texts()] == [
             True,
             False,
+            False,
         ]
-        assert [key for key in routes if key in created.url] == routes
 
-    async def test_an_abandoned_setup_leaves_no_route_behind(self) -> None:
+    async def test_an_abandoned_setup_leaves_the_next_sessions_endpoint_working(
+        self,
+    ) -> None:
         agent, resolver = FakeACPAgent(http=True), HeldResolver()
         async with acp_adapter(agent, injected(), resolve_mcp_servers=resolver) as acp:
             async with background(acp.send("abandoned")) as abandoned:
@@ -174,12 +166,15 @@ class TestSessionRoutes:
                 abandoned.cancel()
                 resolver.settle.set()
                 await asyncio.gather(abandoned, return_exceptions=True)
-            await acp.send("next")
-            routes = list(acp.adapter._routes)
-            url = band_server(agent, acp.session_id(DEFAULT_ROOM)).url
+            async with (
+                prompted(acp, HeldPrompts(agent), "next") as following,
+                advertised_session(band_server(agent, following.session_id)) as client,
+            ):
+                await send_message(client, "served")
+                await following.finish()
 
-        assert len(agent.sessions) == len(routes) == 1
-        assert routes[0] in url
+        assert len(agent.sessions) == 1
+        assert following.tools.reply.texts == ["served"]
 
     async def test_a_late_close_of_the_old_session_leaves_the_new_route_working(
         self,
@@ -202,10 +197,17 @@ class TestSessionRoutes:
         assert not served.isError
         assert texts([first, second]) == [[], ["still served"]]
 
-    async def test_leaving_the_room_discards_its_route(self) -> None:
+    async def test_a_room_that_was_left_refuses_its_old_endpoint(self) -> None:
+        """The room is joined again, and the first stay's client is still open."""
         agent = FakeACPAgent()
         async with acp_adapter(agent, injected()) as acp:
             await acp.send("hello")
-            await acp.adapter.on_cleanup(DEFAULT_ROOM)
+            old = band_server(agent, acp.session_id(DEFAULT_ROOM))
+            async with advertised_session(old) as late:
+                await acp.adapter.on_cleanup(DEFAULT_ROOM)
+                async with prompted(acp, HeldPrompts(agent), "again") as rejoined:
+                    refused = await send_message(late, "late")
+                    await rejoined.finish()
 
-            assert acp.adapter._routes == {}
+        assert refused.isError
+        assert rejoined.tools.reply.texts == []

@@ -23,14 +23,19 @@ from band.adapters.opencode.approvals.wording import (
 from band.client.rest import MessageSentResponse
 from band.core.exceptions import BandToolError
 from band.core.protocols import AgentToolsProtocol
-from band.core.types import AgentInput, HistoryProvider, PlatformMessage
+from band.core.types import (
+    AgentInput,
+    HistoryProvider,
+    MessageType,
+    PlatformMessage,
+)
 from band.integrations.opencode import (
     ApprovalReply,
     OpencodePermissionRequest,
     OpencodeQuestionRequest,
 )
 from band.integrations.opencode.types import OpencodeSessionState
-from band.runtime.tools import CHAT_ID_FIELD_NAME
+from band.runtime.tools import CHAT_ID_FIELD_NAME, BandTool
 from band.testing import FakeAgentTools
 from tests.adapters.audiences import ROOM_MEMBERS
 from tests.adapters.dispatch import deliver_event, deliver_message
@@ -273,6 +278,16 @@ def event_session_idle(session_id: str) -> RawOpencodeEvent:
     return {"type": "session.idle", "properties": {"sessionID": session_id}}
 
 
+def event_named_error(session_id: str, name: str) -> RawOpencodeEvent:
+    return {
+        "type": "session.error",
+        "properties": {
+            "sessionID": session_id,
+            "error": {"name": name, "data": {"message": name}},
+        },
+    }
+
+
 def model_answer(message_id: str, text: str) -> list[ServerStep]:
     """The model streams ``text`` as one assistant message, then goes idle."""
     return [
@@ -409,6 +424,21 @@ class TaskEventFailingTools(FakeAgentTools):
         return await super().send_event(content, message_type, metadata)
 
 
+class StoppedReportTools(FakeAgentTools):
+    """Room tools whose tool reports the platform refuses as stopped, which
+    ``AgentTools`` raises as ``CancelledError``."""
+
+    async def send_event(
+        self,
+        content: str,
+        message_type: str,
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if message_type == MessageType.TOOL_CALL:
+            raise asyncio.CancelledError
+        return await super().send_event(content, message_type, metadata)
+
+
 class FakeOpencodeClient:
     def __init__(
         self,
@@ -490,6 +520,9 @@ class FakeOpencodeClient:
         )
         if self._prompt_exceptions:
             raise self._prompt_exceptions.pop(0)
+        if message_id is not None:
+            # OpenCode stores and announces the prompt before anything answers it.
+            await self._queue.put(event_user_message_updated(session_id, message_id))
         if self._prompt_event_sequences:
             for event in self._prompt_event_sequences.pop(0):
                 await self._queue.put(answering_prompt(event, message_id))
@@ -846,3 +879,17 @@ def replies_sent(client: FakeOpencodeClient) -> list[tuple[str, Any]]:
 
 
 ParkRoom = Callable[..., Awaitable[OpencodeAdapter]]
+
+
+class ImmediateClient(FakeOpencodeClient):
+    """OpenCode whose model calls a Band tool before the prompt request returns."""
+
+    def __init__(self, calls: BandMCPCalls) -> None:
+        super().__init__(prompt_event_sequences=[[event_session_idle("sess-1")]])
+        self.calls = calls
+
+    async def prompt_async(self, session_id: str, **kwargs: object) -> None:
+        await self.calls.call(
+            BandTool.SEND_MESSAGE, {"content": "at once", "mentions": ["@alice"]}
+        )
+        await super().prompt_async(session_id, **kwargs)

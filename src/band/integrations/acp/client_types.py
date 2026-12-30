@@ -118,7 +118,8 @@ class ACPRoom:
     cancellation with ``uncancel()``, so abandonment is recorded here, not
     read back from the task. ``session_waiters`` counts prompts running or
     queued on the room's reservation. ``retired_sessions`` are ids the room
-    must not restore, even from a history that still names them.
+    must not restore, even from a history that still names them;
+    ``unrecorded_retirement`` is the one the room's history may still name.
     """
 
     room_id: str
@@ -127,6 +128,7 @@ class ACPRoom:
     runtime: ACPRuntime | None = None
     session: RoomSession | None = None
     retired_sessions: set[str] = field(default_factory=set)
+    unrecorded_retirement: str | None = None
     reservation: asyncio.Lock = field(default_factory=asyncio.Lock)
     session_closes: set[asyncio.Task[None]] = field(default_factory=set)
     session_setup: asyncio.Task[str] | None = None

@@ -10,6 +10,7 @@ from band.converters.acp_client import (
     ACP_CLIENT_RESUME_RECORD,
     ACPClientHistoryConverter,
     ACPClientMetadataKey,
+    retirement_metadata,
 )
 from band.core.types import MessageType
 from band.integrations.acp.client_types import ACPClientSessionState
@@ -179,3 +180,19 @@ class TestACPClientHistoryConverter:
         """Should handle messages that have no metadata key at all."""
         result = converter.convert([text("Alice", "Hello world")])
         assert result.room_to_session == {}
+
+    def test_a_retired_session_is_no_candidate(
+        self, converter: ACPClientHistoryConverter
+    ) -> None:
+        """Its replacement has no record yet, so nothing may be restored."""
+        retirement = {
+            **session_task("session-old", "room-1"),
+            "metadata": retirement_metadata("room-1", "session-old"),
+        }
+        raw = [
+            session_task("session-old", "room-1"),
+            retirement,
+            session_task("session-other", "room-2"),
+        ]
+
+        assert converter.convert(raw).room_to_session == {"room-2": "session-other"}

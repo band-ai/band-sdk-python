@@ -9,14 +9,12 @@ import pytest
 from mcp import ClientSession
 
 from band.core.protocols import AgentToolsProtocol
-from band.integrations.acp.client_adapter import ACPClientAdapter
 from band.integrations.acp.client_types import ToolOrigin
 from band.integrations.mcp.request import request_metadata
 from band.runtime.tools import BandTool
 from tests.integrations.acp.acp_toolkit import (
     DEFAULT_ROOM,
     FakeACPAgent,
-    fake_agent_config,
     started_acp_adapter,
 )
 from tests.integrations.acp.toolownership.kit import (
@@ -26,24 +24,12 @@ from tests.integrations.acp.toolownership.kit import (
     send_message,
     stop_confirmed,
 )
+from tests.integrations.acp.toolownership.originkit import CheckedAdapter
 from tests.mcpclient import advertised_session
 
 pytestmark = pytest.mark.timeout(60)
 
 PROOF = "test/session"
-
-
-class CheckedAdapter(ACPClientAdapter):
-    """An adapter whose origin check is scripted and records what it saw."""
-
-    def __init__(self, check: Callable[[ToolOrigin], Any]) -> None:
-        super().__init__(fake_agent_config(inject_band_tools=True))
-        self.check = check
-        self.seen: list[ToolOrigin] = []
-
-    def _accept_tool_origin(self, origin: ToolOrigin) -> bool:
-        self.seen.append(origin)
-        return self.check(origin)
 
 
 def unreadable(origin: ToolOrigin) -> bool:

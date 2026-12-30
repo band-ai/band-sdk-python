@@ -28,6 +28,7 @@ from band.converters.copilot_sdk import CopilotSDKSessionState
 from band.core.types import USAGE_METADATA_KEY, MessageType, PlatformMessage
 from band.testing import FakeAgentTools
 from tests.adapters.audiences import ROOM_MEMBERS
+from tests.adapters.hold import Hold
 from tests.framework_conformance.turnprobes import ToolCall, turn_input
 from tests.roomhistory import DEFAULT_HISTORY_INSERTED_AT
 
@@ -132,12 +133,13 @@ class ToolSchemaFakeTools(FakeAgentTools):
 
 
 class HeldRestTools(ToolSchemaFakeTools):
-    """Room-context fetches or usage posts park at the REST boundary while held."""
+    """Room-context fetches, tool_call reports or usage posts park at the REST boundary while held."""
 
     def __init__(self) -> None:
         super().__init__()
         self.hold_context = False
         self.hold_usage = False
+        self.hold_reports = False
         self.parked = asyncio.Event()
         self.released = asyncio.Event()
         # While set, a tool call parks at the platform until ``tool_released``.
@@ -164,6 +166,8 @@ class HeldRestTools(ToolSchemaFakeTools):
         message_type: str,
         metadata: dict[str, Any] | None = None,
     ) -> Any:
+        if self.hold_reports and message_type == MessageType.TOOL_CALL:
+            await self._park()
         if self.hold_usage and metadata and USAGE_METADATA_KEY in metadata:
             await self._park()
         return await super().send_event(content, message_type, metadata)
@@ -539,3 +543,17 @@ async def call_during_turn(
         client.turn_events.remove(call)
     [result] = results
     return result
+
+
+class HeldOperator:
+    """A developer ``ask_user`` handler whose answer waits at ``answering``."""
+
+    def __init__(self) -> None:
+        self.answering = Hold()
+        self.asked = 0
+
+    async def __call__(self, request: Any, context: dict[str, str]) -> dict[str, Any]:
+        del request, context
+        self.asked += 1
+        await self.answering.wait()
+        return {"answer": "granted", "wasFreeform": True}

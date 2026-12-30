@@ -151,6 +151,7 @@ class OpencodeErrorInfo(OpencodeModel):
         return f"{name}: OpenCode reported an error."
 
 
+CONTEXT_OVERFLOW_ERROR = "ContextOverflowError"
 UNKNOWN_OPENCODE_ERROR = "OpenCode reported an unknown error."
 
 
@@ -388,6 +389,16 @@ class SessionErrorEvent(OpencodeModel):
     @property
     def session_id(self) -> str | None:
         return self.properties.session_id
+
+    @property
+    def continues(self) -> bool:
+        """Whether the prompt can outlive this error.
+
+        On an overflow OpenCode compacts the session and carries on with the
+        same prompt; with automatic compaction off, an idle follows instead.
+        """
+        error = self.properties.error
+        return error is not None and error.name == CONTEXT_OVERFLOW_ERROR
 
 
 class SessionIdleProps(OpencodeModel):

@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
+from acp.schema import LoadSessionResponse
 from mcp import ClientSession
 from mcp.types import CallToolResult
 
@@ -107,3 +108,30 @@ def agent_on(transport: BandMCPTransport) -> FakeACPAgent:
 def texts(owners: Sequence[PromptedTurn]) -> list[list[str]]:
     """What each turn's own tools posted to the room."""
     return [owner.tools.reply.texts for owner in owners]
+
+
+class HeldSend(TranscriptTools):
+    """Room tools whose message post waits at ``sending``."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sending = Gate()
+
+    async def send_message(self, *args: object, **kwargs: object) -> object:
+        await self.sending.hold()
+        return await super().send_message(*args, **kwargs)
+
+
+class RememberingAgent(FakeACPAgent):
+    """An agent that keeps the Band URL of every session it was asked to load,
+    including those it reports missing."""
+
+    def __init__(self) -> None:
+        super().__init__(supports_session_load=True)
+        self.load_urls: list[str] = []
+
+    async def load_session(
+        self, cwd: str, session_id: str, mcp_servers: Any = None, **kwargs: Any
+    ) -> LoadSessionResponse:
+        self.load_urls.append(mcp_servers[-1].url)
+        return await super().load_session(cwd, session_id, mcp_servers, **kwargs)

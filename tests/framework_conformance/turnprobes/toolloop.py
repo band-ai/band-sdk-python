@@ -17,7 +17,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from band.testing.fake_tools import FakeAgentTools
+from tests.adapters.hold import Hold
 from tests.framework_conformance.turnprobes import (
+    ALICE,
+    DispatchingFakeTools,
     ToolCall,
     TurnOutcomeProbe,
     TurnScript,
@@ -328,3 +331,15 @@ PROBES: dict[str, TurnOutcomeProbe] = {
     },
     "nooa": TurnOutcomeProbe(loop=TurnLoop.PROVIDER, run=run_nooa),
 }
+
+
+class RoomTools(DispatchingFakeTools):
+    """One room's tools, whose participant lookup waits at ``lookup``."""
+
+    def __init__(self, room_id: str) -> None:
+        super().__init__(room_id=room_id, participants=[ALICE])
+        self.lookup = Hold()
+
+    async def get_participants(self) -> Any:
+        await self.lookup.wait()
+        return await super().get_participants()

@@ -43,6 +43,7 @@ from pydantic.json_schema import SkipJsonSchema
 from band.core.exceptions import BandToolError, MessagePostError, MessagePostKind
 from band.core.protocols import AgentToolsProtocol
 from band.core.tool_filter import sanitize_tool_schema
+from band.core.turn_lifecycle import caller_is_cancelled
 from band.core.types import Capability, EventMessageType, MessageType
 from band.integrations.mcp.request import request_context
 from band.runtime.activity.toolactivity import tool_activity
@@ -160,8 +161,14 @@ def require_room_tools(
         raise ValueError(f"{tool_name}: missing chat_id for room-bound tool")
     tools = get_tools(chat_id)
     if tools is None:
-        raise ValueError(f"{tool_name}: {NO_ACTIVE_OWNER}")
+        raise _no_active_owner(ValueError, tool_name)
     return tools
+
+
+def _no_active_owner(error: type[Exception], tool_name: str) -> Exception:
+    """The refusal of a call no turn owns, logged without the caller's key."""
+    logger.info("Refused %s: no active turn owns the call", tool_name)
+    return error(f"{tool_name}: {NO_ACTIVE_OWNER}")
 
 
 class ToolsResolver(Protocol):
@@ -516,12 +523,11 @@ def _make_dispatch_function(
         except (ValueError, BandToolError):
             raise
         except asyncio.CancelledError as error:
-            task = asyncio.current_task()
-            if task is not None and task.cancelling():
+            if caller_is_cancelled():
                 raise
             # Tools whose turn was retired raise this in a request nobody
             # cancelled; passed on, it would leave the client without an answer.
-            raise BandToolError(f"{registration.name}: {NO_ACTIVE_OWNER}") from error
+            raise _no_active_owner(BandToolError, registration.name) from error
         except Exception:
             # FastMCP's Tool.run turns this into ToolError(str) with no log.
             logger.exception("%s failed", registration.name)

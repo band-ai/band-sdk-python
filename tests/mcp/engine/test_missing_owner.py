@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -18,35 +19,18 @@ from band.integrations.mcp.engine import (
     build_resolved_band_mcp_tool_registrations,
 )
 from band.runtime.tools import TOOL_DEFINITIONS, BandTool, ToolDefinition
-from band.testing.fake_tools import FakeAgentTools
+from tests.adapters.hold import Hold
 from tests.mcp.engine.models import EchoInput
-from tests.mcp.engine.peers import BOB_PEER
+from tests.mcp.engine.peers import ROOM, Owners, RetiredTools
 from tests.mcpclient import backend_session, started_backend
+from tests.toolkit.tasks import background
 
-ROOM = "room-1"
 BUILT_IN = BandTool.ADD_PARTICIPANT
 TOOLS: list[ToolDefinition] = [TOOL_DEFINITIONS[BUILT_IN]]
 CALLS = [
     pytest.param(BUILT_IN, {"identifier": "@bob"}, id="built-in"),
     pytest.param("echo", {"message": "hi"}, id="custom"),
 ]
-
-
-class Owners:
-    """The room's current tools, the custom handler's calls, and their effects."""
-
-    def __init__(self) -> None:
-        self.tools = FakeAgentTools(room_id=ROOM, peers=[BOB_PEER])
-        self.rooms: dict[str, FakeAgentTools] = {}
-        self.echoed: list[str] = []
-
-    async def echo(self, args: EchoInput) -> str:
-        self.echoed.append(args.message)
-        return args.message
-
-    @property
-    def effects(self) -> int:
-        return len(self.tools.participants_added) + len(self.echoed)
 
 
 @pytest.fixture
@@ -142,13 +126,8 @@ class TestMissingOwner:
         self, owners: Owners
     ) -> None:
         """Retired tools raise ``CancelledError`` in a request nobody cancelled."""
-
-        class Retired(FakeAgentTools):
-            async def add_participant(self, *args: object, **kwargs: object) -> object:
-                raise asyncio.CancelledError
-
         arguments = {"identifier": "@bob", "chat_id": ROOM}
-        owners.rooms[ROOM] = Retired(room_id=ROOM)
+        owners.rooms[ROOM] = RetiredTools(room_id=ROOM)
         async with asyncio.timeout(10), direct_client(owners) as client:
             refused = await client.call_tool(BUILT_IN, arguments)
             owners.rooms[ROOM] = owners.tools
@@ -156,3 +135,32 @@ class TestMissingOwner:
 
         assert (refused.isError, served.isError) == (True, False)
         assert owners.effects == 1
+
+    async def test_a_cancelled_request_stays_cancelled(self, owners: Owners) -> None:
+        """Real cancellation must not be answered as a missing owner."""
+        held = Hold()
+
+        async def wait(args: EchoInput) -> str:
+            await held.wait()
+            return args.message
+
+        registration = build_custom_tool_registration((EchoInput, wait))
+        engine = build_engine(EngineSpec(name="standalone", tools=(registration,)))
+        async with background(engine.call_tool("echo", {"message": "hi"})) as calling:
+            await held.arrived()
+            calling.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await calling
+
+    async def test_a_refusal_is_logged_without_the_route(
+        self, owners: Owners, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.INFO, logger="band.integrations.mcp.engine"):
+            async with direct_client(owners) as client:
+                await client.call_tool(
+                    BUILT_IN, {"identifier": "@bob", "chat_id": "opaque-route"}
+                )
+
+        [refusal] = [text for text in caplog.messages if text.startswith("Refused")]
+        assert BUILT_IN in refusal
+        assert "opaque-route" not in caplog.text

@@ -7,6 +7,7 @@ import json
 from band.core.types import Emit
 from band.testing import FakeAgentTools, events_of_type
 from tests.adapters.audiences import ROOM_MEMBERS
+from tests.adapters.opencode.activity.kit import publish_events
 from tests.adapters.opencode.helpers import (
     THIS_PROMPT,
     FakeOpencodeClient,
@@ -101,6 +102,32 @@ class TestReportOwnership:
             ("tool_call", {"command": "msg-2"}),
             ("tool_result", "current"),
         ]
+
+    async def test_work_that_outlives_its_turn_is_not_the_next_turns(
+        self, make_adapter, tools
+    ) -> None:
+        """OpenCode adds a user message after the turn ended, and announces it
+        again while the next turn runs."""
+        leftover = event_user_message_updated("sess-1", "leftover")
+        client = FakeOpencodeClient(
+            prompt_event_sequences=[
+                [IDLE],
+                [
+                    leftover,
+                    event_message_updated("sess-1", "msg-1", parent_id="leftover"),
+                    tool_part("msg-1", "completed"),
+                    IDLE,
+                ],
+            ]
+        )
+        adapter = make_adapter(client, emit=Emit.TOOL_CALLS)
+        second = FakeAgentTools(participants=ROOM_MEMBERS)
+
+        await run_single_turn(adapter, tools)
+        await publish_events(client, leftover)
+        await deliver_followup(adapter, second, content="next")
+
+        assert reported(second) == []
 
     async def test_a_late_message_of_a_finished_prompt_adds_no_text_to_the_next_reply(
         self, make_adapter, tools

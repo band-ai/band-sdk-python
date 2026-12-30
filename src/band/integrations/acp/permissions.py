@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 
+from acp.schema import DeclineElicitationResponse
+
 PermissionHandler = Callable[..., Awaitable[dict[str, object]]]
 PermissionNarrator = Callable[[Awaitable[None]], Awaitable[None]]
 ElicitationHandler = Callable[..., Awaitable[object]]
@@ -72,6 +74,11 @@ def allow_permission(option_id: str) -> dict[str, object]:
 def cancel_permission() -> dict[str, object]:
     """An ACP ``RequestPermissionResponse`` cancelling the request."""
     return {"outcome": {"outcome": "cancelled"}}
+
+
+def decline_elicitation() -> DeclineElicitationResponse:
+    """An ACP elicitation response refusing the form."""
+    return DeclineElicitationResponse(action="decline")
 
 
 def elicitation_session_id(mode: object, kwargs: dict[str, object]) -> str:

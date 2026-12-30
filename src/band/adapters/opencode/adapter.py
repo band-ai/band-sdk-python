@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import json
 import logging
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Callable, Container, Sequence
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
@@ -39,7 +39,11 @@ from band.core.protocols import (
 )
 from band.core.simple_adapter import BatchInputAdapter
 from band.core.turn import detached_turn
-from band.core.turn_lifecycle import BackendTurns, bind_turn_task
+from band.core.turn_lifecycle import (
+    BackendTurns,
+    bind_turn_task,
+    caller_is_cancelled,
+)
 from band.core.types import (
     AdapterFeatures,
     Capability,
@@ -107,6 +111,7 @@ _MCP_SERVER_ID_LENGTH = 8
 # (tests/adapters/opencode/helpers.py) so both sides name the same status.
 MCP_REGISTRATION_CONNECTED_STATUS = "connected"
 MAX_DEFERRED_PARTS = 256
+MAX_FINISHED_PROMPTS = 256
 
 
 class DeferredParts:
@@ -182,6 +187,14 @@ class TurnState:
     # this turn's to report.
     answers: set[str] = field(default_factory=set)
     unclaimed_reports: DeferredParts = field(default_factory=DeferredParts)
+    # Set as the prompt is sent: before it, no event can be about this turn.
+    submitted: bool = False
+    # Set by OpenCode's first message for the prompt. One prompt can go idle
+    # twice, so until then an idle belongs to the session's previous prompt.
+    taken: bool = False
+    # Set when the event stream reconnected during the turn. Missed events are
+    # not replayed, so evidence this turn waits for may never come.
+    missed_events: bool = False
     # Those answering ``prompt_id`` itself, which show as foreground activity.
     attributed_messages: set[str] = field(default_factory=set)
     unclaimed_activity: DeferredParts = field(default_factory=DeferredParts)
@@ -191,6 +204,19 @@ class TurnState:
     def running(self) -> bool:
         """The turn owns the room until its watcher has delivered the result."""
         return self.watcher is None or not self.watcher.done()
+
+    def ended_by(self, event: SessionIdleEvent | SessionErrorEvent) -> bool:
+        """Whether ``event`` can report the end of this turn's own prompt."""
+        if isinstance(event, SessionErrorEvent):
+            return self.submitted and not event.continues
+        return self.submitted and (self.taken or self.missed_events)
+
+    def owns_answer(self, info: OpencodeMessageInfo) -> bool:
+        """Whether assistant message ``info`` answers this turn's prompt or
+        its continuation, whose own message a reconnect can lose."""
+        return info.parent_id is not None and (
+            info.parent_id in self.prompt_ids or self.missed_events
+        )
 
     async def cancel_recovery(self) -> None:
         if self.recovery is not None:
@@ -237,8 +263,11 @@ class RoomState:
     # _begin_turn has replaced the RoomApprovals that originally asked it.
     known_permission_ids: set[str] = field(default_factory=set)
     known_question_ids: set[str] = field(default_factory=set)
-    # The ``prompt_ids`` of finished turns, whose late events no later turn owns.
-    finished_prompts: set[str] = field(default_factory=set)
+    # User messages no later turn owns: the latest ``prompt_ids`` of finished
+    # turns, and those OpenCode added while no turn ran.
+    finished_prompts: deque[str] = field(
+        default_factory=lambda: deque(maxlen=MAX_FINISHED_PROMPTS)
+    )
 
     def begin_turn(
         self,
@@ -264,14 +293,19 @@ class RoomState:
         self, info: OpencodeMessageInfo | None, *, emit_usage: bool
     ) -> None:
         """Record the message metadata relevant to the current turn."""
+        if info is None:
+            return
+        if info.role == "user" and info.id:
+            self._record_user_message(info.id)
         turn = self.turn
-        if turn is None or info is None:
+        if (
+            turn is None
+            or info.role != "assistant"
+            or info.parent_id in self.finished_prompts
+        ):
             return
-        if info.role == "user" and info.id and info.id not in self.finished_prompts:
-            turn.prompt_ids.add(info.id)
-        if info.role != "assistant" or info.parent_id in self.finished_prompts:
-            return
-        if info.id and info.parent_id in turn.prompt_ids:
+        if info.id and turn.owns_answer(info):
+            turn.taken = True
             turn.answers.add(info.id)
         if info.id:
             turn.assistant_message_ids.add(info.id)
@@ -281,6 +315,20 @@ class RoomState:
                     turn.usage_by_message[info.id] = usage
         if info.error is not None and not info.error.is_empty:
             turn.last_error_message = info.error.describe()
+
+    def _record_user_message(self, message_id: str) -> None:
+        """Give a user message to the running turn, or to no later one."""
+        if message_id in self.finished_prompts:
+            return
+        if (turn := self.turn) is None:
+            self.finished_prompts.append(message_id)
+        elif message_id == turn.prompt_id:
+            turn.taken = True
+        elif message_id not in turn.prompt_ids:
+            turn.prompt_ids.add(message_id)
+            if not turn.turn_future.done():
+                # OpenCode carried on past the error it compacted for.
+                turn.last_error_message = None
 
     def track_assistant_part(self, part: OpencodePart) -> None:
         """Remember text and reasoning parts belonging to the assistant reply."""
@@ -606,6 +654,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     room_id,
                     session_id,
                 )
+                turn.submitted = True
                 await client.prompt_async(
                     session_id,
                     message_id=turn.prompt_id,
@@ -919,7 +968,9 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                         case "server.heartbeat":
                             await self._recover_turns(client, retry=True)
                         case _:
-                            await self._handle_event(parse_opencode_event(raw_event))
+                            await self._handle_live_event(
+                                parse_opencode_event(raw_event)
+                            )
                     if self._client is not client:
                         return
             except asyncio.CancelledError:
@@ -938,11 +989,12 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
     ) -> None:
         # OpenCode subscribes before server.connected, but does not replay
         # events missed while disconnected. Keep reading live events during REST.
-        if not isinstance(client, SessionReader):
-            return
         for room in tuple(self._rooms.values()):
             turn = room.turn
             if turn is None or turn.client is not client or turn.turn_future.done():
+                continue
+            turn.missed_events = turn.missed_events or not retry
+            if not isinstance(client, SessionReader):
                 continue
             if retry and not turn.retry_recovery:
                 continue
@@ -977,13 +1029,29 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     room.track_assistant_part(part)
         logger.info("Recovered OpenCode completion after stream connection")
         self.backend_turns.confirm_stopped(room.room_id, turn)
+        await self._claim_deferred_parts(turn)
         await turn.approvals.abandon()
         self._resolve_turn(turn)
+
+    async def _handle_live_event(self, event: OpencodeEvent) -> None:
+        """Handle one event, keeping the stream every room shares.
+
+        A stopped turn's tools raise ``CancelledError`` for a post it may no
+        longer make, which must end neither the stream nor another room's turn.
+        """
+        try:
+            await self._handle_event(event)
+        except asyncio.CancelledError:
+            if caller_is_cancelled():
+                raise
+            logger.info(
+                "Dropped an OpenCode %s event: its turn was stopped", event.type
+            )
 
     async def _handle_event(self, event: OpencodeEvent) -> None:
         room_state = await self._room_state_for_session(event.session_id)
         if isinstance(event, (SessionIdleEvent, SessionErrorEvent)):
-            self._confirm_session_stopped(event.session_id)
+            self._confirm_session_stopped(event)
             if room_state is None:
                 await self._shutdown_client()
         if room_state is None:
@@ -1015,18 +1083,18 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     event.session_id,
                     event.properties.error.name if event.properties.error else None,
                 )
-                if room_state.turn is not None:
-                    room_state.turn.last_error_message = describe_error(
-                        event.properties.error
-                    )
+                if (turn := room_state.turn) is None or not turn.submitted:
+                    return
+                turn.last_error_message = describe_error(event.properties.error)
+                if turn.ended_by(event):
                     # Every other terminal path (interrupt, timeout, cleanup)
                     # abandons pending approvals before releasing the turn; a
                     # session error must too, or a permission/question left
                     # parked on a human survives this turn indefinitely --
                     # unreachable once a later turn rebinds room_state.approvals,
                     # answerable only by its own expiry timer.
-                    await room_state.turn.approvals.abandon()
-                self._finish_turn(room_state)
+                    await turn.approvals.abandon()
+                    self._resolve_turn(turn)
             case SessionIdleEvent():
                 logger.info(
                     "OpenCode turn: session.idle room=%s session=%s",
@@ -1037,9 +1105,9 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 # on a human can never be answered on this turn once the
                 # session has gone idle, and a later _begin_turn would make
                 # it unreachable from the input handler.
-                if room_state.turn is not None:
-                    await room_state.turn.approvals.abandon()
-                self._finish_turn(room_state)
+                if (turn := room_state.turn) is not None and turn.ended_by(event):
+                    await turn.approvals.abandon()
+                    self._resolve_turn(turn)
 
     @staticmethod
     def _permission_tools(
@@ -1065,8 +1133,14 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
             state = self._rooms.get(room_id)
             return state if state and state.session_id == session_id else None
 
-    def _confirm_session_stopped(self, session_id: str | None) -> None:
-        if session_id is None:
+    def _confirm_session_stopped(
+        self, event: SessionIdleEvent | SessionErrorEvent
+    ) -> None:
+        """Record that the session's stopped or running prompt has ended."""
+        session_id = event.session_id
+        if session_id is None or (
+            isinstance(event, SessionErrorEvent) and event.continues
+        ):
             return
         room_id = self._room_by_session.get(session_id)
         if room_id is None:
@@ -1075,6 +1149,8 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         stopped = self.backend_turns.unconfirmed_handle(room_id)
         turn = stopped or self.backend_turns.active_handle(room_id)
         if turn is None or turn.session_id != session_id:
+            return
+        if stopped is None and not turn.ended_by(event):
             return
         self.backend_turns.confirm_stopped(room_id, turn)
         if state is None or state.session_id != session_id:
@@ -1086,8 +1162,11 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         self, room_state: RoomState, info: OpencodeMessageInfo | None
     ) -> None:
         self._apply_message_update(room_state, info)
-        if (turn := room_state.turn) is None:
-            return
+        if (turn := room_state.turn) is not None:
+            await self._claim_deferred_parts(turn)
+
+    async def _claim_deferred_parts(self, turn: TurnState) -> None:
+        """Show and report the parts whose messages turned out to be ``turn``'s."""
         for part in turn.unclaimed_activity.claim(turn.attributed_messages):
             await self._observe_native_part(turn, part)
         for part in turn.unclaimed_reports.claim(turn.answers):
@@ -1529,10 +1608,6 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         self._resolve_future(turn.turn_future)
         self._release_turn_wait_for(turn)
 
-    def _finish_turn(self, room_state: RoomState) -> None:
-        if room_state.turn is not None:
-            self._resolve_turn(room_state.turn)
-
     def _fail_turn_for_owner(self, owner: TurnOwner, message: str) -> None:
         if turn := owner():
             turn.last_error_message = message
@@ -1566,7 +1641,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     room_state.room_id,
                 )
                 self._forget_session(room_state)
-            room_state.finished_prompts |= room_state.turn.prompt_ids
+            room_state.finished_prompts.extend(room_state.turn.prompt_ids)
         room_state.turn = None
 
     @staticmethod

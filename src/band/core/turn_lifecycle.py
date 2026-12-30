@@ -77,6 +77,13 @@ class BackendStopNotice(StrEnum):
 FailureLatch = Callable[[str, frozenset[str]], None]
 
 
+def caller_is_cancelled() -> bool:
+    """Whether the current task is itself being cancelled, rather than handling a
+    ``CancelledError`` that a stopped turn's tools raised."""
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
+
+
 def terminal_deadline() -> float:
     """The absolute end of a cleanup grace that starts now."""
     return asyncio.get_running_loop().time() + CYCLE_CANCEL_GRACE_SECONDS

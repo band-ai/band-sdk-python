@@ -6,13 +6,13 @@ import pytest
 
 from band.integrations.mcp import BandMCPTransport
 from tests.integrations.acp.acp_toolkit import (
-    TranscriptTools,
     acp_adapter,
     fake_agent_config,
 )
 from tests.integrations.acp.acp_toolkit.agent import Gate
 from tests.integrations.acp.toolownership.kit import (
     HeldPrompts,
+    HeldSend,
     agent_on,
     band_server,
     prompted,
@@ -24,18 +24,6 @@ from tests.mcpclient import advertised_session
 from tests.toolkit.tasks import background
 
 pytestmark = pytest.mark.timeout(60)
-
-
-class HeldSend(TranscriptTools):
-    """Room tools whose message post waits at ``sending``."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.sending = Gate()
-
-    async def send_message(self, *args: object, **kwargs: object) -> object:
-        await self.sending.hold()
-        return await super().send_message(*args, **kwargs)
 
 
 @pytest.mark.parametrize("transport", list(BandMCPTransport))

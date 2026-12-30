@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 
 import pytest
 
@@ -16,31 +17,18 @@ from tests.adapters.opencode.helpers import (
     BandMCPCalls,
     FakeOpencodeClient,
     HeldReplyTools,
+    ImmediateClient,
+    ObservedOpencodeAdapter,
     agent_input,
     deliver_followup,
     event_message_updated,
     event_session_idle,
     event_text_part,
-    room_turn,
     run_single_turn,
 )
 from tests.toolkit.tasks import background
 
 LATE = {"content": "late", "mentions": ["@alice"]}
-
-
-class ImmediateClient(FakeOpencodeClient):
-    """OpenCode whose model calls a Band tool before the prompt request returns."""
-
-    def __init__(self, calls: BandMCPCalls) -> None:
-        super().__init__(prompt_event_sequences=[[event_session_idle("sess-1")]])
-        self.calls = calls
-
-    async def prompt_async(self, session_id: str, **kwargs: object) -> None:
-        await self.calls.call(
-            BandTool.SEND_MESSAGE, {"content": "at once", "mentions": ["@alice"]}
-        )
-        await super().prompt_async(session_id, **kwargs)
 
 
 class TestCallOwnership:
@@ -113,28 +101,35 @@ class TestCallOwnership:
         assert late.isError
         assert (tools.chat, successor.chat) == ([], ["current"])
 
-    async def test_a_stop_before_registration_sends_no_prompt(
-        self, make_adapter, tools
+    @pytest.mark.parametrize(
+        "stop",
+        [
+            lambda adapter: adapter.on_interrupt("room-1", ControlMode.STOP),
+            lambda adapter: adapter.on_cleanup("room-1"),
+        ],
+        ids=["stopped", "left"],
+    )
+    async def test_a_stop_before_the_prompt_is_sent_sends_none(
+        self,
+        make_adapter,
+        tools,
+        stop: Callable[[ObservedOpencodeAdapter], Awaitable[object]],
     ) -> None:
-        """Leaving the room while the turn is still registering must not let
-        its prompt start work that nothing would own."""
+        """The turn holds the room, and its prompt would start work that
+        nothing owns any more."""
         client = FakeOpencodeClient()
         adapter = make_adapter(client)
-        settling = Hold()
-        settled = adapter.backend_turns.settled
 
-        async def held_settled(room_id: str) -> None:
-            await settling.wait()
-            await settled(room_id)
+        async def stop_once_registered() -> None:
+            await adapter.watcher_started.wait()
+            await stop(adapter)
 
-        adapter.backend_turns.settled = held_settled
-        async with background(run_single_turn(adapter, tools)) as turn:
-            await settling.arrived()
-            watcher = (await room_turn(adapter)).watcher
-            assert watcher is not None
-            watcher.cancel()
-            settling.released.set()
+        async with (
+            background(stop_once_registered()) as stopping,
+            background(run_single_turn(adapter, tools)) as turn,
+        ):
             with pytest.raises(asyncio.CancelledError):
                 await turn
+            await stopping
 
         assert client.prompt_calls == []

@@ -14,6 +14,8 @@ from tests.adapters.copilot_sdk.fakes import (
     QUESTION,
     FakeCopilotClient,
     FakeCopilotSession,
+    HeldOperator,
+    HeldRestTools,
     PromptHold,
     ToolSchemaFakeTools,
     call_tool,
@@ -22,7 +24,6 @@ from tests.adapters.copilot_sdk.fakes import (
     requires_copilot_sdk,
     run_message,
 )
-from tests.adapters.hold import Hold
 from tests.framework_conformance.turnprobes import ToolCall
 from tests.toolkit.tasks import background
 
@@ -30,20 +31,6 @@ pytestmark = requires_copilot_sdk
 
 SEND = ToolCall(BandTool.SEND_MESSAGE, {"content": "late", "mentions": ["@alice"]})
 CONTEXT = {"session_id": "native"}
-
-
-class HeldOperator:
-    """A developer ``ask_user`` handler whose answer waits at ``answering``."""
-
-    def __init__(self) -> None:
-        self.answering = Hold()
-        self.asked = 0
-
-    async def __call__(self, request: Any, context: dict[str, str]) -> dict[str, Any]:
-        del request, context
-        self.asked += 1
-        await self.answering.wait()
-        return {"answer": "granted", "wasFreeform": True}
 
 
 class TestCallbackOwnership:
@@ -82,6 +69,23 @@ class TestCallbackOwnership:
         assert len(client.sessions) == 2
         assert [result.result_type for result in late] == ["failure"]
         assert successor.tool_calls == []
+
+    async def test_a_stop_while_the_call_is_reported_runs_no_tool(self) -> None:
+        held = PromptHold()
+        client = FakeCopilotClient(turn_events=[held])
+        adapter = await make_started_adapter(client, emit=Emit.TOOL_CALLS)
+        tools = HeldRestTools()
+        tools.hold_reports = True
+        async with background(run_message(adapter, tools)):
+            await held.reached.wait()
+            async with background(call_tool(client.sessions[0], SEND)) as calling:
+                await tools.parked.wait()
+                await adapter.on_interrupt("room-1", ControlMode.STOP)
+                tools.released.set()
+                result = await calling
+
+        assert result.result_type == "failure"
+        assert tools.tool_calls == []
 
     async def test_a_stop_before_the_handler_starts_asks_no_human(self) -> None:
         operator, held = HeldOperator(), PromptHold(after=1)
