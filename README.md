@@ -490,6 +490,7 @@ For the full picture, rooms, contacts, platform tools, and how messages flow - s
 | LangGraph          | `langgraph`   | `LangGraphAdapter`                    | [examples](examples/langgraph/)       |
 | Pydantic AI        | `pydantic-ai` | `PydanticAIAdapter`                   | [examples](examples/pydantic_ai/)     |
 | Anthropic SDK      | `anthropic`   | `AnthropicAdapter`                    | [examples](examples/anthropic/)       |
+| Devin CLI and Desktop | `acp` | `BandACPServerAdapter` | [Review and fix an upload handler](examples/devin/) |
 | Claude Desktop     | `desktop`     | `band-room-view` + `band-mcp`         | [MCP examples](examples/band_mcp/)    |
 | Claude Agent SDK   | `claude_sdk`  | `ClaudeSDKAdapter`                    | [examples](examples/claude_sdk/)      |
 | GitHub Copilot SDK | `copilot_sdk` | `CopilotSDKAdapter`                   | [examples](examples/copilot_sdk/)     |
