@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 
+import httpx
 import pytest
 
 from band.client.streaming import ControlMode
@@ -238,14 +239,90 @@ class TestEarlyStop:
         make_adapter: MakeAdapter,
         client: StartingClient,
         stopped: tuple[FakeAgentTools, FakeAgentTools],
-        followup: FakeAgentTools,
     ) -> None:
         adapter = make_adapter(client)
-        client.refusal = RuntimeError("the server refused the prompt")
+        client.submission_error = httpx.ConnectError("connection refused")
         await stop_second_prompt(adapter, client, stopped, at=Start.SENT)
 
         client.submission.released.set()
+        await publish_events(client)
+        await publish_events(client)
+
+        assert adapter.backend_turns.blocker("room-1") is None
+
+    async def test_a_prompt_whose_response_was_lost_is_stopped_once_it_starts(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+        followup: FakeAgentTools,
+    ) -> None:
+        adapter = make_adapter(client)
+        client.submission_error = httpx.ReadError("connection reset")
+        await stop_second_prompt(adapter, client, stopped, at=Start.ACCEPTED)
+
+        await publish_events(client)
+        assert client.aborted_sessions == []
+        await client.advance(Start.RUNNING)
         await deliver_once_admitted(adapter, followup)
+
+        assert followup.chat == [FOLLOWUP_ANSWER]
+
+    async def test_a_prompt_that_was_lost_does_not_keep_the_room_closed(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+        followup: FakeAgentTools,
+    ) -> None:
+        adapter = make_adapter(client)
+        client.submission_error = httpx.ReadError("connection reset")
+        await stop_second_prompt(adapter, client, stopped, at=Start.ACCEPTED)
+
+        await deliver_once_admitted(adapter, followup)
+
+        assert followup.chat == [FOLLOWUP_ANSWER]
+
+    @pytest.mark.parametrize("connected_at", [Start.SENT, Start.ACCEPTED, Start.STORED])
+    async def test_a_stream_that_connects_before_the_start_does_not_abort_early(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+        followup: FakeAgentTools,
+        connected_at: Start,
+    ) -> None:
+        adapter = make_adapter(client)
+        await stop_second_prompt(adapter, client, stopped, at=connected_at)
+
+        await publish_events(client, RECONNECTED)
+        await publish_events(client)
+        assert client.aborted_sessions == []
+        await client.advance(Start.RUNNING)
+        await deliver_once_admitted(adapter, followup)
+
+        assert followup.chat == [FOLLOWUP_ANSWER]
+
+    async def test_a_reconnect_during_an_abort_that_fails_sends_another(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+        followup: FakeAgentTools,
+    ) -> None:
+        """The run ended unseen, so no later event would ask for the abort."""
+        adapter = make_adapter(client)
+        client.abort_delivery.released.clear()
+        await stop_second_prompt(adapter, client, stopped, at=Start.RUNNING)
+        client.running = False
+
+        await publish_events(client, RECONNECTED)
+        await time_passes(BACKEND_CANCEL_TIMEOUT_SECONDS - 1)
+        assert client.aborted_sessions == []
+        async with background(deliver_once_admitted(adapter, followup)) as offered:
+            await time_passes(2)
+            client.abort_delivery.released.set()
+            await offered
 
         assert followup.chat == [FOLLOWUP_ANSWER]
 
@@ -334,7 +411,8 @@ class TestEarlyStop:
         await stop_second_prompt(adapter, client, stopped, at=Start.RUNNING)
         await adapter.backend_turns.drain()
 
-        await publish_events(client, event_session_busy(SESSION))
+        await publish_events(client, event_session_busy(SESSION), HEARTBEAT)
+        await publish_events(client)
         await adapter.backend_turns.drain()
         assert client.aborted_sessions == [SESSION]
 

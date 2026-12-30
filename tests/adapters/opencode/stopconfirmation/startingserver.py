@@ -62,7 +62,7 @@ class StartingClient(FakeOpencodeClient):
         # Closed while OpenCode cannot be reached with an abort.
         self.abort_delivery = Hold()
         self.abort_delivery.released.set()
-        self.refusal: Exception | None = None
+        self.submission_error: Exception | None = None
         self.reached = Start.SENT
         self.running = False
         # Whether what an abort publishes reaches the adapter.
@@ -78,8 +78,8 @@ class StartingClient(FakeOpencodeClient):
             return
         self.prompt_calls.append({"session_id": session_id, **prompt})
         await self.submission.wait()
-        if self.refusal is not None:
-            raise self.refusal
+        if self.submission_error is not None:
+            raise self.submission_error
 
     async def abort_session(self, session_id: str) -> None:
         await self.abort_delivery.wait()

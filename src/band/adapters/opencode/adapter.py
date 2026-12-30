@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
@@ -111,6 +112,16 @@ When you need approval or clarification, ask clearly and wait for the user's nex
 _MCP_SERVER_ID_LENGTH = 8
 # Leaves the rest of a stop's budget to the abort itself.
 _START_WAIT_SECONDS = BACKEND_CANCEL_TIMEOUT_SECONDS / 2
+# How long a start that may have been missed can still show itself.
+_MISSED_START_SECONDS = BACKEND_CANCEL_TIMEOUT_SECONDS
+# Failures that prove OpenCode did not take the prompt. After any other, such as
+# a lost response, it may still run.
+_PROMPT_REFUSED = (
+    httpx.HTTPStatusError,
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+)
 # OpenCode's own registration-result vocabulary; shared with the test double
 # (tests/adapters/opencode/helpers.py) so both sides name the same status.
 MCP_REGISTRATION_CONNECTED_STATUS = "connected"
@@ -473,6 +484,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
             self._stop_turn, provider=_PROVIDER, requires_confirmation=True
         )
         self._room_by_session: dict[str, str] = {}
+        self._outwaiting: set[asyncio.Task[None]] = set()
         self._state_lock = asyncio.Lock()
         self._mcp_lifecycle_lock = asyncio.Lock()
         self._registration: McpRegistration | None = None
@@ -983,6 +995,8 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 pass
 
         if client is not None and not awaiting_terminal:
+            for task in tuple(self._outwaiting):
+                task.cancel()
             try:
                 await client.close()
             except Exception:
@@ -1027,7 +1041,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         # OpenCode subscribes before server.connected, but does not replay
         # events missed while disconnected. Keep reading live events during REST.
         if not retry:
-            self._release_missed_stops(client)
+            self._outwait_missed_events(client)
         for room in tuple(self._rooms.values()):
             turn = room.turn
             if turn is None or turn.client is not client or turn.turn_future.done():
@@ -1044,16 +1058,36 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     self._recover_reply(room, turn, client)
                 )
 
-    def _release_missed_stops(self, client: OpencodeClientProtocol) -> None:
-        """Abort prompts whose start or end a reconnect may have hidden."""
+    def _outwait_missed_events(self, client: OpencodeClientProtocol) -> None:
+        """Keep a start or end missed while disconnected from holding a room."""
         for session_id in tuple(self._room_by_session):
             found = self._session_turn(session_id)
             if found is None:
                 continue
             room_id, turn = found
             if turn.submitted and turn.client is client:
-                turn.abort_sent = False
-                self._make_reachable(room_id, turn)
+                self._outwait(room_id, turn)
+
+    def _outwait(self, room_id: str, turn: TurnState) -> None:
+        task = asyncio.create_task(self._abort_once_outwaited(room_id, turn))
+        self._outwaiting.add(task)
+        task.add_done_callback(self._outwaiting.discard)
+
+    async def _abort_once_outwaited(self, room_id: str, turn: TurnState) -> None:
+        """Let a stop abort ``turn`` once no event can be expected to do so."""
+        if turn.reachable.is_set():
+            # The end may be what was missed, and an abort still in flight may
+            # yet be cut off, so another one asks for it again.
+            await self.backend_turns.settled(room_id)
+            turn.abort_sent = False
+        else:
+            # A start still to come shows itself; an abort now could precede it.
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(turn.reachable.wait(), _MISSED_START_SECONDS)
+            turn.reachable.set()
+            # A stop whose budget ends now would swallow the resend.
+            await self.backend_turns.settled(room_id)
+        self._make_reachable(room_id, turn)
 
     async def _recover_reply(
         self, room: RoomState, turn: TurnState, client: SessionReader
@@ -1591,8 +1625,11 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
     ) -> None:
         try:
             await submission
-        except Exception:
+        except _PROMPT_REFUSED:
             self._make_reachable(room_id, turn)
+            raise
+        except Exception:
+            self._outwait(room_id, turn)
             raise
 
     def _make_reachable(self, room_id: str, turn: TurnState) -> None:

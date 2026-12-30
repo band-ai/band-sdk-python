@@ -120,6 +120,8 @@ OpenCode accepts a prompt before it has a run to cancel, and an abort until
 then stops nothing yet still publishes an idle. A stop therefore holds its abort
 until the prompt is `reachable`, and an idle before that does not confirm it. If
 the start is not seen in time, an abort goes out anyway but confirms nothing.
+A reconnect or a lost response does not prove that the prompt will not start, so
+the hold outlasts both for one more stop budget.
 
 ## ACP (Agent Client Protocol) Integration
 
