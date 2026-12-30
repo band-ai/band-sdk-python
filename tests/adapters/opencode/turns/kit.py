@@ -1,12 +1,87 @@
-"""OpenCode abort fault injection at the external client boundary."""
+"""OpenCode clients whose abort or failed prompt misbehaves as the server can."""
 
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
-from tests.adapters.opencode.helpers import FakeOpencodeClient
+import httpx
+
+from tests.adapters.hold import Hold
+from tests.adapters.opencode.helpers import (
+    FIRST_ANSWER,
+    SECOND_ANSWER,
+    FakeOpencodeClient,
+    RawOpencodeEvent,
+    ServerStep,
+    event_session_idle,
+    event_user_message_updated,
+    model_answer,
+)
 
 
 class CancelOnAbortClient(FakeOpencodeClient):
     async def abort_session(self, session_id: str) -> None:
         raise asyncio.CancelledError
+
+
+class FailingRunnerClient(FakeOpencodeClient):
+    """OpenCode whose second prompt fails in a session that already answered one.
+
+    As in OpenCode 1.18.4, the failure publishes an error and an idle while the
+    session's runner still cleans up. Until that ends with another idle, a new
+    prompt is stored but never run, and an abort does not return.
+    """
+
+    def __init__(
+        self,
+        *failure: RawOpencodeEvent,
+        cleans_up_first: bool = False,
+        abort_gate: Hold | None = None,
+    ) -> None:
+        idle = event_session_idle("sess-1")
+        cleaned_up: list[ServerStep] = [self._end_cleanup] if cleans_up_first else []
+        super().__init__(
+            prompt_event_sequences=[
+                model_answer("msg-1", FIRST_ANSWER),
+                [self._start_cleanup, *failure, idle, *cleaned_up],
+                model_answer("msg-3", SECOND_ANSWER),
+            ]
+        )
+        self.abort_gate = abort_gate
+        self._cleaning_up = False
+
+    async def _start_cleanup(self) -> None:
+        self._cleaning_up = True
+
+    async def _end_cleanup(self) -> None:
+        if self._cleaning_up:
+            self._cleaning_up = False
+            await self.push_event(event_session_idle("sess-1"))
+
+    async def prompt_async(
+        self, session_id: str, *, message_id: str | None = None, **prompt: Any
+    ) -> None:
+        if not self._cleaning_up:
+            await super().prompt_async(session_id, message_id=message_id, **prompt)
+            return
+        assert message_id is not None
+        self.prompt_calls.append(
+            {"session_id": session_id, "message_id": message_id, **prompt}
+        )
+        await self.push_event(event_user_message_updated(session_id, message_id))
+        await self._end_cleanup()
+
+    async def abort_session(self, session_id: str) -> None:
+        await super().abort_session(session_id)
+        if self.abort_gate:
+            await self.abort_gate.wait()
+        await self._end_cleanup()
+
+
+class UnreachableAbortClient(FailingRunnerClient):
+    """OpenCode that cannot be reached to abort the failed prompt."""
+
+    async def abort_session(self, session_id: str) -> None:
+        await self._end_cleanup()
+        raise httpx.ConnectError("OpenCode is gone")

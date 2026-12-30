@@ -175,9 +175,9 @@ class TurnState:
     registered: asyncio.Event = field(default_factory=asyncio.Event)
     recovery: asyncio.Task[None] | None = None
     retry_recovery: bool = False
-    # Set while that watcher reports a timeout, so the stop it requested
+    # Set while that watcher reports a timeout or an error, so the stop it requested
     # aborts the session without cancelling the task that still posts the report.
-    reports_timeout: bool = False
+    reports_failure: bool = False
     prompt_id: str = ""
     # The turn's prompt and the user messages OpenCode added while it ran, as
     # a compaction does to continue it.
@@ -209,6 +209,20 @@ class TurnState:
         if isinstance(event, SessionErrorEvent):
             return self.submitted and event.ends_prompt
         return self.submitted and (self.taken or self.missed_events)
+
+    def completed_by(self, event: SessionIdleEvent | SessionErrorEvent) -> bool:
+        """Whether ``event`` ends the prompt for good: one that failed is over only
+        once ``_end_failed_prompt`` has stopped it."""
+        return (
+            isinstance(event, SessionIdleEvent)
+            and self.last_error_message is None
+            and self.ended_by(event)
+        )
+
+    def record_error(self, message: str) -> None:
+        """Keep the error that ended the turn: stopping its session reports another."""
+        if self.last_error_message is None or not self.turn_future.done():
+            self.last_error_message = message
 
     def owns_answer(self, info: OpencodeMessageInfo) -> bool:
         """Whether assistant message ``info`` answers this turn's prompt or
@@ -314,7 +328,7 @@ class RoomState:
                 if not usage.is_empty:
                     turn.usage_by_message[info.id] = usage
         if info.error is not None and not info.error.is_empty:
-            turn.last_error_message = info.error.describe()
+            turn.record_error(info.error.describe())
 
     def _record_user_message(self, message_id: str) -> None:
         """Give a user message to the running turn, or to no later one."""
@@ -1018,7 +1032,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 type(exc).__name__,
             )
             return
-        if room.turn is not turn or turn.turn_future.done() or turn.reports_timeout:
+        if room.turn is not turn or turn.turn_future.done() or turn.reports_failure:
             return
         if not replies:
             return
@@ -1085,7 +1099,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 )
                 if (turn := room_state.turn) is None or not turn.submitted:
                     return
-                turn.last_error_message = describe_error(event.properties.error)
+                turn.record_error(describe_error(event.properties.error))
                 if turn.ended_by(event):
                     # Every other terminal path (interrupt, timeout, cleanup)
                     # abandons pending approvals before releasing the turn; a
@@ -1157,7 +1171,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         turn = stopped or self.backend_turns.active_handle(room_id)
         if turn is None or turn.session_id != session_id:
             return
-        if stopped is None and not turn.ended_by(event):
+        if stopped is None and not turn.completed_by(event):
             return
         self.backend_turns.confirm_stopped(room_id, turn)
         if state is None or state.session_id != session_id:
@@ -1448,10 +1462,12 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                         room_id,
                         turn.session_id,
                     )
-                    turn.reports_timeout = True
+                    turn.reports_failure = True
                     await self.backend_turns.stop(room_id)
                     await self._report_timeout(room_id, turn)
                     return
+                if turn.last_error_message is not None:
+                    await self._end_failed_prompt(room_id, turn)
             # A prompt completes when its session goes idle without an error; a
             # stopped or cancelled one never gets here, so it seeds nothing.
             completed = turn.last_error_message is None
@@ -1508,14 +1524,25 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         """Stop a cancelled turn's backend work, posting nothing for it.
 
         The watcher goes first, so the abort's ``session.idle`` cannot make it
-        post fallback text. A watcher that is itself reporting a timeout has
-        already left that path; cancelling it would drop the report.
+        post fallback text. A watcher that is itself reporting a failure asked
+        for this stop; cancelling it would drop the report.
         """
-        if turn.watcher is not None and not turn.reports_timeout:
+        if turn.watcher is not None and not turn.reports_failure:
             turn.watcher.cancel()
-        reason = "timed-out" if turn.reports_timeout else "stopped"
+        reason = "failed" if turn.reports_failure else "stopped"
         if not await turn.approvals.abandon():
             await self._abort_turn(turn, reason)
+
+    async def _end_failed_prompt(self, room_id: str, turn: TurnState) -> None:
+        """Wait until OpenCode can take the session's next prompt.
+
+        It reports an error before its runner has cleaned up, and drops a prompt
+        sent until then. It answers an abort only once that runner has ended.
+        """
+        turn.reports_failure = True
+        await self.backend_turns.stop(room_id)
+        # A failed abort must not close the room: this prompt is already over.
+        self.backend_turns.confirm_stopped(room_id, turn)
 
     async def _report_timeout(self, room_id: str, turn: TurnState) -> None:
         try:
