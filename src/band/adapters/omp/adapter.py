@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import defaultdict
 from typing import ClassVar
 
 from pydantic import JsonValue
@@ -29,6 +30,7 @@ from band.integrations.omp import finalize_omp_command
 from band.integrations.omp.process import omp_rpc_command_in_workspace, omp_runtime_env
 from band.runtime.custom_tools import CustomToolDef, custom_tools_to_schemas
 from band.runtime.mailbox import RoomMailbox
+from band.runtime.sessionresume import OwedUpdates
 from band.runtime.tools import (
     get_band_tool_category,
     get_tool_description,
@@ -80,6 +82,8 @@ class OmpAdapter(
         self._locks: dict[str, asyncio.Lock] = {}
         self._mailbox = RoomMailbox()
         self._room_selections: dict[str, ModelSelection] = {}
+        # Outlives each ``OmpRoom``, which a failed turn disposes, until a leave.
+        self._updates: defaultdict[str, OwedUpdates] = defaultdict(OwedUpdates)
         self._retention = RoomRetention(
             RoomRetentionConfig(transition_timeout_s=self.config.turn_timeout_s)
         )

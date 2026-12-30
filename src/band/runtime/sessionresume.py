@@ -16,12 +16,14 @@ each adapter.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import JsonValue
 
+from band.core.exceptions import InputNotAccepted
 from band.core.protocols import AgentToolsProtocol, send_event_safe
 from band.core.types import MessageType, PlatformMessage
 from band.runtime.formatters import (
@@ -56,6 +58,48 @@ class SessionSeed:
     def confirm(self) -> None:
         """Record that the session's seeding prompt completed."""
         self.seeded = self.seeded or self.carried
+
+
+@dataclass
+class OwedUpdates:
+    """A room's one-time updates that no completed prompt has carried yet.
+
+    The runtime hands an update over once and drops it even when the turn
+    fails, and room history never holds it. It outlives the native session, so
+    the session that replaces a failed one still gets it.
+    """
+
+    _owed: list[str] = field(default_factory=list)
+    _carried: list[str] = field(default_factory=list)
+
+    @asynccontextmanager
+    async def owing(self, latest: str | None) -> AsyncIterator[None]:
+        """Owe ``latest`` from the start of its turn.
+
+        Enter before the turn first waits: the runtime also drops the update of
+        a turn stopped while it waits for admission. A refused turn's update is
+        handed back: the runtime kept it and delivers it again.
+        """
+        if latest:
+            self._owed.append(latest)
+        try:
+            yield
+        except InputNotAccepted:
+            if latest in self._owed:
+                self._owed.remove(latest)
+            raise
+
+    def carry(self) -> str | None:
+        """Everything owed, for the prompt about to be sent."""
+        self._carried = self._owed.copy()
+        return "\n".join(self._carried) or None
+
+    def settle(self) -> None:
+        """Record that the prompt which carried the updates completed."""
+        for update in self._carried:
+            if update in self._owed:
+                self._owed.remove(update)
+        self._carried = []
 
 
 @dataclass(frozen=True)

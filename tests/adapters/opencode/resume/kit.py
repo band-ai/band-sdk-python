@@ -78,6 +78,7 @@ def room_input(
     history: list[dict[str, Any]],
     bootstrap: bool,
     participants_msg: str | None = None,
+    contacts_msg: str | None = None,
 ) -> AgentInput:
     """What the runtime hands ``on_event``; history only comes on bootstrap."""
     return AgentInput(
@@ -85,7 +86,7 @@ def room_input(
         tools=tools_protocol(tools),
         history=HistoryProvider(raw=history if bootstrap else []),
         participants_msg=participants_msg,
-        contacts_msg=None,
+        contacts_msg=contacts_msg,
         is_session_bootstrap=bootstrap,
         room_id=ROOM_ID,
     )

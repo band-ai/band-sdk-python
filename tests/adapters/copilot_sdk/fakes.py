@@ -476,6 +476,7 @@ async def run_message(
     is_session_bootstrap: bool = True,
     msg: PlatformMessage | None = None,
     participants_msg: str | None = None,
+    contacts_msg: str | None = None,
 ) -> PlatformMessage:
     msg = msg or make_platform_message(room_id=room_id, content=content)
     await adapter.on_message(
@@ -483,7 +484,7 @@ async def run_message(
         tools=tools,
         history=history or CopilotSDKSessionState(),
         participants_msg=participants_msg,
-        contacts_msg=None,
+        contacts_msg=contacts_msg,
         is_session_bootstrap=is_session_bootstrap,
         room_id=room_id,
     )

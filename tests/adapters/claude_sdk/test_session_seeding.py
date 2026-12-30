@@ -12,6 +12,7 @@ import pytest
 from band.adapters.claude_sdk import ROOM_MEMORY_HEADER, ClaudeSDKAdapterConfig
 from band.core.exceptions import InputNotAccepted
 from band.core.protocols import TurnResultAlreadyReported
+from band.runtime.contacts.handler import HUB_ROOM_SYSTEM_PROMPT
 from band.runtime.formatters import format_history_for_llm
 from tests.adapters.claude_sdk.fakecli import EndTurn, Hold
 from tests.adapters.claude_sdk.helpers import (
@@ -205,6 +206,25 @@ class TestSessionSeeding:
         assert ROOM_MEMORY_HEADER not in seeded
         assert room.persisted_sessions == [session.session_id]
         assert room.chat == ["seeded now", "still here"]
+
+    async def test_a_reseed_carries_the_failed_seeds_contact_text_once(
+        self, claude_room: OpenRoom
+    ) -> None:
+        room = await claude_room()
+        room.claude.script(
+            [EndTurn(is_error=True, result="overloaded")],
+            [room.model_reply("seeded now")],
+            [room.model_reply("still here")],
+        )
+
+        with pytest.raises(TurnResultAlreadyReported):
+            await room.send("hello", contacts_msg=HUB_ROOM_SYSTEM_PROMPT)
+        await room.send("again")
+        await room.send("and again")
+
+        _, reseed, later = room.claude.prompts
+        assert reseed.count(HUB_ROOM_SYSTEM_PROMPT) == 1
+        assert HUB_ROOM_SYSTEM_PROMPT not in later
 
     async def test_a_reseed_waits_until_the_room_history_is_available(
         self, claude_room: OpenRoom

@@ -160,45 +160,45 @@ class OmpTurnMixin(OmpAdapterContract):
         is_session_bootstrap: bool,
         room_id: str,
     ) -> None:
-        room = self._rooms.get(room_id)
-        if room is not None and room.retained.closing:
-            attempt = room.disposal
-            if attempt is None or not attempt.done():
-                raise asyncio.CancelledError
-            await self.on_cleanup(room_id)
-        room = self._room(room_id)
-        operation = room.retained.start_owned(
-            partial(
-                self._run_message,
-                room,
-                msg,
-                tools,
-                history,
-                participants_msg,
-                contacts_msg,
-                is_session_bootstrap,
+        async with self._updates[room_id].owing(contacts_msg):
+            room = self._rooms.get(room_id)
+            if room is not None and room.retained.closing:
+                attempt = room.disposal
+                if attempt is None or not attempt.done():
+                    raise asyncio.CancelledError
+                await self._close_room(room_id)
+            room = self._room(room_id)
+            operation = room.retained.start_owned(
+                partial(
+                    self._run_message,
+                    room,
+                    msg,
+                    tools,
+                    history,
+                    participants_msg,
+                    is_session_bootstrap,
+                )
             )
-        )
-        try:
-            await operation
-        except DeliveryFailedError as error:
             try:
+                await operation
+            except DeliveryFailedError as error:
+                try:
+                    await self._join_disposal(room)
+                finally:
+                    reraise_delivery_cause(error)
+            except (asyncio.CancelledError, rpc.OmpCompletionTimeout) as error:
+                try:
+                    await self._join_disposal(room)
+                except (rpc.OmpProcessError, CleanupIncompleteError):
+                    # The turn's own cancellation or timeout stays the outcome; the
+                    # room's closed admission keeps the unfinished cleanup contained.
+                    raise error
+                raise
+            except BaseException:
                 await self._join_disposal(room)
-            finally:
-                reraise_delivery_cause(error)
-        except (asyncio.CancelledError, rpc.OmpCompletionTimeout) as error:
-            try:
+                raise
+            else:
                 await self._join_disposal(room)
-            except (rpc.OmpProcessError, CleanupIncompleteError):
-                # The turn's own cancellation or timeout stays the outcome; the
-                # room's closed admission keeps the unfinished cleanup contained.
-                raise error
-            raise
-        except BaseException:
-            await self._join_disposal(room)
-            raise
-        else:
-            await self._join_disposal(room)
 
     async def _run_message(
         self,
@@ -207,7 +207,6 @@ class OmpTurnMixin(OmpAdapterContract):
         tools: AgentToolsProtocol,
         history: OmpSessionState,
         participants_msg: str | None,
-        contacts_msg: str | None,
         is_session_bootstrap: bool,
     ) -> None:
         room_id = room.room_id
@@ -236,7 +235,6 @@ class OmpTurnMixin(OmpAdapterContract):
                                 tools,
                                 history,
                                 participants_msg,
-                                contacts_msg,
                                 is_session_bootstrap,
                             )
                     finally:
@@ -279,7 +277,6 @@ class OmpTurnMixin(OmpAdapterContract):
         tools: AgentToolsProtocol,
         history: OmpSessionState,
         participants_msg: str | None,
-        contacts_msg: str | None,
         is_session_bootstrap: bool,
     ) -> None:
         room_id = room.room_id
@@ -291,7 +288,7 @@ class OmpTurnMixin(OmpAdapterContract):
             history,
             is_session_bootstrap,
             participants_msg,
-            contacts_msg,
+            room.updates.carry(),
         )
         turn = OmpTurn(tools)
         try:
@@ -383,3 +380,5 @@ class OmpTurnMixin(OmpAdapterContract):
             session=room.session_file,
             details={OmpMetadataKey.SESSION_ID: room.session_id},
         )
+        # Any failure until here replaces the session that holds the updates.
+        room.updates.settle()

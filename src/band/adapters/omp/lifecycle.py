@@ -90,7 +90,7 @@ class OmpRoomLifecycleMixin(OmpAdapterContract):
     def _room(self, room_id: str) -> OmpRoom:
         room = self._rooms.get(room_id)
         if room is None:
-            room = OmpRoom(room_id)
+            room = OmpRoom(room_id, updates=self._updates[room_id])
             room.retained = self._retention.register(
                 room_id,
                 acquire=partial(self._acquire_room, room),
@@ -415,6 +415,11 @@ class OmpRoomLifecycleMixin(OmpAdapterContract):
             del self._rooms[room.room_id]
 
     async def on_cleanup(self, room_id: str) -> None:
+        self._updates.pop(room_id, None)
+        await self._close_room(room_id)
+
+    async def _close_room(self, room_id: str) -> None:
+        """Dispose the room without ending what outlives it for its next turn."""
         room = self._room(room_id)
         if not room.retiring:
             room.clear_selection = True
@@ -434,6 +439,7 @@ class OmpRoomLifecycleMixin(OmpAdapterContract):
 
     async def cleanup_all(self) -> None:
         results = await asyncio.gather(*self._cleanup_rooms(), return_exceptions=True)
+        self._updates.clear()
         failures = [result for result in results if isinstance(result, BaseException)]
         if not failures:
             return

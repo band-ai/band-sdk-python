@@ -900,10 +900,6 @@ class ACPClientAdapter(
         room_id: str,
     ) -> None:
         room = self._room(room_id)
-        # Park on an in-flight cancel before the unconfirmed/unavailable check so
-        # a successor turn waits for the previous stop send the way settled does.
-        await self.backend_turns.settled(room_id)
-        await self.backend_turns.require_admission(room_id, tools)
 
         async def prompt_room() -> None:
             async with self._using_room(room, tools) as runtime:
@@ -914,11 +910,15 @@ class ACPClientAdapter(
                     tools,
                     history,
                     participants_msg,
-                    contacts_msg,
                     is_session_bootstrap=is_session_bootstrap,
                 )
 
-        await room.retained.start_owned(prompt_room)
+        async with room.updates.owing(contacts_msg):
+            # Park on an in-flight cancel before the unconfirmed/unavailable check so
+            # a successor turn waits for the previous stop send the way settled does.
+            await self.backend_turns.settled(room_id)
+            await self.backend_turns.require_admission(room_id, tools)
+            await room.retained.start_owned(prompt_room)
 
     async def _prompt_room(
         self,
@@ -928,7 +928,6 @@ class ACPClientAdapter(
         tools: AgentToolsProtocol,
         history: ACPClientSessionState,
         participants_msg: str | None,
-        contacts_msg: str | None,
         *,
         is_session_bootstrap: bool,
         retry_new_session_timeout: bool = False,
@@ -989,7 +988,7 @@ class ACPClientAdapter(
             messages=messages,
             replay=replay,
             participants_msg=participants_msg,
-            contacts_msg=contacts_msg,
+            contacts_msg=room.updates.carry(),
         )
 
         # The emitter posts the turn's events live, in the order the ACP stream
@@ -1027,6 +1026,8 @@ class ACPClientAdapter(
                                 emitter.refused()
                             elif stop_reason != CANCELLED_STOP:
                                 session.seed.confirm()
+                                if not session.seed.replay_due:
+                                    room.updates.settle()
                     except RequestError as error:
                         if is_session_busy(error):
                             raise InputNotAccepted("ACP session is busy") from error

@@ -567,64 +567,66 @@ class ClaudeSDKAdapter(
                 "ClaudeSDKAdapter session manager not initialized — was on_started() called?"
             )
 
-        await self._admit_turn(room_id, "Claude", tools)
-        session = self._session_manager.room(room_id)
+        updates = self._session_manager.room(room_id).updates
+        async with updates.owing(contacts_msg):
+            await self._admit_turn(room_id, "Claude", tools)
+            session = self._session_manager.room(room_id)
 
-        prompt = self._compose_prompt(
-            messages, participants_msg, contacts_msg, room_id=room_id
-        )
-
-        # Run the turn as a detached task and only await its *release* --
-        # not its completion. A manual approval mid-turn resolves the release
-        # early (see _resolve_manual_approval / _release_turn) so the input handler
-        # can return and Band's strictly-sequential per-room message loop can
-        # dispatch the reply that will eventually resolve the approval. When
-        # nothing needs a human, the turn finishes before release fires.
-        loop = asyncio.get_running_loop()
-        release_future: asyncio.Future[None] = loop.create_future()
-        # The turn's own TurnTask exists only once its task does.
-        owner_ready: asyncio.Future[TurnTask] = loop.create_future()
-        # Only a bootstrap carries the room's history and recorded session.
-        resume_from, transcript = (
-            (history.room_to_session.get(room_id), history.text)
-            if is_session_bootstrap
-            else (None, None)
-        )
-        owner = start_releasable_turn(
-            session.retained,
-            partial(
-                self._run_turn,
-                owner_ready,
-                session,
-                tools,
-                prompt,
-                tuple(messages),
-                distinct_sender_ids(messages),
-                release_future,
-                resume_from=resume_from,
-                transcript=transcript,
-            ),
-            tools=tools,
-            room_id=room_id,
-        )
-        turn_task = owner.task
-        self._turn_release[room_id] = release_future
-        self._turn_tasks[room_id] = owner
-        owner_ready.set_result(owner)
-        try:
-            await asyncio.wait(
-                {release_future, turn_task}, return_when=asyncio.FIRST_COMPLETED
+            prompt = self._compose_prompt(
+                messages, participants_msg, session.updates.carry(), room_id=room_id
             )
-            if turn_task.done():
-                # The turn finished before release fired (the common, no-approval
-                # case) -- await it so a failure propagates through the input handler.
-                await turn_task
-        except asyncio.CancelledError:
-            await self._cancel_turn(room_id)
-            raise
-        finally:
-            if self._turn_release.get(room_id) is release_future:
-                del self._turn_release[room_id]
+
+            # Run the turn as a detached task and only await its *release* --
+            # not its completion. A manual approval mid-turn resolves the release
+            # early (see _resolve_manual_approval / _release_turn) so the input handler
+            # can return and Band's strictly-sequential per-room message loop can
+            # dispatch the reply that will eventually resolve the approval. When
+            # nothing needs a human, the turn finishes before release fires.
+            loop = asyncio.get_running_loop()
+            release_future: asyncio.Future[None] = loop.create_future()
+            # The turn's own TurnTask exists only once its task does.
+            owner_ready: asyncio.Future[TurnTask] = loop.create_future()
+            # Only a bootstrap carries the room's history and recorded session.
+            resume_from, transcript = (
+                (history.room_to_session.get(room_id), history.text)
+                if is_session_bootstrap
+                else (None, None)
+            )
+            owner = start_releasable_turn(
+                session.retained,
+                partial(
+                    self._run_turn,
+                    owner_ready,
+                    session,
+                    tools,
+                    prompt,
+                    tuple(messages),
+                    distinct_sender_ids(messages),
+                    release_future,
+                    resume_from=resume_from,
+                    transcript=transcript,
+                ),
+                tools=tools,
+                room_id=room_id,
+            )
+            turn_task = owner.task
+            self._turn_release[room_id] = release_future
+            self._turn_tasks[room_id] = owner
+            owner_ready.set_result(owner)
+            try:
+                await asyncio.wait(
+                    {release_future, turn_task}, return_when=asyncio.FIRST_COMPLETED
+                )
+                if turn_task.done():
+                    # The turn finished before release fired (the common, no-approval
+                    # case) -- await it so a failure propagates through the input handler.
+                    await turn_task
+            except asyncio.CancelledError:
+                await self._cancel_turn(room_id)
+                raise
+            finally:
+                if self._turn_release.get(room_id) is release_future:
+                    del self._turn_release[room_id]
 
     def _compose_prompt(
         self,
@@ -1334,6 +1336,7 @@ class ClaudeSDKAdapter(
         session.seed.confirm()
         if not session.seed.seeded:
             return
+        session.updates.settle()
         session.session_id = session_id
         logger.debug("Room %s: Captured session_id %s", room_id, session_id)
         if self._recorded_session_ids.get(room_id) == session_id:

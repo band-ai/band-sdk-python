@@ -65,13 +65,14 @@ async def run_turn(
     bootstrap: bool = True,
     history: OmpSessionState | None = None,
     room_id: str = "room-123",
+    contacts_msg: str | None = None,
 ) -> None:
     await adapter.run_judged_turn(
         msg=make_platform_message("Finish the background work", room_id=room_id),
         tools=tools,
         history=history or OmpSessionState(),
         participants_msg=None,
-        contacts_msg=None,
+        contacts_msg=contacts_msg,
         is_session_bootstrap=bootstrap,
         room_id=room_id,
     )

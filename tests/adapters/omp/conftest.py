@@ -29,6 +29,7 @@ from tests.adapters.omp.completion import (
     SurvivingToolTurn,
 )
 from tests.adapters.omp.custody import owned_room
+from tests.adapters.omp.failures import PromptLog
 from tests.adapters.omp.lifecyclekit import Launches
 from tests.adapters.omp.mailboxpeer import MODEL_PROVIDER, ORIGINAL_MODEL
 from tests.adapters.omp.modelpeer import NativeFault
@@ -87,6 +88,24 @@ def launches(monkeypatch: pytest.MonkeyPatch, native_startup_ready) -> Launches:
     record = Launches()
     monkeypatch.setattr("band.adapters.omp.lifecycle.OmpRpcClient", record)
     return record
+
+
+@pytest.fixture
+def prompt_log(monkeypatch: pytest.MonkeyPatch, native_startup_ready) -> PromptLog:
+    log = PromptLog()
+    monkeypatch.setattr("band.adapters.omp.lifecycle.OmpRpcClient", log)
+    return log
+
+
+@pytest_asyncio.fixture(loop_scope="function")
+async def logged_adapter(
+    prompt_log: PromptLog, tmp_path: Path
+) -> AsyncIterator[OmpAdapter]:
+    adapter = OmpAdapter(OmpAdapterConfig(cwd=str(tmp_path)), emit=())
+    try:
+        yield adapter
+    finally:
+        await adapter.cleanup_all()
 
 
 @pytest.fixture
