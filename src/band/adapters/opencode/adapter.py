@@ -93,6 +93,7 @@ from band.runtime.formatters import (
 )
 from band.runtime.prompts import SYSTEM_UPDATE_PREFIX, render_system_prompt
 from band.runtime.sessionresume import (
+    OwedUpdates,
     SessionSeed,
     fetch_transcript,
     seeding_roster,
@@ -259,6 +260,7 @@ class RoomState:
     # _begin_turn on every subsequent turn.
     approvals: RoomApprovals = field(init=False)
     seed: SessionSeed = field(default_factory=SessionSeed)
+    updates: OwedUpdates = field(default_factory=OwedUpdates)
     # The session the room's latest resume record names, so it is posted once.
     recorded: str | None = None
     # Request ids ever asked in this room, kept at room (not turn) scope so a
@@ -617,6 +619,28 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 ready=room_state.turn.watcher,
             )
 
+        async with room_state.updates.owing(contacts_msg):
+            await self._prompt_room(
+                room_state,
+                messages,
+                tools,
+                history,
+                participants_msg,
+                is_session_bootstrap=is_session_bootstrap,
+            )
+
+    async def _prompt_room(
+        self,
+        room_state: RoomState,
+        messages: Sequence[PlatformMessage],
+        tools: AgentToolsProtocol,
+        history: OpencodeSessionState,
+        participants_msg: str | None,
+        *,
+        is_session_bootstrap: bool,
+    ) -> None:
+        """Prompt the room's session and wait until its turn ends or is released."""
+        room_id = room_state.room_id
         await self._ensure_client_started()
         client = self._client
         if client is None:
@@ -671,7 +695,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     parts=self._build_prompt_parts(
                         messages,
                         participants_msg,
-                        contacts_msg,
+                        room_state.updates.carry(),
                         replay_messages=replay,
                     ),
                     system=self._build_turn_system(room_id),
@@ -1467,6 +1491,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
             completed = turn.last_error_message is None
             if completed:
                 room_state.seed.confirm()
+                room_state.updates.settle()
             try:
                 async with detached_turn(turn.tools, room_id=room_state.room_id):
                     await self._deliver_fallback_text(room_state.room_id, turn)

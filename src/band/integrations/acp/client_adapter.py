@@ -914,11 +914,11 @@ class ACPClientAdapter(
                     tools,
                     history,
                     participants_msg,
-                    contacts_msg,
                     is_session_bootstrap=is_session_bootstrap,
                 )
 
-        await room.retained.start_owned(prompt_room)
+        async with room.updates.owing(contacts_msg):
+            await room.retained.start_owned(prompt_room)
 
     async def _prompt_room(
         self,
@@ -928,7 +928,6 @@ class ACPClientAdapter(
         tools: AgentToolsProtocol,
         history: ACPClientSessionState,
         participants_msg: str | None,
-        contacts_msg: str | None,
         *,
         is_session_bootstrap: bool,
         retry_new_session_timeout: bool = False,
@@ -989,7 +988,7 @@ class ACPClientAdapter(
             messages=messages,
             replay=replay,
             participants_msg=participants_msg,
-            contacts_msg=contacts_msg,
+            contacts_msg=room.updates.carry(),
         )
 
         # The emitter posts the turn's events live, in the order the ACP stream
@@ -1027,6 +1026,8 @@ class ACPClientAdapter(
                                 emitter.refused()
                             elif stop_reason != CANCELLED_STOP:
                                 session.seed.confirm()
+                                if session.seed.seeded:
+                                    room.updates.settle()
                     except RequestError as error:
                         if is_session_busy(error):
                             raise InputNotAccepted("ACP session is busy") from error

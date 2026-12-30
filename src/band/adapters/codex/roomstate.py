@@ -12,7 +12,7 @@ from band.adapters.codex.turnstate import NativeTurn
 from band.core.protocols import AgentToolsProtocol
 from band.core.retention import RetainedRoom
 from band.integrations.codex.activity import CommandResource
-from band.runtime.sessionresume import SessionSeed
+from band.runtime.sessionresume import OwedUpdates, SessionSeed
 
 
 @dataclass(frozen=True)
@@ -81,7 +81,7 @@ class RoomCodexClient:
     excluded_history_threads: set[str] = dataclass_field(default_factory=set)
     # Runtime can commit this context before a native turn receives it.
     participants_due: bool = False
-    pending_system_context: list[str] = dataclass_field(default_factory=list)
+    updates: OwedUpdates = dataclass_field(default_factory=OwedUpdates)
     # Serializes this room's turns, local commands and their preparation; a
     # turn parked on a manual approval blocks only this room. Approval
     # replies are handled without it so they can resolve that wait.
@@ -132,11 +132,6 @@ class RoomCodexClient:
             self.excluded_history_threads.add(self.pending_history_retry)
             self.pending_history_retry = None
         self.forget_thread()
-
-    async def retain_system_context(self, latest: str | None) -> None:
-        """Keep system context until a native turn completes with it."""
-        if latest:
-            self.pending_system_context.append(latest)
 
     def require_client(self) -> CodexClientProtocol:
         if self.client is None:

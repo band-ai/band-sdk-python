@@ -76,6 +76,7 @@ from band.runtime.custom_tools import (
 from band.runtime.formatters import format_current_inputs
 from band.runtime.prompts import render_system_prompt
 from band.runtime.sessionresume import (
+    OwedUpdates,
     SessionSeed,
     fetch_transcript,
     seeding_roster,
@@ -214,6 +215,7 @@ class RoomSession:
 
     live: str | None = None
     seed: SessionSeed = field(default_factory=SessionSeed)
+    updates: OwedUpdates = field(default_factory=OwedUpdates)
     resumable: str | None = None
     recorded: str | None = None
     # True once bootstrap has considered history's room_to_session entry, so a
@@ -237,6 +239,7 @@ class RoomSession:
     def confirm_seed(self) -> None:
         """Record that a prompt of the live session completed."""
         self.seed.confirm()
+        self.updates.settle()
         self.resumable = self.live
 
     def forget(self, session_id: str) -> None:
@@ -608,7 +611,10 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
             )
 
         # Same-session calls must not interleave; other rooms run concurrently.
-        async with self._session_manager.turn_lock(room_id):
+        async with (
+            self._session_manager.turn_lock(room_id),
+            self._room(room_id).updates.owing(contacts_msg),
+        ):
             # Refuse while a prior stop is unconfirmed or the room is unavailable,
             # instead of parking forever under the turn lock on prior.ready.
             await self.backend_turns.require_admission(room_id, tools)
@@ -659,7 +665,7 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
                 prompt = self._compose_prompt(
                     messages,
                     participants_msg,
-                    contacts_msg,
+                    live.room.updates.carry(),
                     inject_text=live.inject_text,
                 )
 

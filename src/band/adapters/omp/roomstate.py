@@ -44,7 +44,7 @@ class OmpRoom:
     operation: asyncio.Task[object] | None = field(default=None, repr=False)
     deadline: asyncio.Timeout | None = field(default=None, repr=False)
     disposal: asyncio.Task[None] | None = field(default=None, repr=False)
-    clear_selection: bool = False
+    leaving: bool = False
     session_id: str = ""
     session_file: str | None = None
     seed: SessionSeed = field(default_factory=SessionSeed)

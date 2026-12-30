@@ -10,6 +10,8 @@ through a refusal.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 
 import pytest
 from acp import RequestError
@@ -20,6 +22,7 @@ from band.integrations.acp.client_adapter import (
     ACPTurnTimeoutError,
 )
 from band.integrations.acp.types import CANCELLED_STOP, REFUSAL_STOP
+from band.runtime.contacts.handler import HUB_ROOM_SYSTEM_PROMPT
 from tests.integrations.acp.acp_toolkit import (
     DEFAULT_ROOM,
     FakeACPAgent,
@@ -28,6 +31,7 @@ from tests.integrations.acp.acp_toolkit import (
 )
 from tests.integrations.acp.acp_toolkit.agent import END_TURN_STOP
 from tests.integrations.acp.acp_toolkit.harness import (
+    AcpSession,
     SlowFailureReports,
     fake_agent_config,
 )
@@ -41,6 +45,7 @@ from tests.integrations.acp.clientbehavior.kit import (
     seeded,
 )
 from tests.integrations.acp.roomownership.kit import (
+    cursor,
     fails_prompt,
     holds_prompt,
     recover,
@@ -103,6 +108,24 @@ class TestSessionSeeding:
         assert agent.closed_sessions == []
         assert agent.prompts[1]["session_id"] == fresh
         assert seeded(agent.prompt_texts()[1])
+
+    @pytest.mark.parametrize("opened", [acp_adapter, cursor], ids=["acp", "cursor"])
+    async def test_a_failed_seeds_contact_text_reaches_the_new_session_once(
+        self, opened: Callable[[FakeACPAgent], AbstractAsyncContextManager[AcpSession]]
+    ) -> None:
+        agent = FakeACPAgent().will_say("ok")
+        fails_prompt(agent, 1, RequestError.internal_error())
+        async with opened(agent) as session:
+            with pytest.raises(RequestError):
+                await session.send(
+                    "first?", bootstrap=True, contacts_msg=HUB_ROOM_SYSTEM_PROMPT
+                )
+            await session.send(QUESTION, room_context=[marco_message()])
+            await session.send(QUESTION)
+
+        _, seeding, later = agent.prompt_texts()
+        assert seeding.count(HUB_ROOM_SYSTEM_PROMPT) == 1
+        assert HUB_ROOM_SYSTEM_PROMPT not in later
 
     @pytest.mark.looptime
     async def test_a_timed_out_seed_leaves_the_next_turn_a_new_seeded_session(

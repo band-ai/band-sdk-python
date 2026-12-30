@@ -104,6 +104,28 @@ class CrashPromptRuntime(PendingRuntime):
         raise RuntimeError("provider crashed")
 
 
+class FirstPromptCrashes:
+    """Launch runtimes that share one prompt log; the first one's prompt fails."""
+
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def __call__(self, *_args: object, **_kwargs: object) -> PendingRuntime:
+        return LoggedRuntime(self.prompts)
+
+
+class LoggedRuntime(PendingRuntime):
+    def __init__(self, prompts: list[str]) -> None:
+        super().__init__()
+        self.prompts = prompts
+        self.finish.set()
+
+    async def _write_prompt(self, _message: str) -> None:
+        self.prompts.append(_message)
+        if len(self.prompts) == 1:
+            raise RuntimeError("provider crashed")
+
+
 class DeliveryCrashRuntime(PendingRuntime):
     async def _prompt_body(self, _message, *, on_event, on_tool, on_ui):
         raise DeliveryFailedError(RuntimeError("delivery rejected"))

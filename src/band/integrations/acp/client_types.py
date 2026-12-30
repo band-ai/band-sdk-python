@@ -13,7 +13,7 @@ from band.core.retention import RetainedRoom
 from band.integrations.acp.client_runtime import ACPRuntime
 from band.integrations.acp.collecting import ACPCollectingClient
 from band.integrations.acp.sessioninit import SessionSetupObserver
-from band.runtime.sessionresume import SessionSeed
+from band.runtime.sessionresume import OwedUpdates, SessionSeed
 
 # An agent's refusal of a prompt while its session runs another one.
 SESSION_BUSY_CODE = -32003
@@ -106,10 +106,10 @@ class ACPRoom:
 
     ``runtime`` is the room's process and connection, held until their closure
     is confirmed. ``session`` is the native identity, held across a physical
-    release until final disposal. ``reservation`` serializes the room's prompts
-    from session setup through their actual end. ``session_closes`` are
-    best-effort closes of retired sessions, which finish before the process
-    is released.
+    release until final disposal, as are ``updates``. ``reservation`` serializes
+    the room's prompts from session setup through their actual end.
+    ``session_closes`` are best-effort closes of retired sessions, which finish
+    before the process is released.
     ``session_setup`` is the shared, room-owned initializer; its lease keeps
     cancellation settlement ahead of process closure. ``new_session_request``
     identifies the task while it awaits the native creation response.
@@ -127,6 +127,7 @@ class ACPRoom:
     retained: RetainedRoom = field(init=False)
     runtime: ACPRuntime | None = None
     session: RoomSession | None = None
+    updates: OwedUpdates = field(default_factory=OwedUpdates)
     retired_sessions: set[str] = field(default_factory=set)
     unrecorded_retirement: str | None = None
     reservation: asyncio.Lock = field(default_factory=asyncio.Lock)

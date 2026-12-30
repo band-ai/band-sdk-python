@@ -8,6 +8,7 @@ import pytest
 
 from band.adapters.copilot_sdk import HISTORY_HEADING
 from band.converters.copilot_sdk import COPILOT_RESUME_RECORD, CopilotSDKSessionState
+from band.runtime.contacts.handler import HUB_ROOM_SYSTEM_PROMPT
 from band.runtime.formatters import build_participants_message
 from band.testing import reported_failures
 from tests.adapters.copilot_sdk.fakes import (
@@ -115,6 +116,34 @@ class TestFailedSeed:
         seeding, later = client.sessions[-1].prompts
         assert seeding.count(roster) == 1
         assert roster not in later
+
+    async def test_the_replacement_session_learns_the_contact_text_once(self):
+        client = FakeCopilotClient(prompt_errors=[RuntimeError("model unavailable")])
+        adapter = await make_started_adapter(client)
+        tools = room_with_earlier_message()
+
+        with pytest.raises(RuntimeError, match="model unavailable"):
+            await run_message(adapter, tools, contacts_msg=HUB_ROOM_SYSTEM_PROMPT)
+        await run_message(adapter, tools, is_session_bootstrap=False)
+        await run_message(adapter, tools, is_session_bootstrap=False)
+
+        seeding, later = client.sessions[-1].prompts
+        assert seeding.count(HUB_ROOM_SYSTEM_PROMPT) == 1
+        assert HUB_ROOM_SYSTEM_PROMPT not in later
+
+    async def test_contact_text_survives_a_session_that_could_not_be_created(self):
+        client = FakeCopilotClient()
+        client.create_error = RuntimeError("runtime gone")
+        adapter = await make_started_adapter(client)
+        tools = room_with_earlier_message()
+
+        with pytest.raises(RuntimeError, match="runtime gone"):
+            await run_message(adapter, tools, contacts_msg=HUB_ROOM_SYSTEM_PROMPT)
+        client.create_error = None
+        await run_message(adapter, tools, is_session_bootstrap=False)
+
+        (seeding,) = client.sessions[-1].prompts
+        assert seeding.count(HUB_ROOM_SYSTEM_PROMPT) == 1
 
     async def test_a_room_without_earlier_messages_seeds_a_recorded_session(self):
         """Its only message is retried: there is no history, but it was read."""

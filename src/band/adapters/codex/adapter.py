@@ -525,9 +525,8 @@ class CodexAdapter(ApprovalInterruptMixin, BatchInputAdapter[CodexSessionState])
                 ):
                     return
                 async with (
-                    room.retained.use(
-                        prepare=partial(room.retain_system_context, contacts_msg)
-                    ),
+                    room.updates.owing(contacts_msg),
+                    room.retained.use(),
                     detached_turn(tools, room_id=room.room_id),
                 ):
                     try:
@@ -738,7 +737,6 @@ class CodexAdapter(ApprovalInterruptMixin, BatchInputAdapter[CodexSessionState])
         is_session_bootstrap: bool,
     ) -> TurnStart:
         room_id = room.room_id
-        contacts_msg = "\n".join(room.pending_system_context) or None
         thread_id = await self._ensure_thread(
             room=room,
             history=history,
@@ -764,7 +762,7 @@ class CodexAdapter(ApprovalInterruptMixin, BatchInputAdapter[CodexSessionState])
         turn_input, has_pending_prompt_injection = self._build_turn_input(
             messages=messages,
             participants_msg=participants_msg,
-            contacts_msg=contacts_msg,
+            contacts_msg=room.updates.carry(),
             room_id=room_id,
             replay=replay,
         )
@@ -784,7 +782,7 @@ class CodexAdapter(ApprovalInterruptMixin, BatchInputAdapter[CodexSessionState])
         if result.completed:
             seed.confirm()
             if not seed.replay_due:
-                room.pending_system_context.clear()
+                room.updates.settle()
         if not room.recorded:
             room.recorded = await CODEX_RESUME_RECORD.post(
                 tools,
@@ -1703,7 +1701,6 @@ class CodexAdapter(ApprovalInterruptMixin, BatchInputAdapter[CodexSessionState])
         self._sandbox_overrides.pop(room_id, None)
         self._task_titles.forget_room(room_id)
         self._workspaces.release(room_id, room.workspace)
-        room.pending_system_context.clear()
         if self._room_clients.get(room_id) is room:
             del self._room_clients[room_id]
         self.backend_turns.confirm_disposed(room_id)

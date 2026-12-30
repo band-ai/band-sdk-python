@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from abc import ABC, abstractmethod
+from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
@@ -30,6 +31,7 @@ from band.integrations.omp.wire import (
 )
 from band.runtime.custom_tools import CustomToolDef
 from band.runtime.mailbox import RoomMailbox
+from band.runtime.sessionresume import OwedUpdates
 from band.workspaces import RoomWorkspaces
 
 T = TypeVar("T")
@@ -49,6 +51,7 @@ class OmpAdapterContract(ABC):
     _locks: dict[str, asyncio.Lock]
     _mailbox: RoomMailbox
     _room_selections: dict[str, ModelSelection]
+    _updates: defaultdict[str, OwedUpdates]
     _retention: RoomRetention
 
     @property

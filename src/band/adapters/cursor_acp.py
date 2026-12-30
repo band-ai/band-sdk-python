@@ -327,44 +327,44 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
         # and lease through the turn's actual end.
         room = self._room(room_id)
         await self.backend_turns.require_admission(room_id, tools)
-        loop = asyncio.get_running_loop()
-        release: asyncio.Future[None] = loop.create_future()
-        turn = CursorTurn(
-            room=room,
-            tools=tools,
-            audience=distinct_sender_ids(messages),
-            release=release,
-        )
-        turn_task = turn.task = start_releasable_turn(
-            room.retained,
-            partial(
-                self._run_turn,
-                turn,
-                messages,
-                history,
-                participants_msg,
-                contacts_msg,
-                is_session_bootstrap=is_session_bootstrap,
-            ),
-            tools=tools,
-            room_id=room_id,
-        ).task
-        # Registered before it runs, so an interrupt during startup reaches it.
-        self._accept(turn)
-        turn_task.add_done_callback(partial(self._on_turn_task_done, turn=turn))
-        try:
-            done, _ = await asyncio.wait(
-                {release, turn_task}, return_when=asyncio.FIRST_COMPLETED
+        async with room.updates.owing(contacts_msg):
+            loop = asyncio.get_running_loop()
+            release: asyncio.Future[None] = loop.create_future()
+            turn = CursorTurn(
+                room=room,
+                tools=tools,
+                audience=distinct_sender_ids(messages),
+                release=release,
             )
-        except asyncio.CancelledError:
-            # Until it detaches, the turn belongs to this delivery and ends
-            # with it, as an inline OMP or Copilot turn does.
-            _cancel(turn)
-            await asyncio.wait({turn_task})
-            raise
-        if turn_task in done:
-            # No decision ever opened: completion or failure is this turn's.
-            await turn_task
+            turn_task = turn.task = start_releasable_turn(
+                room.retained,
+                partial(
+                    self._run_turn,
+                    turn,
+                    messages,
+                    history,
+                    participants_msg,
+                    is_session_bootstrap=is_session_bootstrap,
+                ),
+                tools=tools,
+                room_id=room_id,
+            ).task
+            # Registered before it runs, so an interrupt during startup reaches it.
+            self._accept(turn)
+            turn_task.add_done_callback(partial(self._on_turn_task_done, turn=turn))
+            try:
+                done, _ = await asyncio.wait(
+                    {release, turn_task}, return_when=asyncio.FIRST_COMPLETED
+                )
+            except asyncio.CancelledError:
+                # Until it detaches, the turn belongs to this delivery and ends
+                # with it, as an inline OMP or Copilot turn does.
+                _cancel(turn)
+                await asyncio.wait({turn_task})
+                raise
+            if turn_task in done:
+                # No decision ever opened: completion or failure is this turn's.
+                await turn_task
 
     async def try_handle_control(
         self, msg: PlatformMessage, tools: AgentToolsProtocol
@@ -406,7 +406,6 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
         messages: Sequence[PlatformMessage],
         history: ACPClientSessionState,
         participants_msg: str | None,
-        contacts_msg: str | None,
         *,
         is_session_bootstrap: bool,
     ) -> None:
@@ -426,7 +425,6 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
                             turn.tools,
                             history,
                             participants_msg,
-                            contacts_msg,
                             is_session_bootstrap=is_session_bootstrap,
                             retry_new_session_timeout=retry_new_session_timeout,
                         )

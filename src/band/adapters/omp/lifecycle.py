@@ -378,10 +378,11 @@ class OmpRoomLifecycleMixin(OmpAdapterContract):
                 logger.exception("OMP failed to close the room after a turn failure")
                 raise
 
-    def _finalize_selection(self, room: OmpRoom) -> None:
-        if room.clear_selection:
+    def _finalize_leave(self, room: OmpRoom) -> None:
+        if room.leaving:
             self._room_selections.pop(room.room_id, None)
-            room.clear_selection = False
+            self._updates.pop(room.room_id, None)
+            room.leaving = False
 
     async def _release_room(self, room: OmpRoom, cause: ReleaseCause) -> ReleaseOutcome:
         room.retiring = True
@@ -393,7 +394,7 @@ class OmpRoomLifecycleMixin(OmpAdapterContract):
                 room.room_id, partial(self._close_connection, room)
             )
         except BaseException:
-            room.clear_selection = False
+            room.leaving = False
             raise
 
     async def _close_connection(self, room: OmpRoom) -> ReleaseOutcome:
@@ -401,14 +402,14 @@ class OmpRoomLifecycleMixin(OmpAdapterContract):
             await room.client.close()
         room.resources.close()
         room.runtime = None
-        self._finalize_selection(room)
+        self._finalize_leave(room)
         return ReleaseOutcome.RELEASED
 
     async def _dispose_room(self, room: OmpRoom) -> None:
         await self._exclusive(room.room_id, partial(self._forget_room, room))
 
     async def _forget_room(self, room: OmpRoom) -> None:
-        self._finalize_selection(room)
+        self._finalize_leave(room)
         room.servers = {}
         self._workspaces.release(room.room_id)
         if self._rooms.get(room.room_id) is room:
@@ -417,7 +418,7 @@ class OmpRoomLifecycleMixin(OmpAdapterContract):
     async def on_cleanup(self, room_id: str) -> None:
         room = self._room(room_id)
         if not room.retiring:
-            room.clear_selection = True
+            room.leaving = True
         inside_job = self._mailbox.occupying(room_id)
         if inside_job and room.operation is not None:
             room.retained.begin_settlement(room.operation)
