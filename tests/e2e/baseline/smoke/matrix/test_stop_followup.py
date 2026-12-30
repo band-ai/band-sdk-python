@@ -34,7 +34,9 @@ SAMPLED = (
     Adapter.NOOA,
 )
 EXCLUDED = (
-    ExcludedAdapter(Adapter.LETTA, "a stop closes the room for good (INT-2110)"),
+    ExcludedAdapter(
+        Adapter.LETTA, "takes no custom tool to hold; its own smoke covers the stop"
+    ),
     *not_applicable(
         (*SAMPLED, Adapter.LETTA),
         "stop and resume runs live on a sample of the session-keeping adapters",

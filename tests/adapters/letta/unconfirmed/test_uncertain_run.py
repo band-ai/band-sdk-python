@@ -1,4 +1,4 @@
-"""A run whose end Letta did not type as a completion is never proven stopped."""
+"""A run whose response ended without a stop reason is never proven ended."""
 
 from __future__ import annotations
 
@@ -10,33 +10,19 @@ from band.testing import failure_reports
 from tests.adapters.letta.lettakit import (
     LettaStream,
     make_assistant_message,
-    make_stop_reason_message,
 )
 from tests.adapters.letta.unconfirmed.kit import (
     MODES,
     StreamingMode,
     adapter_over_recording_server,
+    cancelled,
     new_tools,
     refused_as_unavailable,
 )
 from tests.framework_conformance.turnprobes import ROOM_ID, turn_input
 
-LATE_TEXT = "text after the provider's cancellation"
-
-# How a run's stream ends without a typed, non-cancellation completion.
+# How a run's stream ends without any stop reason.
 UNCERTAIN_ENDINGS = [
-    pytest.param(
-        lambda: LettaStream(
-            [
-                make_assistant_message("partial"),
-                make_stop_reason_message("cancelled"),
-                # Frames behind the cancellation: late, and never trusted.
-                make_assistant_message(LATE_TEXT),
-                make_stop_reason_message("end_turn"),
-            ]
-        ),
-        id="cancelled-status",
-    ),
     pytest.param(
         lambda: LettaStream([make_assistant_message("partial")]),
         id="eof-without-a-stop-reason",
@@ -69,7 +55,7 @@ class TestUncertainRun:
         assert uncertain.messages_sent == []
         assert failure_reports(uncertain) == [("letta", PROVIDER_UNAVAILABLE_MESSAGE)]
         # The cancel was asked for once, and its answer reopened nothing.
-        assert client.journal == [mode.sent, mode.cancel]
+        assert client.journal == [mode.sent, cancelled(1)]
         assert adapter.backend_turns.unavailable(ROOM_ID)
 
         later = await refused_as_unavailable(adapter)

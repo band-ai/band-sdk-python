@@ -22,8 +22,10 @@ from band.core.retention.cleanup import (
 from band.core.retention.config import RoomRetentionConfig
 from band.integrations.mcp.engine import (
     MCPToolRegistration,
+    RoomCallScope,
     RoomToolResolver,
     build_resolved_band_mcp_tool_registrations,
+    unscoped_call,
 )
 from band.integrations.mcp.local_server import (
     LOCAL_MCP_HOST,
@@ -119,6 +121,7 @@ class BandMCPBackendSettings:
     interface; see ``LocalMCPServer`` for the non-loopback caveat.
     ``port_min=0`` requests an OS-assigned ephemeral port; ``avoid_port`` has
     no effect there, so a replacement may get its dead predecessor's URL back.
+    ``call_scope`` is entered around each platform tool call with its room.
     """
 
     tool_definitions: Sequence[ToolDefinition]
@@ -128,6 +131,7 @@ class BandMCPBackendSettings:
     host: str = LOCAL_MCP_HOST
     port_min: int = LOCAL_MCP_PORT_MIN
     port_max: int = LOCAL_MCP_PORT_MAX
+    call_scope: RoomCallScope = unscoped_call
 
 
 def _refusing_after_decline(get_tools: RoomToolResolver) -> RoomToolResolver:
@@ -157,6 +161,7 @@ def backend_tool_registrations(
         additional_tools=list(settings.additional_tools),
         tool_definitions=settings.tool_definitions,
         room_from_connection=settings.room_bound,
+        call_scope=settings.call_scope,
     )
 
 

@@ -13,12 +13,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Sequence
 from http import HTTPStatus
 from typing import Any
 from uuid import uuid4
 
-from band.core.protocols import AgentToolsProtocol
 from band.integrations.letta.config import LettaMCPConfig
 from band.integrations.letta.prompts import (
     SEND_EVENT_TOOL_NAMES,
@@ -29,6 +28,7 @@ from band.integrations.mcp import (
     BandMCPBackendSettings,
     SharedBandMCPBackend,
 )
+from band.integrations.mcp.engine import RoomCallScope, RoomToolResolver
 from band.integrations.mcp.local_server import LOCAL_MCP_HTTP_PATH, LOCAL_MCP_SSE_PATH
 from band.runtime.tools import ToolDefinition
 
@@ -95,7 +95,7 @@ class LettaMCPBridge:
     """One adapter instance's Band MCP tool path.
 
     The bridge talks to the adapter through exactly two seams: the room-scoped
-    ``get_tools`` resolver it hands the self-hosted server, and the resolved
+    ``get_tools`` and ``call_scope`` it hands the self-hosted server, and the resolved
     ``send_message_tool``/``send_event_tool`` names the adapter's prompt and
     silent-reporting set read back.  The Letta client is passed per call — the
     adapter owns its lifecycle.
@@ -106,12 +106,14 @@ class LettaMCPBridge:
         config: LettaMCPConfig,
         *,
         tool_definitions: Sequence[ToolDefinition],
-        get_tools: Callable[[str], AgentToolsProtocol | None],
+        get_tools: RoomToolResolver,
+        call_scope: RoomCallScope,
         teardown_timeout_s: float,
     ) -> None:
         self._config = config
         self._tool_definitions = list(tool_definitions)
         self._get_tools = get_tools
+        self._call_scope = call_scope
         self._teardown_timeout_s = teardown_timeout_s
 
         # Self-hosted MCP backend, never started in external mode.
@@ -440,6 +442,7 @@ class LettaMCPBridge:
             host=self._config.bind_host,
             port_min=0,
             port_max=0,
+            call_scope=self._call_scope,
         )
 
     async def _find(self, client: Any, server_name: str) -> Any | None:

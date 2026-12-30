@@ -2,17 +2,29 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from enum import StrEnum
 from typing import Any
 
 import pytest
 
 from band.adapters.letta import LettaAdapter, LettaAdapterConfig
+from band.client.streaming import ControlMode
 from band.core.exceptions import ProviderUnavailableError
+from band.runtime.tools import CHAT_ID_FIELD_NAME, BandTool
 from band.testing import FakeAgentTools
 from tests.adapters.hold import Hold
-from tests.adapters.letta.lettakit import RecordingLettaClient, ready_letta_adapter
+from tests.adapters.letta.lettakit import (
+    SELF_HOSTED,
+    RecordingLettaClient,
+    band_mcp_registrations,
+    ready_letta_adapter,
+)
+from tests.framework_conformance.stopprobes import cancel_turn, wait_until
 from tests.framework_conformance.turnprobes import ALICE, ROOM_ID, turn_input
+from tests.toolkit.tasks import background
 
 AGENT_ID = "agent-1"
 CONVERSATION_ID = "conversation-1"
@@ -33,14 +45,10 @@ class StreamingMode(StrEnum):
             else f"send conversation {CONVERSATION_ID}"
         )
 
-    @property
-    def cancel(self) -> str:
-        """The journal entry a run cancel through this mode leaves."""
-        return (
-            f"cancel agent {AGENT_ID}"
-            if self is StreamingMode.PER_ROOM
-            else f"cancel conversation {CONVERSATION_ID}"
-        )
+
+def cancelled(run: int) -> str:
+    """The journal entry a cancel of the server's ``run``-th run leaves."""
+    return f"cancel {AGENT_ID} run-{run}"
 
 
 MODES = [pytest.param(mode, id=mode.value) for mode in StreamingMode]
@@ -50,7 +58,8 @@ def adapter_over_recording_server(
     mode: StreamingMode, *, room_id: str = ROOM_ID, **settings: Any
 ) -> tuple[LettaAdapter, RecordingLettaClient]:
     adapter, _ = ready_letta_adapter(
-        LettaAdapterConfig(mode=mode.value, **settings), room_id=room_id
+        LettaAdapterConfig(**{"mode": mode, "base_url": SELF_HOSTED, **settings}),
+        room_id=room_id,
     )
     client = RecordingLettaClient()
     adapter._client = client
@@ -63,6 +72,31 @@ def adapter_over_recording_server(
 
 def new_tools() -> FakeAgentTools:
     return FakeAgentTools(participants=[ALICE])
+
+
+async def stop(adapter: LettaAdapter, turn: asyncio.Task[Any]) -> None:
+    """Stop the room's running turn as a user's STOP does."""
+    await cancel_turn(turn)
+    await adapter.on_interrupt(ROOM_ID, ControlMode.STOP)
+
+
+async def call_send_message(adapter: LettaAdapter, content: str) -> Any:
+    """Letta's MCP client calling ``band_send_message`` for the room."""
+    return await band_mcp_registrations(adapter)[BandTool.SEND_MESSAGE].execute(
+        {"content": content, "mentions": ["@alice"], CHAT_ID_FIELD_NAME: ROOM_ID}
+    )
+
+
+@asynccontextmanager
+async def running_turn(
+    adapter: LettaAdapter, client: RecordingLettaClient, tools: FakeAgentTools
+) -> AsyncIterator[asyncio.Task[Any]]:
+    """A turn whose run the server is holding at work."""
+    client.hold()
+    sent = len(client.sent)
+    async with background(adapter.on_event(turn_input(tools))) as turn:
+        await wait_until(lambda: len(client.sent) > sent)
+        yield turn
 
 
 async def refused_as_unavailable(adapter: LettaAdapter) -> FakeAgentTools:
