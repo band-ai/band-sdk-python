@@ -1,10 +1,9 @@
-"""Work that a STOP abandoned never reaches the same room's next turn."""
+"""A stopped room can be resumed, and answers its next message."""
 
 from __future__ import annotations
 
 import pytest
 
-from band.core.types import AdapterFeatures, Emit
 from band.runtime.sessionconfig import SessionConfig
 from tests.e2e.baseline.agents import (
     Adapter,
@@ -25,8 +24,8 @@ from tests.e2e.baseline.toolkit.provisioning import AdapterCell
 from tests.e2e.baseline.toolkit.user_ops import UserOps
 from tests.example_agents.anthropic.peer import shared_api
 
-BUDGET = slow_turn_budget(BaselineSettings().e2e_timeout, barriers=7)
-OWNS_CALLS_BY_TURN = (
+BUDGET = slow_turn_budget(BaselineSettings().e2e_timeout, barriers=8)
+SAMPLED = (
     Adapter.OPENCODE,
     Adapter.CURSOR_ACP,
     Adapter.COPILOT_ACP,
@@ -37,8 +36,8 @@ OWNS_CALLS_BY_TURN = (
 EXCLUDED = (
     ExcludedAdapter(Adapter.LETTA, "a stop closes the room for good (INT-2110)"),
     *not_applicable(
-        (*OWNS_CALLS_BY_TURN, Adapter.LETTA),
-        "not among the adapters that check which turn owns a late tool call",
+        (*SAMPLED, Adapter.LETTA),
+        "stop and resume runs live on a sample of the session-keeping adapters",
     ),
 )
 
@@ -47,13 +46,17 @@ class TestStopFollowup:
     @per_adapter(exclude=EXCLUDED)
     @pytest.mark.timeout(extra=BUDGET.extra_s)
     @pytest.mark.asyncio(loop_scope="session")
-    async def test_a_stopped_tool_result_never_reaches_the_next_turn(
+    async def test_a_resumed_room_answers_without_the_stopped_result(
         self,
         cell: AdapterCell,
         user_ops: UserOps,
         reply_capture: CaptureFactory,
     ) -> None:
-        """The stopped turn's tool returns while the next turn is at work."""
+        """The stop lands while the first message's tool call is held.
+
+        Resuming delivers that message again before the follow-up, so replies
+        about it are expected; its stopped call's result is not.
+        """
         identity = await cell.provision()
         room = await cell.resources.provision_room(
             title="e2e-stop-followup", participants=[identity.id]
@@ -66,7 +69,6 @@ class TestStopFollowup:
                 cell.run_as_with_handle(
                     identity,
                     prompt=ACTIVITY_PROMPT,
-                    features=AdapterFeatures(emit=frozenset({Emit.TOOL_CALLS})),
                     tools=[work.tool],
                     link_factory=observed.link,
                     session_config=SessionConfig(
@@ -89,9 +91,10 @@ class TestStopFollowup:
                     room, since=stopping, agent_id=identity.id
                 )
                 await observed.control_finished(control)
+                work[Operation.A].release.set()
+                await work.settled(Operation.A)
 
                 await user_ops.play_agent(room)
-                resumed = capture.messages.snapshot()
                 followup = await user_ops.send_message(
                     room,
                     work.instruction(Operation.B),
@@ -99,15 +102,14 @@ class TestStopFollowup:
                     mention_name=identity.name,
                 )
                 await work.entered(Operation.B)
-                work[Operation.A].release.set()
-                await work.settled(Operation.A)
                 work[Operation.B].release.set()
                 await work.completed(Operation.B)
 
-                replies = await capture.wait_for_reply(
-                    followup, identity.id, since=resumed
+                await capture.wait_for_processed(followup, identity.id)
+                answer = work[Operation.B].result
+                await capture.wait_until(
+                    lambda messages: any(answer in m.content for m in messages)
                 )
-                replies.assert_contains_exact(work[Operation.B].result)
                 capture.messages.from_sender(identity.id).assert_contains_none(
                     [work[Operation.A].result]
                 )

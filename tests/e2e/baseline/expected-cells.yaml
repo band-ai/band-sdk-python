@@ -531,6 +531,14 @@ smoke/matrix/test_room_isolation.py:
 smoke/matrix/test_room_workspaces.py:
   test_room_files_survive_restart_without_cross_leak:
     pass: [claude_sdk, codex, copilot_acp, cursor_acp, omp, omp_acp]
+smoke/matrix/test_stop_followup.py::TestStopFollowup:
+  test_a_resumed_room_answers_without_the_stopped_result:
+    pass: [copilot_acp, copilot_sdk, cursor_acp, nooa, omp_acp, opencode]
+    na:
+    - reason: a stop closes the room for good (INT-2110)
+      adapters: [letta]
+    - reason: stop and resume runs live on a sample of the session-keeping adapters
+      adapters: [agno, anthropic, antigravity_acp, claude_sdk, codex, crewai, crewai_flow, gemini, google_adk, langgraph, omp, pydantic_ai, strands]
 smoke/matrix/test_strands_rehydration.py::TestStrandsPeerRehydration:
   test_receives_peer_note_in_bootstrap_history:
     pass: [strands]
