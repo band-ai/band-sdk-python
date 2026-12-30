@@ -7,10 +7,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from band.integrations.acp.client_runtime import ACPRuntime
-from tests.example_agents.devin.kit import runner
+from tests.example_agents.devin.kit import runner, runtime_for
 from tests.integrations.acp.acp_toolkit.agent import EXIT_RECORD, FakeACPAgent
-from tests.integrations.acp.acp_toolkit.harness import spawn_in_process
 
 FEEDBACK = "CHANGES ABC accept the limit and use HTTP 413 above it."
 FIX = "def upload_status(size: int, limit: int) -> int:\n    return 201 if size <= limit else 413"
@@ -29,9 +27,7 @@ class TestAcp:
             await agent.say(session, next(replies))
 
         turn = AsyncMock(return_value=FIX)
-        runtime = ACPRuntime(
-            command=["example"], spawn_process=spawn_in_process(reviewer)
-        )
+        runtime = runtime_for(reviewer)
         await runner.acp(tmp_path, "ABC", runtime, turn, AsyncMock())
 
         [prompt] = turn.await_args_list
@@ -59,9 +55,7 @@ class TestAcp:
         self, tmp_path: Path, code: str
     ) -> None:
         reviewer = FakeACPAgent().will_say(FEEDBACK)
-        runtime = ACPRuntime(
-            command=["example"], spawn_process=spawn_in_process(reviewer)
-        )
+        runtime = runtime_for(reviewer)
         with pytest.raises(ValueError, match="Upload checks failed"):
             await runner.acp(
                 tmp_path, "ABC", runtime, AsyncMock(return_value=code), AsyncMock()
@@ -75,9 +69,7 @@ class TestAcp:
         self, tmp_path: Path
     ) -> None:
         reviewer = FakeACPAgent().will_say(FEEDBACK).stops_with("cancelled")
-        runtime = ACPRuntime(
-            command=["example"], spawn_process=spawn_in_process(reviewer)
-        )
+        runtime = runtime_for(reviewer)
         turn = AsyncMock()
         with pytest.raises(RuntimeError, match="cancelled"):
             await runner.acp(tmp_path, "ABC", runtime, turn)
@@ -88,9 +80,7 @@ class TestAcp:
     @pytest.mark.asyncio
     async def test_declining_execution_leaves_code_unrun(self, tmp_path: Path) -> None:
         reviewer = FakeACPAgent().will_say(FEEDBACK)
-        runtime = ACPRuntime(
-            command=["example"], spawn_process=spawn_in_process(reviewer)
-        )
+        runtime = runtime_for(reviewer)
         turn = AsyncMock(return_value="open('ran','w').close()")
         with pytest.raises(SystemExit):
             await runner.acp(
@@ -102,9 +92,7 @@ class TestAcp:
     @pytest.mark.asyncio
     async def test_rejected_revision_closes_the_session(self, tmp_path: Path) -> None:
         reviewer = FakeACPAgent().will_say(FEEDBACK + " before I can say APPROVED ABC")
-        runtime = ACPRuntime(
-            command=["example"], spawn_process=spawn_in_process(reviewer)
-        )
+        runtime = runtime_for(reviewer)
         with pytest.raises(ValueError, match="Expected APPROVED ABC"):
             await runner.acp(
                 tmp_path, "ABC", runtime, AsyncMock(return_value=FIX), AsyncMock()
