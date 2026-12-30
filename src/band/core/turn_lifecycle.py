@@ -354,8 +354,9 @@ class BackendTurns(Generic[H]):
 
     The adapter supplies only the cancel call for its handle; the rules live
     here. A turn is stopped at most once, never by awaiting on the caller, and
-    within ``BACKEND_CANCEL_TIMEOUT_SECONDS``. The room's next turn and its
-    teardown wait for that stop.
+    within ``BACKEND_CANCEL_TIMEOUT_SECONDS``, unless the adapter asks for
+    another attempt with ``resend_stop``. The room's next turn and its teardown
+    wait for that stop.
 
     A deadline requests abandonment only. Reuse requires matching provider
     evidence and retirement of effectful local callbacks. When bounded recovery
@@ -606,6 +607,11 @@ class BackendTurns(Generic[H]):
         turn.stop_requested = True
         if turn.handle is not None:
             self._stop(room_id, turn.handle)
+
+    def resend_stop(self, room_id: str, handle: H) -> None:
+        """Send an unconfirmed stop again, unless an attempt is still in flight."""
+        if self.unconfirmed_handle(room_id) is handle and not self.stopping(room_id):
+            self._stop(room_id, handle)
 
     async def stop(self, room_id: str) -> None:
         """Stop the room's backend turn and wait until that stop settles."""
