@@ -263,11 +263,10 @@ class TestFailedPrompt:
 
         assert failure_messages(failed) == ["APIError: rejected"]
 
-    async def test_a_failed_compaction_is_reported_instead_of_the_overflow(
+    async def test_the_error_that_ends_the_turn_replaces_one_that_did_not(
         self, make_adapter, tools, failed: FakeAgentTools
     ) -> None:
-        compacting = event_user_message_updated("sess-1", "compact")
-        adapter = make_adapter(FailingRunnerClient(OVERFLOW, compacting, REJECTED))
+        adapter = make_adapter(FailingRunnerClient(OVERFLOW, REJECTED))
         await run_single_turn(adapter, tools)
 
         await deliver_followup(adapter, failed, content="two")
