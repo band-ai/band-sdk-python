@@ -32,6 +32,7 @@ SAMPLED = (
     Adapter.OMP_ACP,
     Adapter.COPILOT_SDK,
     Adapter.NOOA,
+    Adapter.ANTIGRAVITY_ACP,
 )
 EXCLUDED = (
     ExcludedAdapter(

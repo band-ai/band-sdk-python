@@ -82,6 +82,9 @@ smoke/activity/test_reasoning_only_activity.py::TestReasoningOnlyActivity:
 smoke/adapters/antigravity/test_cancellation.py::TestAntigravityCancellation:
   test_cancelled_native_tool_settles_before_resource_closes:
     pass: [antigravity_acp]
+smoke/adapters/antigravity/test_native_permissions.py::TestAntigravityNativePermissions:
+  test_a_declined_shell_command_never_runs_and_the_turn_still_replies:
+    pass: [antigravity_acp]
 smoke/adapters/antigravity/test_native_sessions.py::TestAntigravityNativeSessions:
   test_native_sessions_resume_per_agent_and_room:
     pass: [antigravity_acp]
@@ -536,10 +539,10 @@ smoke/matrix/test_room_workspaces.py:
     pass: [claude_sdk, codex, copilot_acp, cursor_acp, omp, omp_acp]
 smoke/matrix/test_stop_followup.py::TestStopFollowup:
   test_a_resumed_room_answers_without_the_stopped_result:
-    pass: [copilot_acp, copilot_sdk, cursor_acp, nooa, omp_acp, opencode]
+    pass: [antigravity_acp, copilot_acp, copilot_sdk, cursor_acp, nooa, omp_acp, opencode]
     na:
     - reason: stop and resume runs live on a sample of the session-keeping adapters
-      adapters: [agno, anthropic, antigravity_acp, claude_sdk, codex, crewai, crewai_flow, gemini, google_adk, langgraph, omp, pydantic_ai, strands]
+      adapters: [agno, anthropic, claude_sdk, codex, crewai, crewai_flow, gemini, google_adk, langgraph, omp, pydantic_ai, strands]
     - reason: takes no custom tool to hold; its own smoke covers the stop
       adapters: [letta]
 smoke/matrix/test_strands_rehydration.py::TestStrandsPeerRehydration:
