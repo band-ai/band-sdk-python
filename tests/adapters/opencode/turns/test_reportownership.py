@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from band.core.types import Emit
+from band.core.types import Emit, MessageType
 from band.testing import FakeAgentTools, events_of_type
 from tests.adapters.audiences import ROOM_MEMBERS
 from tests.adapters.opencode.activity.kit import publish_events
@@ -46,7 +46,7 @@ def reported(tools: FakeAgentTools) -> list[tuple[str, object]]:
     """Each report, as its type and the arguments or output it carries."""
     contents = [
         (kind, json.loads(event["content"]))
-        for kind in ("tool_call", "tool_result")
+        for kind in (MessageType.TOOL_CALL, MessageType.TOOL_RESULT)
         for event in events_of_type(tools, kind)
     ]
     return [(kind, body.get("args", body.get("output"))) for kind, body in contents]
@@ -69,8 +69,8 @@ class TestReportOwnership:
         await run_single_turn(make_adapter(client, emit=Emit.TOOL_CALLS), tools)
 
         assert reported(tools) == [
-            ("tool_call", {"command": "msg-1"}),
-            ("tool_result", "ok"),
+            (MessageType.TOOL_CALL, {"command": "msg-1"}),
+            (MessageType.TOOL_RESULT, "ok"),
         ]
 
     async def test_a_late_result_is_not_charged_to_the_next_turn(
@@ -97,10 +97,10 @@ class TestReportOwnership:
         await run_single_turn(adapter, tools)
         await deliver_followup(adapter, second, content="next")
 
-        assert reported(tools) == [("tool_call", {"command": "msg-1"})]
+        assert reported(tools) == [(MessageType.TOOL_CALL, {"command": "msg-1"})]
         assert reported(second) == [
-            ("tool_call", {"command": "msg-2"}),
-            ("tool_result", "current"),
+            (MessageType.TOOL_CALL, {"command": "msg-2"}),
+            (MessageType.TOOL_RESULT, "current"),
         ]
 
     async def test_work_that_outlives_its_turn_is_not_the_next_turns(
@@ -167,4 +167,7 @@ class TestReportOwnership:
         )
         await run_single_turn(make_adapter(client, emit=Emit.TOOL_CALLS), tools)
 
-        assert [kind for kind, _ in reported(tools)] == ["tool_call", "tool_result"]
+        assert [kind for kind, _ in reported(tools)] == [
+            MessageType.TOOL_CALL,
+            MessageType.TOOL_RESULT,
+        ]

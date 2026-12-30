@@ -56,6 +56,7 @@ from band.integrations.acp.cursor import (
     PLAN_REQUESTED_TEMPLATE,
     ROOM_COMMAND,
     CursorCommandWord,
+    cancelled_request,
     canonicalize_cursor_tool_name,
     is_cursor_band_tool,
     room_command_words,
@@ -180,11 +181,6 @@ class PendingDecision:
     tools: AgentToolsProtocol
     choices: dict[str, tuple[str, ...]] = field(default_factory=dict)
     multi_select: frozenset[str] = frozenset()
-
-
-def _cancelled_request() -> dict[str, object]:
-    """The answer to an extension request nobody decided."""
-    return {"outcome": {"outcome": "cancelled"}}
 
 
 def _close_turn(turn: CursorTurn) -> None:
@@ -618,9 +614,16 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
         """Answer an extension request, as cancelled once its prompt ended."""
         turn = self._turn_of(room, generation)
         if turn is None or not self._is_prompting(turn):
-            return _cancelled_request()
+            return cancelled_request()
         result = await self._extension_result(turn, method, params)
-        return result if self._is_prompting(turn) else _cancelled_request()
+        if self._is_prompting(turn):
+            return result
+        logger.info(
+            "Room %s: dropped the answer to %s, which outlived its prompt",
+            room.room_id,
+            method,
+        )
+        return cancelled_request()
 
     async def _extension_result(
         self, turn: CursorTurn, method: str, params: dict[str, object]
@@ -642,7 +645,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
         # exchange rather than silently presenting the others as if it were
         # complete without it.
         if not questions or any(not question.options for question in questions):
-            return _cancelled_request()
+            return cancelled_request()
         choices = {
             question.id: tuple(option_id for option_id, _ in question.options)
             for question in questions
@@ -656,7 +659,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
                     }
                 )
             case "auto_cancel":
-                return _cancelled_request()
+                return cancelled_request()
             case "manual":
                 multi_select = frozenset(
                     question.id for question in questions if question.allow_multiple
@@ -672,7 +675,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
                         + self._question_summary(questions)
                     ),
                 )
-                return result if isinstance(result, dict) else _cancelled_request()
+                return result if isinstance(result, dict) else cancelled_request()
 
     async def _resolve_plan(
         self, turn: CursorTurn, params: dict[str, object]
@@ -694,7 +697,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
                         token="{token}",
                     ),
                 )
-                return result if isinstance(result, dict) else _cancelled_request()
+                return result if isinstance(result, dict) else cancelled_request()
 
     async def _wait_for_decision(
         self,

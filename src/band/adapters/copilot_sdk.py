@@ -285,8 +285,9 @@ class SessionTurn:
             self.registered.turn = None
 
 
-def _inactive_call() -> ToolResult:
-    """The answer to a tool call that no running turn owns."""
+def _inactive_call(tool_name: str) -> ToolResult:
+    """The logged refusal of a tool call that no running turn owns."""
+    logger.info("Refused %s: no active turn owns the call", tool_name)
     return ToolResult(
         text_result_for_llm="This room's turn is no longer active",
         result_type="failure",
@@ -1057,7 +1058,7 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
 
         async def handle(invocation: ToolInvocation) -> ToolResult:
             if (live := callbacks.turn) is None:
-                return _inactive_call()
+                return _inactive_call(invocation.tool_name)
             with self._counted(live), calling_as(invocation.agent_id):
                 return await self._execute_bridged_tool(live, invocation)
 
@@ -1074,13 +1075,13 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         )
         room_tools = live.tools
         if not self._is_prompting(live):
-            return _inactive_call()
+            return _inactive_call(invocation.tool_name)
 
         should_report = Emit.TOOL_CALLS in self.features.emit
         if should_report:
             await self._report_tool_call(room_tools, invocation, arguments)
             if not self._is_prompting(live):
-                return _inactive_call()
+                return _inactive_call(invocation.tool_name)
         if refusal := declined_turn_refusal(room_tools):
             return await self._fail_tool_call(
                 room_tools, invocation, refusal, report=should_report

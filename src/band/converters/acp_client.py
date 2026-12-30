@@ -58,7 +58,8 @@ class ACPClientHistoryConverter(HistoryConverter["ACPClientSessionState"]):
     """Extracts room-to-session resume candidates plus a replayable transcript.
 
     The candidates are the newest ``ACP_CLIENT_RESUME_RECORD`` per room, unless
-    a later record says that session was retired; the adapter validates each with the connected ACP agent before reusing it.
+    another record says that session was retired; the adapter validates each
+    with the connected ACP agent before reusing it.
 
     It also renders the room's text messages as replay lines (the adapter's
     fallback context when no persisted session can be restored); the adapter's

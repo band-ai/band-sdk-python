@@ -67,7 +67,8 @@ def select_allow_option_id(options: object) -> str | None:
 
 
 def allow_permission(option_id: str) -> dict[str, object]:
-    """An ACP ``RequestPermissionResponse`` selecting (granting) ``option_id``."""
+    """An ACP ``RequestPermissionResponse`` choosing ``option_id``, whether that
+    option allows or rejects the request."""
     return {"outcome": {"outcome": "selected", "optionId": option_id}}
 
 

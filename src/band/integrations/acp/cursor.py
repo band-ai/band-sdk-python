@@ -20,6 +20,11 @@ CURSOR_CLI_BINARY = "agent"
 CURSOR_TITLE_SEPARATOR = ": "
 
 
+def cancelled_request() -> dict[str, object]:
+    """The answer to a Cursor extension request nobody decided."""
+    return {"outcome": {"outcome": "cancelled"}}
+
+
 def room_command_words(content: str) -> list[str] | None:
     """Parse a room command with the handler's normalization."""
     words = strip_leading_mentions(content).strip().split()

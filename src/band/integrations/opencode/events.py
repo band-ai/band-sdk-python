@@ -162,6 +162,13 @@ def describe_error(error: OpencodeErrorInfo | None) -> str:
     return error.describe()
 
 
+class OpencodeRole(StrEnum):
+    """Who wrote an OpenCode message."""
+
+    USER = "user"
+    ASSISTANT = "assistant"
+
+
 class OpencodeMessageInfo(OpencodeModel):
     """The ``info`` half of a ``message.updated`` event."""
 
@@ -176,13 +183,17 @@ class OpencodeMessageInfo(OpencodeModel):
 
     _lenient_nested = field_validator("tokens", "error", mode="wrap")(_lenient)
 
+    @property
+    def compacts(self) -> bool:
+        """Whether this is OpenCode's own summary of the session, not an answer."""
+        return self.summary or self.agent == "compaction"
+
     def answers(self, prompt_id: str) -> bool:
         return (
-            self.role == "assistant"
+            self.role == OpencodeRole.ASSISTANT
             and bool(self.id)
             and self.parent_id == prompt_id
-            and not self.summary
-            and self.agent != "compaction"
+            and not self.compacts
         )
 
 
@@ -391,14 +402,14 @@ class SessionErrorEvent(OpencodeModel):
         return self.properties.session_id
 
     @property
-    def continues(self) -> bool:
-        """Whether the prompt can outlive this error.
+    def ends_prompt(self) -> bool:
+        """Whether the prompt is over.
 
         On an overflow OpenCode compacts the session and carries on with the
         same prompt; with automatic compaction off, an idle follows instead.
         """
         error = self.properties.error
-        return error is not None and error.name == CONTEXT_OVERFLOW_ERROR
+        return error is None or error.name != CONTEXT_OVERFLOW_ERROR
 
 
 class SessionIdleProps(OpencodeModel):
@@ -414,6 +425,10 @@ class SessionIdleEvent(OpencodeModel):
     @property
     def session_id(self) -> str | None:
         return self.properties.session_id
+
+    @property
+    def ends_prompt(self) -> bool:
+        return True
 
 
 class UnknownOpencodeEvent(OpencodeModel):

@@ -12,6 +12,7 @@ from acp.schema import LoadSessionResponse
 from mcp import ClientSession
 from mcp.types import CallToolResult
 
+from band.core.types import MessageType
 from band.integrations.mcp import BandMCPTransport
 from band.runtime.tools import BAND_MCP_SERVER_NAME, BandTool
 from tests.integrations.acp.acp_toolkit import (
@@ -135,3 +136,42 @@ class RememberingAgent(FakeACPAgent):
     ) -> LoadSessionResponse:
         self.load_urls.append(mcp_servers[-1].url)
         return await super().load_session(cwd, session_id, mcp_servers, **kwargs)
+
+
+async def finish_turn(
+    acp: AcpSession,
+    prompts: HeldPrompts,
+    content: str,
+    *,
+    tools: TranscriptTools | None = None,
+) -> None:
+    """Run one turn whose prompt the agent answers."""
+    async with prompted(acp, prompts, content, tools=tools) as turn:
+        await turn.finish()
+
+
+def room_history(count: int) -> list[dict[str, Any]]:
+    """``count`` stored messages, ``line-001`` first."""
+    return [
+        {
+            "id": f"stored-{index:03d}",
+            "content": f"line-{index:03d}",
+            "message_type": MessageType.TEXT,
+            "sender_id": "alice",
+            "sender_name": "Alice",
+            "sender_type": "User",
+            "inserted_at": f"2020-01-01T00:{index // 60:02d}:{index % 60:02d}Z",
+        }
+        for index in range(1, count + 1)
+    ]
+
+
+class LostRecordTools(TranscriptTools):
+    """Room tools that cannot post a resume record."""
+
+    async def send_event(
+        self, content: str, message_type: str, metadata: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        if message_type == MessageType.TASK:
+            raise ConnectionError("platform unreachable")
+        return await super().send_event(content, message_type, metadata)

@@ -9,10 +9,13 @@ from tests.integrations.acp.acp_toolkit.agent import Gate
 from tests.integrations.acp.roomownership.kit import (
     CANCELLED,
     HeldRecordTools,
+    answer,
     ask_mode,
     cursor,
     decisions,
     holds_prompt,
+    question_asked,
+    question_token,
 )
 from tests.toolkit.tasks import background
 
@@ -47,11 +50,11 @@ class TestCursorLateRequests:
             background(acp.send("work", tools=tools)) as sending,
         ):
             await tools.recording.received.wait()
-            answer = await ask_mode(agent, acp.session_id(DEFAULT_ROOM))
+            result = await ask_mode(agent, acp.session_id(DEFAULT_ROOM))
             tools.recording.release.set()
             await sending
 
-        assert answer == CANCELLED
+        assert result == CANCELLED
         assert decisions(tools.reply) == []
 
     async def test_a_question_whose_prompt_ends_before_it_is_posted_stays_unposted(
@@ -71,9 +74,31 @@ class TestCursorLateRequests:
                 prompting.release.set()
                 await tools.recording.received.wait()
                 addressing.release.set()
-                answer = await asking
+                result = await asking
             tools.recording.release.set()
             await sending
 
-        assert answer == CANCELLED
+        assert result == CANCELLED
         assert decisions(tools.reply) == []
+
+    async def test_an_answer_after_the_prompt_never_reaches_cursor(self) -> None:
+        """The question was posted while the prompt ran."""
+        agent, tools = FakeACPAgent(), HeldRecordTools()
+        prompting = holds_prompt(agent, 1)
+        async with (
+            cursor(agent) as acp,
+            background(acp.send("work", tools=tools)) as sending,
+        ):
+            await prompting.received.wait()
+            async with background(
+                ask_mode(agent, acp.session_id(DEFAULT_ROOM))
+            ) as asking:
+                await question_asked(tools.reply)
+                prompting.release.set()
+                await tools.recording.received.wait()
+                await acp.send(answer(question_token(tools.reply), "plan"))
+                result = await asking
+            tools.recording.release.set()
+            await sending
+
+        assert result == CANCELLED

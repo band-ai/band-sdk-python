@@ -457,6 +457,8 @@ class FakeOpencodeClient:
             serve_registrations if serve_registrations is not None else {}
         )
         self.created_sessions: list[dict[str, Any]] = []
+        # Published once a prompt was sent, before OpenCode announces it.
+        self.events_before_prompt: list[RawOpencodeEvent] = []
         self.prompt_calls: list[dict[str, Any]] = []
         self.permission_replies: list[dict[str, Any]] = []
         self.question_replies: list[dict[str, Any]] = []
@@ -520,6 +522,8 @@ class FakeOpencodeClient:
         )
         if self._prompt_exceptions:
             raise self._prompt_exceptions.pop(0)
+        while self.events_before_prompt:
+            await self._queue.put(self.events_before_prompt.pop(0))
         if message_id is not None:
             # OpenCode stores and announces the prompt before anything answers it.
             await self._queue.put(event_user_message_updated(session_id, message_id))

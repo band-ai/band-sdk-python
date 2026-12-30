@@ -6,7 +6,10 @@ from typing import Any
 
 import pytest
 
-from band.converters.acp_client import ACPClientHistoryConverter
+from band.converters.acp_client import (
+    ACPClientHistoryConverter,
+    ACPClientMetadataKey,
+)
 from band.core.types import MessageType
 from band.integrations.acp.types import CANCELLED_STOP
 from tests.integrations.acp.acp_toolkit import (
@@ -17,6 +20,7 @@ from tests.integrations.acp.acp_toolkit import (
     fake_agent_config,
 )
 from tests.integrations.acp.acp_toolkit.agent import END_TURN_STOP
+from tests.integrations.acp.toolownership.kit import LostRecordTools
 
 pytestmark = pytest.mark.timeout(60)
 
@@ -65,3 +69,23 @@ class TestRecordedRetirement:
 
         assert agent.session_load_requests == []
         assert "charlie" in agent.prompt_texts()[-1]
+
+    async def test_a_record_that_was_not_posted_is_posted_by_the_next_turn(
+        self,
+    ) -> None:
+        """The turn that failed to post it is cancelled too, and its session,
+        which nothing recorded, must not take the pending record's place."""
+        agent = FakeACPAgent(supports_session_load=True)
+        async with acp_adapter(agent, fake_agent_config()) as acp:
+            await acp.send("alpha")
+            agent.stops_with(CANCELLED_STOP)
+            await acp.send("bravo")
+            await acp.send("charlie", tools=LostRecordTools())
+            await acp.send("delta")
+
+            recorded = agent.prompts[0]["session_id"]
+            assert [
+                event["metadata"][ACPClientMetadataKey.RETIRED]
+                for event in acp.last_reply.events
+                if event["message_type"] == MessageType.TASK
+            ] == [recorded]

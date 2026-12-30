@@ -154,8 +154,8 @@ from band.runtime.custom_tools import (
 )
 from band.runtime.formatters import (
     SENDER_METADATA_INSTRUCTION,
+    build_participants_message,
     format_current_inputs,
-    messages_before,
 )
 from band.runtime.prompts import (
     COMMUNICATION_INSTRUCTIONS,
@@ -163,7 +163,7 @@ from band.runtime.prompts import (
     render_system_prompt,
     system_updates,
 )
-from band.runtime.sessionresume import SessionSeed
+from band.runtime.sessionresume import SessionSeed, fetch_transcript
 from band.runtime.tools import (
     BAND_MCP_SERVER_NAME,
     CHAT_ID_FIELD_NAME,
@@ -967,12 +967,16 @@ class ACPClientAdapter(
         session = self._live_room_session(room)
         await self._record_retirement(room, tools)
         replay: list[str] | None = None
-        if session.seed.replay_due:
-            replay = (
-                history.replay_messages
-                if is_session_bootstrap
-                else await self._fetch_replay(tools, room_id=room_id, messages=messages)
-            )
+        if session.seed.replay_due and is_session_bootstrap:
+            replay = history.replay_messages
+        elif session.seed.replay_due:
+            replay = await self._fetch_replay(tools, room_id=room_id, messages=messages)
+            # Answered without it, the room gets another fresh session next turn.
+            session.seed.carried = replay is not None
+            if participants_msg is None:
+                # The runtime sends the roster only when it changes, and may have
+                # sent it to the session this one replaces.
+                participants_msg = build_participants_message(tools.participants)
 
         prompt_text = self._build_prompt_text(
             room_id=room_id,
@@ -2308,17 +2312,17 @@ class ACPClientAdapter(
         room_id: str,
         messages: Sequence[PlatformMessage],
     ) -> list[str] | None:
-        """The room transcript for a session created off-bootstrap.
+        """The room transcript for a session created off-bootstrap, or ``None``
+        when it could not be read.
 
-        The runtime hands history to the adapter only on session bootstrap;
-        when a session is minted later (the previous runtime was torn down
-        mid-run), the transcript is re-fetched so the fresh session does not
-        start amnesiac. Entries from the turn's earliest input onward are
-        excluded: they are this turn and pending turns of their own.
+        The runtime hands history to the adapter only on session bootstrap, so
+        a session minted later (the room's process was torn down, or its last
+        prompt was cancelled) fetches its own. Entries from the turn's earliest
+        input onward are excluded: they are this turn and pending turns of
+        their own.
         """
         try:
-            context = await tools.fetch_room_context(room_id=room_id)
-            raw = messages_before(context.get("data") or [], messages)
+            raw = await fetch_transcript(tools, room_id=room_id, messages=messages)
         except Exception:
             logger.warning(
                 "Room %s: could not fetch history to re-seed the new ACP session",

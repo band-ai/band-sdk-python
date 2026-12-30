@@ -269,6 +269,30 @@ class TestReconnect:
             await first
         assert [message["content"] for message in tools.messages_sent] == ["resumed"]
 
+    async def test_a_prompt_repeated_after_an_overflow_is_recovered(
+        self, adapter: ObservedOpencodeAdapter, peer: OpencodePeer
+    ) -> None:
+        """OpenCode compacts an overflowed session, then repeats the prompt's
+        message under a new id with nothing to mark it."""
+        tools = room_tools()
+        async with background(adapter.on_event(turn(tools=tools))) as first:
+            async with peer.first_prompt:
+                compact, repeated = peer.prompt(), peer.prompt()
+                compact["info"]["id"] = "compact"
+                compact["parts"] = [
+                    {"type": "compaction", "auto": True, "overflow": True}
+                ]
+                repeated["info"]["id"] = "repeated"
+                peer.history = [
+                    peer.prompt(),
+                    compact,
+                    repeated,
+                    peer.reply("repeated", "answered"),
+                ]
+            await peer.events.disconnect().wait()
+            await first
+        assert tools.chat == ["answered"]
+
     async def test_new_user_blocks_recovery_of_their_reply(
         self, adapter: ObservedOpencodeAdapter, peer: OpencodePeer
     ) -> None:

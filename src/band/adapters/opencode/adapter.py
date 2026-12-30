@@ -68,6 +68,7 @@ from band.integrations.opencode import (
     OpencodeEvent,
     OpencodeMessageInfo,
     OpencodePart,
+    OpencodeRole,
     OpencodeSessionState,
     OpencodeToolState,
     OpencodeToolStatus,
@@ -89,11 +90,9 @@ from band.runtime.custom_tools import CustomToolDef, get_custom_tool_name
 from band.runtime.formatters import (
     SENDER_METADATA_INSTRUCTION,
     format_current_inputs,
-    format_history_for_llm,
-    messages_before,
 )
 from band.runtime.prompts import SYSTEM_UPDATE_PREFIX, render_system_prompt
-from band.runtime.sessionresume import SessionSeed
+from band.runtime.sessionresume import SessionSeed, fetch_transcript
 from band.runtime.tools import CHAT_ID_FIELD_NAME, selected_tool_definitions
 
 logger = logging.getLogger(__name__)
@@ -208,7 +207,7 @@ class TurnState:
     def ended_by(self, event: SessionIdleEvent | SessionErrorEvent) -> bool:
         """Whether ``event`` can report the end of this turn's own prompt."""
         if isinstance(event, SessionErrorEvent):
-            return self.submitted and not event.continues
+            return self.submitted and event.ends_prompt
         return self.submitted and (self.taken or self.missed_events)
 
     def owns_answer(self, info: OpencodeMessageInfo) -> bool:
@@ -295,12 +294,12 @@ class RoomState:
         """Record the message metadata relevant to the current turn."""
         if info is None:
             return
-        if info.role == "user" and info.id:
+        if info.role == OpencodeRole.USER and info.id:
             self._record_user_message(info.id)
         turn = self.turn
         if (
             turn is None
-            or info.role != "assistant"
+            or info.role != OpencodeRole.ASSISTANT
             or info.parent_id in self.finished_prompts
         ):
             return
@@ -308,7 +307,8 @@ class RoomState:
             turn.taken = True
             turn.answers.add(info.id)
         if info.id:
-            turn.assistant_message_ids.add(info.id)
+            if not info.compacts:
+                turn.assistant_message_ids.add(info.id)
             if emit_usage and info.tokens is not None:
                 usage = info.tokens.to_turn_usage()
                 if not usage.is_empty:
@@ -1105,9 +1105,18 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 # on a human can never be answered on this turn once the
                 # session has gone idle, and a later _begin_turn would make
                 # it unreachable from the input handler.
-                if (turn := room_state.turn) is not None and turn.ended_by(event):
+                if (turn := room_state.turn) is None:
+                    return
+                if turn.ended_by(event):
                     await turn.approvals.abandon()
                     self._resolve_turn(turn)
+                elif not turn.turn_future.done():
+                    logger.info(
+                        "Room %s: ignored an idle from before the running prompt "
+                        "(submitted=%s)",
+                        room_state.room_id,
+                        turn.submitted,
+                    )
 
     @staticmethod
     def _permission_tools(
@@ -1138,9 +1147,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
     ) -> None:
         """Record that the session's stopped or running prompt has ended."""
         session_id = event.session_id
-        if session_id is None or (
-            isinstance(event, SessionErrorEvent) and event.continues
-        ):
+        if session_id is None or not event.ends_prompt:
             return
         room_id = self._room_by_session.get(session_id)
         if room_id is None:
@@ -1363,8 +1370,9 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         if is_session_bootstrap:
             return history.replay_messages
         try:
-            context = await tools.fetch_room_context(room_id=room_state.room_id)
-            raw = messages_before(context.get("data") or [], messages)
+            raw = await fetch_transcript(
+                tools, room_id=room_state.room_id, messages=messages
+            )
         except Exception:
             logger.warning(
                 "Room %s: could not fetch history to seed the new OpenCode session",
@@ -1372,9 +1380,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 exc_info=True,
             )
             raise InputNotAccepted(RECOVERY_HISTORY_UNAVAILABLE) from None
-        return build_replay_messages(
-            format_history_for_llm(raw, participants=tools.participants)
-        )
+        return build_replay_messages(raw)
 
     async def _record_session(self, room_state: RoomState, turn: TurnState) -> None:
         """Post the room's resume record once per seeded session."""

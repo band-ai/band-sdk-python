@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from band.core.types import Emit
+from band.core.types import Emit, MessageType
 from band.testing import FakeAgentTools, events_of_type
 from tests.adapters.opencode.helpers import (
     ObservedOpencodeAdapter,
@@ -35,7 +35,10 @@ def completed_tool(message_id: str) -> RawOpencodeEvent:
 
 
 def reports(tools: FakeAgentTools) -> list[int]:
-    return [len(events_of_type(tools, kind)) for kind in ("tool_call", "tool_result")]
+    return [
+        len(events_of_type(tools, kind))
+        for kind in (MessageType.TOOL_CALL, MessageType.TOOL_RESULT)
+    ]
 
 
 class TestReconnectReports:
