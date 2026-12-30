@@ -160,14 +160,14 @@ class OmpTurnMixin(OmpAdapterContract):
         is_session_bootstrap: bool,
         room_id: str,
     ) -> None:
-        room = self._rooms.get(room_id)
-        if room is not None and room.retained.closing:
-            attempt = room.disposal
-            if attempt is None or not attempt.done():
-                raise asyncio.CancelledError
-            await self.on_cleanup(room_id)
-        room = self._room(room_id)
         async with self._updates[room_id].owing(contacts_msg):
+            room = self._rooms.get(room_id)
+            if room is not None and room.retained.closing:
+                attempt = room.disposal
+                if attempt is None or not attempt.done():
+                    raise asyncio.CancelledError
+                await self._close_room(room_id)
+            room = self._room(room_id)
             operation = room.retained.start_owned(
                 partial(
                     self._run_message,
@@ -288,7 +288,7 @@ class OmpTurnMixin(OmpAdapterContract):
             history,
             is_session_bootstrap,
             participants_msg,
-            self._updates[room_id].carry(),
+            room.updates.carry(),
         )
         turn = OmpTurn(tools)
         try:
@@ -358,7 +358,6 @@ class OmpTurnMixin(OmpAdapterContract):
     async def _finish_turn(self, room: OmpRoom, turn: OmpTurn) -> None:
         room_id, tools = room.room_id, turn.tools
         room.seed.confirm()
-        self._updates[room_id].settle()
         # A lost post-prompt state response must not outlive completion.
         try:
             async with asyncio.timeout(room.client.completion_timeout_s):
@@ -381,3 +380,5 @@ class OmpTurnMixin(OmpAdapterContract):
             session=room.session_file,
             details={OmpMetadataKey.SESSION_ID: room.session_id},
         )
+        # Any failure until here replaces the session that holds the updates.
+        room.updates.settle()

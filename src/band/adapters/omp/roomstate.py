@@ -12,7 +12,7 @@ from band.core.model_catalog import ModelSelection
 from band.core.retention import RetainedRoom
 from band.integrations.omp.process import OmpMcpServer
 from band.integrations.omp.rpc import OmpRpcClient
-from band.runtime.sessionresume import SessionSeed
+from band.runtime.sessionresume import OwedUpdates, SessionSeed
 
 OMP_SESSION_DIRECTORY = ".band-omp-sessions"
 
@@ -33,6 +33,7 @@ def _selection_after(
 @dataclass
 class OmpRoom:
     room_id: str
+    updates: OwedUpdates
     retained: RetainedRoom = field(init=False, repr=False)
     runtime: OmpRpcClient | None = None
     workspace: str = ""
@@ -44,7 +45,7 @@ class OmpRoom:
     operation: asyncio.Task[object] | None = field(default=None, repr=False)
     deadline: asyncio.Timeout | None = field(default=None, repr=False)
     disposal: asyncio.Task[None] | None = field(default=None, repr=False)
-    leaving: bool = False
+    clear_selection: bool = False
     session_id: str = ""
     session_file: str | None = None
     seed: SessionSeed = field(default_factory=SessionSeed)

@@ -34,6 +34,20 @@ class TestOwedUpdates:
         async with updates.owing("second"):
             assert updates.carry() == carried_next
 
+    async def test_a_refused_turn_hands_back_only_its_own_update(self) -> None:
+        updates = OwedUpdates()
+        with pytest.raises(RuntimeError):
+            async with updates.owing("failed"):
+                raise RuntimeError("provider failed")
+
+        with pytest.raises(InputNotAccepted):
+            async with updates.owing("refused"):
+                updates.carry()
+                raise InputNotAccepted("busy")
+
+        async with updates.owing("refused"):
+            assert updates.carry() == "failed\nrefused"
+
     async def test_a_completed_prompt_settles_only_what_it_carried(self) -> None:
         updates = OwedUpdates()
 

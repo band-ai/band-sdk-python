@@ -458,49 +458,49 @@ class CodexAdapter(ApprovalInterruptMixin, BatchInputAdapter[CodexSessionState])
         room_id: str,
     ) -> None:
         """Handle one turn over its original messages."""
-        await self._admit_turn(room_id, "Codex", tools)
-        room = self._room_client(room_id)
-        self._active_room.set(room_id)
-        # A local command is always a turn of its own (see is_control_message).
-        command = parse_command(messages[0].content) if len(messages) == 1 else None
+        async with self._room_client(room_id).updates.owing(contacts_msg):
+            await self._admit_turn(room_id, "Codex", tools)
+            room = self._room_client(room_id)
+            self._active_room.set(room_id)
+            # A local command is always a turn of its own (see is_control_message).
+            command = parse_command(messages[0].content) if len(messages) == 1 else None
 
-        release: asyncio.Future[None] = asyncio.get_running_loop().create_future()
-        owner_ready: asyncio.Future[TurnTask] = (
-            asyncio.get_running_loop().create_future()
-        )
-        owner = start_releasable_turn(
-            room.retained,
-            partial(
-                self._run_turn,
-                owner_ready=owner_ready,
-                room=room,
-                messages=messages,
+            release: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+            owner_ready: asyncio.Future[TurnTask] = (
+                asyncio.get_running_loop().create_future()
+            )
+            owner = start_releasable_turn(
+                room.retained,
+                partial(
+                    self._run_turn,
+                    owner_ready=owner_ready,
+                    room=room,
+                    messages=messages,
+                    tools=tools,
+                    history=history,
+                    participants_msg=participants_msg,
+                    is_session_bootstrap=is_session_bootstrap,
+                    command=command,
+                ),
                 tools=tools,
-                history=history,
-                participants_msg=participants_msg,
-                contacts_msg=contacts_msg,
-                is_session_bootstrap=is_session_bootstrap,
-                command=command,
-            ),
-            tools=tools,
-            room_id=room_id,
-        )
-        turn = owner.task
-        self._turn_release[room_id] = release
-        self._turn_tasks[room_id] = owner
-        owner_ready.set_result(owner)
-        turn.add_done_callback(lambda task: self._forget_turn(room_id, task))
-        try:
-            await asyncio.wait({release, turn}, return_when=asyncio.FIRST_COMPLETED)
-        except asyncio.CancelledError:
-            await self._cancel_turn(room_id)
-            raise
-        finally:
-            if self._turn_release.get(room_id) is release:
-                del self._turn_release[room_id]
-        if turn.done():
-            # No human was asked: the turn's outcome is the input handler's own.
-            await turn
+                room_id=room_id,
+            )
+            turn = owner.task
+            self._turn_release[room_id] = release
+            self._turn_tasks[room_id] = owner
+            owner_ready.set_result(owner)
+            turn.add_done_callback(lambda task: self._forget_turn(room_id, task))
+            try:
+                await asyncio.wait({release, turn}, return_when=asyncio.FIRST_COMPLETED)
+            except asyncio.CancelledError:
+                await self._cancel_turn(room_id)
+                raise
+            finally:
+                if self._turn_release.get(room_id) is release:
+                    del self._turn_release[room_id]
+            if turn.done():
+                # No human was asked: the turn's outcome is the input handler's own.
+                await turn
 
     async def _run_turn(
         self,
@@ -511,7 +511,6 @@ class CodexAdapter(ApprovalInterruptMixin, BatchInputAdapter[CodexSessionState])
         tools: AgentToolsProtocol,
         history: CodexSessionState,
         participants_msg: str | None,
-        contacts_msg: str | None,
         is_session_bootstrap: bool,
         command: tuple[CodexCommand, str] | None,
     ) -> None:
@@ -525,7 +524,6 @@ class CodexAdapter(ApprovalInterruptMixin, BatchInputAdapter[CodexSessionState])
                 ):
                     return
                 async with (
-                    room.updates.owing(contacts_msg),
                     room.retained.use(),
                     detached_turn(tools, room_id=room.room_id),
                 ):

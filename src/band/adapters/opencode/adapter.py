@@ -603,23 +603,23 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
     ) -> None:
         """Handle one turn over its original messages, in one OpenCode prompt."""
         room_state = await self._get_or_create_room_state(room_id)
-        # The room's previous turn may still be aborting its session; nothing
-        # of this turn is bound, and no prompt is sent, until that settles.
-        await self.backend_turns.require_admission(room_id, tools)
-
-        if self._client is None:
-            agent_id = getattr(tools, "agent_id", None)
-            self._mcp_server_name = self._agent_mcp_server_name(
-                agent_id or self.agent_name
-            )
-
-        if room_state.turn and room_state.turn.running:
-            raise InputNotAccepted(
-                "The room already has an active OpenCode turn",
-                ready=room_state.turn.watcher,
-            )
-
         async with room_state.updates.owing(contacts_msg):
+            # The room's previous turn may still be aborting its session; nothing
+            # of this turn is bound, and no prompt is sent, until that settles.
+            await self.backend_turns.require_admission(room_id, tools)
+
+            if self._client is None:
+                agent_id = getattr(tools, "agent_id", None)
+                self._mcp_server_name = self._agent_mcp_server_name(
+                    agent_id or self.agent_name
+                )
+
+            if room_state.turn and room_state.turn.running:
+                raise InputNotAccepted(
+                    "The room already has an active OpenCode turn",
+                    ready=room_state.turn.watcher,
+                )
+
             await self._prompt_room(
                 room_state,
                 messages,

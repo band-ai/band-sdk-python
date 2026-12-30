@@ -900,10 +900,6 @@ class ACPClientAdapter(
         room_id: str,
     ) -> None:
         room = self._room(room_id)
-        # Park on an in-flight cancel before the unconfirmed/unavailable check so
-        # a successor turn waits for the previous stop send the way settled does.
-        await self.backend_turns.settled(room_id)
-        await self.backend_turns.require_admission(room_id, tools)
 
         async def prompt_room() -> None:
             async with self._using_room(room, tools) as runtime:
@@ -918,6 +914,10 @@ class ACPClientAdapter(
                 )
 
         async with room.updates.owing(contacts_msg):
+            # Park on an in-flight cancel before the unconfirmed/unavailable check so
+            # a successor turn waits for the previous stop send the way settled does.
+            await self.backend_turns.settled(room_id)
+            await self.backend_turns.require_admission(room_id, tools)
             await room.retained.start_owned(prompt_room)
 
     async def _prompt_room(
@@ -1026,7 +1026,7 @@ class ACPClientAdapter(
                                 emitter.refused()
                             elif stop_reason != CANCELLED_STOP:
                                 session.seed.confirm()
-                                if session.seed.seeded:
+                                if not session.seed.replay_due:
                                     room.updates.settle()
                     except RequestError as error:
                         if is_session_busy(error):

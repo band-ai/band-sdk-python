@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 
+from pydantic import JsonValue
+
 from band.core.delivery import DeliveryFailedError
 from band.integrations.omp.wire import (
     OmpCommandName,
@@ -104,17 +106,9 @@ class CrashPromptRuntime(PendingRuntime):
         raise RuntimeError("provider crashed")
 
 
-class FirstPromptCrashes:
-    """Launch runtimes that share one prompt log; the first one's prompt fails."""
-
-    def __init__(self) -> None:
-        self.prompts: list[str] = []
-
-    def __call__(self, *_args: object, **_kwargs: object) -> PendingRuntime:
-        return LoggedRuntime(self.prompts)
-
-
 class LoggedRuntime(PendingRuntime):
+    """Answer each prompt, recording it in the log its launcher shares."""
+
     def __init__(self, prompts: list[str]) -> None:
         super().__init__()
         self.prompts = prompts
@@ -122,8 +116,49 @@ class LoggedRuntime(PendingRuntime):
 
     async def _write_prompt(self, _message: str) -> None:
         self.prompts.append(_message)
-        if len(self.prompts) == 1:
-            raise RuntimeError("provider crashed")
+
+
+class PromptCrashes(LoggedRuntime):
+    async def _write_prompt(self, _message: str) -> None:
+        await super()._write_prompt(_message)
+        raise RuntimeError("provider crashed")
+
+
+class PromptAndCloseCrash(PromptCrashes):
+    """The failed prompt's process also fails its first close."""
+
+    close_failed = False
+
+    async def close(self) -> None:
+        if not self.close_failed:
+            self.close_failed = True
+            raise RuntimeError("close failed")
+        await super().close()
+
+
+class StateReadCrashes(LoggedRuntime):
+    """The prompt completes, then the state read that follows it fails."""
+
+    async def request(
+        self, command: str, **_parameters: JsonValue
+    ) -> dict[str, JsonValue]:
+        if self.prompts and command == OmpCommandName.GET_STATE:
+            raise RuntimeError("state failed")
+        return await super().request(command, **_parameters)
+
+
+class PromptLog:
+    """Launch ``first``, then healthy runtimes, logging every prompt."""
+
+    def __init__(self) -> None:
+        self.first: type[LoggedRuntime] = PromptCrashes
+        self.prompts: list[str] = []
+        self._launched = False
+
+    def __call__(self, *_args: object, **_kwargs: object) -> LoggedRuntime:
+        runtime = LoggedRuntime if self._launched else self.first
+        self._launched = True
+        return runtime(self.prompts)
 
 
 class DeliveryCrashRuntime(PendingRuntime):

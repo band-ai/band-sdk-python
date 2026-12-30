@@ -76,8 +76,9 @@ class OwedUpdates:
     async def owing(self, latest: str | None) -> AsyncIterator[None]:
         """Owe ``latest`` from the start of its turn.
 
-        A refused turn's update is handed back: the runtime kept it and
-        delivers it again.
+        Enter before the turn first waits: the runtime also drops the update of
+        a turn stopped while it waits for admission. A refused turn's update is
+        handed back: the runtime kept it and delivers it again.
         """
         if latest:
             self._owed.append(latest)
@@ -95,7 +96,9 @@ class OwedUpdates:
 
     def settle(self) -> None:
         """Record that the prompt which carried the updates completed."""
-        del self._owed[: len(self._carried)]
+        for update in self._carried:
+            if update in self._owed:
+                self._owed.remove(update)
         self._carried = []
 
 

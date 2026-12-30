@@ -82,7 +82,7 @@ class OmpAdapter(
         self._locks: dict[str, asyncio.Lock] = {}
         self._mailbox = RoomMailbox()
         self._room_selections: dict[str, ModelSelection] = {}
-        # Kept off ``OmpRoom``, which a failed turn disposes.
+        # Outlives each ``OmpRoom``, which a failed turn disposes, until a leave.
         self._updates: defaultdict[str, OwedUpdates] = defaultdict(OwedUpdates)
         self._retention = RoomRetention(
             RoomRetentionConfig(transition_timeout_s=self.config.turn_timeout_s)

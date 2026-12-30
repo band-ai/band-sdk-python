@@ -567,10 +567,11 @@ class ClaudeSDKAdapter(
                 "ClaudeSDKAdapter session manager not initialized — was on_started() called?"
             )
 
-        await self._admit_turn(room_id, "Claude", tools)
-        session = self._session_manager.room(room_id)
+        updates = self._session_manager.room(room_id).updates
+        async with updates.owing(contacts_msg):
+            await self._admit_turn(room_id, "Claude", tools)
+            session = self._session_manager.room(room_id)
 
-        async with session.updates.owing(contacts_msg):
             prompt = self._compose_prompt(
                 messages, participants_msg, session.updates.carry(), room_id=room_id
             )

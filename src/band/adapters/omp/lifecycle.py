@@ -90,7 +90,7 @@ class OmpRoomLifecycleMixin(OmpAdapterContract):
     def _room(self, room_id: str) -> OmpRoom:
         room = self._rooms.get(room_id)
         if room is None:
-            room = OmpRoom(room_id)
+            room = OmpRoom(room_id, updates=self._updates[room_id])
             room.retained = self._retention.register(
                 room_id,
                 acquire=partial(self._acquire_room, room),
@@ -378,11 +378,10 @@ class OmpRoomLifecycleMixin(OmpAdapterContract):
                 logger.exception("OMP failed to close the room after a turn failure")
                 raise
 
-    def _finalize_leave(self, room: OmpRoom) -> None:
-        if room.leaving:
+    def _finalize_selection(self, room: OmpRoom) -> None:
+        if room.clear_selection:
             self._room_selections.pop(room.room_id, None)
-            self._updates.pop(room.room_id, None)
-            room.leaving = False
+            room.clear_selection = False
 
     async def _release_room(self, room: OmpRoom, cause: ReleaseCause) -> ReleaseOutcome:
         room.retiring = True
@@ -394,7 +393,7 @@ class OmpRoomLifecycleMixin(OmpAdapterContract):
                 room.room_id, partial(self._close_connection, room)
             )
         except BaseException:
-            room.leaving = False
+            room.clear_selection = False
             raise
 
     async def _close_connection(self, room: OmpRoom) -> ReleaseOutcome:
@@ -402,23 +401,28 @@ class OmpRoomLifecycleMixin(OmpAdapterContract):
             await room.client.close()
         room.resources.close()
         room.runtime = None
-        self._finalize_leave(room)
+        self._finalize_selection(room)
         return ReleaseOutcome.RELEASED
 
     async def _dispose_room(self, room: OmpRoom) -> None:
         await self._exclusive(room.room_id, partial(self._forget_room, room))
 
     async def _forget_room(self, room: OmpRoom) -> None:
-        self._finalize_leave(room)
+        self._finalize_selection(room)
         room.servers = {}
         self._workspaces.release(room.room_id)
         if self._rooms.get(room.room_id) is room:
             del self._rooms[room.room_id]
 
     async def on_cleanup(self, room_id: str) -> None:
+        self._updates.pop(room_id, None)
+        await self._close_room(room_id)
+
+    async def _close_room(self, room_id: str) -> None:
+        """Dispose the room without ending what outlives it for its next turn."""
         room = self._room(room_id)
         if not room.retiring:
-            room.leaving = True
+            room.clear_selection = True
         inside_job = self._mailbox.occupying(room_id)
         if inside_job and room.operation is not None:
             room.retained.begin_settlement(room.operation)
@@ -435,6 +439,7 @@ class OmpRoomLifecycleMixin(OmpAdapterContract):
 
     async def cleanup_all(self) -> None:
         results = await asyncio.gather(*self._cleanup_rooms(), return_exceptions=True)
+        self._updates.clear()
         failures = [result for result in results if isinstance(result, BaseException)]
         if not failures:
             return

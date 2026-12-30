@@ -326,8 +326,8 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
         # moment a decision opens, while the task keeps the room's reservation
         # and lease through the turn's actual end.
         room = self._room(room_id)
-        await self.backend_turns.require_admission(room_id, tools)
         async with room.updates.owing(contacts_msg):
+            await self.backend_turns.require_admission(room_id, tools)
             loop = asyncio.get_running_loop()
             release: asyncio.Future[None] = loop.create_future()
             turn = CursorTurn(

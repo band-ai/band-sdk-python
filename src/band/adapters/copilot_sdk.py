@@ -239,6 +239,7 @@ class RoomSession:
     def confirm_seed(self) -> None:
         """Record that a prompt of the live session completed."""
         self.seed.confirm()
+        # Settled even while the history is owed: this session is kept.
         self.updates.settle()
         self.resumable = self.live
 
