@@ -1093,7 +1093,8 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         else:
             # A start still to come shows itself; an abort now could precede it.
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(turn.reachable.wait(), _MISSED_START_SECONDS)
+                async with asyncio.timeout(_MISSED_START_SECONDS):
+                    await turn.reachable.wait()
             turn.reachable.set()
             # A stop whose budget ends now would swallow the resend.
             await self.backend_turns.settled(room_id)
@@ -1661,7 +1662,8 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
             turn.reachable.set()
         reason = "timed-out" if turn.reports_timeout else "stopped"
         try:
-            await asyncio.wait_for(turn.reachable.wait(), _START_WAIT_SECONDS)
+            async with asyncio.timeout(_START_WAIT_SECONDS):
+                await turn.reachable.wait()
         except TimeoutError:
             # It may be running unseen, as when the event stream is down.
             logger.info(

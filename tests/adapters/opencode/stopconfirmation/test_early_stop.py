@@ -33,7 +33,7 @@ from tests.adapters.opencode.stopconfirmation.startingserver import (
     deliver_once_admitted,
     stop_second_prompt,
 )
-from tests.adapters.waiting import until
+from tests.adapters.waiting import spin, until
 from tests.toolkit.tasks import background
 
 MakeAdapter = Callable[..., ObservedOpencodeAdapter]
@@ -145,7 +145,7 @@ class TestEarlyStop:
         await stop_second_prompt(adapter, client, stopped, at=stopped_at)
 
         await publish_events(client, event)
-        await publish_events(client)
+        await spin()
 
         assert adapter.backend_turns.blocker("room-1") is None
 
@@ -245,8 +245,7 @@ class TestEarlyStop:
         await stop_second_prompt(adapter, client, stopped, at=Start.SENT)
 
         client.submission.released.set()
-        await publish_events(client)
-        await publish_events(client)
+        await spin()
 
         assert adapter.backend_turns.blocker("room-1") is None
 
@@ -261,7 +260,7 @@ class TestEarlyStop:
         client.submission_error = httpx.ReadError("connection reset")
         await stop_second_prompt(adapter, client, stopped, at=Start.ACCEPTED)
 
-        await publish_events(client)
+        await spin()
         assert client.aborted_sessions == []
         await client.advance(Start.RUNNING)
         await deliver_once_admitted(adapter, followup)
@@ -296,7 +295,7 @@ class TestEarlyStop:
         await stop_second_prompt(adapter, client, stopped, at=connected_at)
 
         await publish_events(client, RECONNECTED)
-        await publish_events(client)
+        await spin()
         assert client.aborted_sessions == []
         await client.advance(Start.RUNNING)
         await deliver_once_admitted(adapter, followup)
@@ -394,7 +393,7 @@ class TestEarlyStop:
             client,
             event_message_updated(SESSION, "msg-1", parent_id=client.held_prompt_id),
         )
-        await publish_events(client)
+        await spin()
 
         assert not client.running
         assert adapter.backend_turns.blocker("room-1") is None
@@ -437,7 +436,7 @@ class TestEarlyStop:
             await adapter.watcher_started.wait()
             await adapter.on_interrupt("room-1", ControlMode.STOP)
             await adapter.backend_turns.drain()
-        await publish_events(client)
+        await spin()
 
         assert (len(client.prompt_calls), client.aborted_sessions) == (1, [SESSION])
         assert adapter.backend_turns.blocker("room-1") is None
