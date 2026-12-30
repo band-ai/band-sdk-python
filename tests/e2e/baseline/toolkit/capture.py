@@ -11,7 +11,7 @@ The surface is small — methods on ``ReplyCapture``:
   or raise ``TimeoutError`` at the deadline. Use directly for a custom condition.
 - ``wait_for_delivery`` — block until a recipient's delivery status for a message
   reaches one of the given ``DeliveryStatus`` values; the general delivery waiter.
-- ``wait_for_processed`` — the common barrier built on ``wait_for_delivery``:
+- ``wait_for_processed`` — the common completion barrier:
   block until a recipient has *processed* a given message. Use it before reading
   *durable* turn state (memory, tool calls, usage, events) — persisted by the time a
   message is processed.
@@ -49,6 +49,7 @@ from phoenix_channels_python_client import ClientError
 from band.client.streaming import (
     DeliveryStatus,
     MessageCreatedPayload,
+    RoomReadiness,
     WebSocketClient,
 )
 from band.core.types import MessageType, metadata_to_dict
@@ -129,6 +130,12 @@ class ReplyCapture:
         # on the real lifecycle, not just the final state.
         self._history: dict[tuple[str, str], list[DeliveryStatus]] = defaultdict(list)
         self._nudge = asyncio.Event()
+        self._last_gap: RoomReadiness | None = None
+
+    def _on_ready(self, room: RoomReadiness) -> None:
+        if room.after_gap:
+            self._last_gap = room
+            self._nudge.set()
 
     def _on_message(self, payload: MessageCreatedPayload) -> None:
         if payload.sender_type == "Agent" and payload.message_type == "text":
@@ -223,6 +230,20 @@ class ReplyCapture:
         )
         return f" (last error: {last_error})" if last_error else ""
 
+    async def _delivery_snapshot(
+        self, message_id: str, recipient_id: str
+    ) -> tuple[DeliveryStatus | None, str | None]:
+        if self._user_ops is None:
+            return None, "unavailable"
+        try:
+            async with asyncio.timeout(DELIVERY_SNAPSHOT_TIMEOUT_S):
+                statuses = await self.durable_delivery_statuses(
+                    [message_id], recipient_id
+                )
+            return statuses[message_id], None
+        except Exception as exc:  # noqa: BLE001 — a failed snapshot cannot establish completion
+            return None, type(exc).__name__
+
     async def _log_delivery_timeout(self, message_id: str, recipient_id: str) -> None:
         """Compare the observer with REST before teardown removes the evidence."""
         observed = self.delivery_status(message_id, recipient_id)
@@ -232,18 +253,7 @@ class ReplyCapture:
                 -DELIVERY_SNAPSHOT_HISTORY_LIMIT:
             ]
         ]
-        durable = None
-        error = "unavailable"
-        if self._user_ops is not None:
-            error = None
-            try:
-                async with asyncio.timeout(DELIVERY_SNAPSHOT_TIMEOUT_S):
-                    statuses = await self.durable_delivery_statuses(
-                        [message_id], recipient_id
-                    )
-                durable = statuses[message_id]
-            except Exception as exc:  # noqa: BLE001 — diagnostics cannot replace the timeout
-                error = type(exc).__name__
+        durable, error = await self._delivery_snapshot(message_id, recipient_id)
         logger.warning(
             "Delivery timeout snapshot room=%s message=%s recipient=%s "
             "websocket=%s history=%s rest=%s rest_error=%s",
@@ -315,7 +325,8 @@ class ReplyCapture:
     ) -> None:
         """Block until ``recipient_id`` has ``PROCESSED`` ``message_id``.
 
-        Driven by ``message_updated`` delivery-state events, not chat text — so
+        After a room rejoin, REST can confirm a missed PROCESSED update.
+        Otherwise driven by ``message_updated`` delivery-state events, so
         it is immune to how (or whether) the agent phrases a reply. Per-room FIFO
         means a processed barrier message proves every earlier message was
         processed too. This proves the *turn* finished and its durable state is
@@ -330,26 +341,7 @@ class ReplyCapture:
         On timeout the error reports the last status seen and any attempt error.
         """
 
-        def settled(_messages: list[MessageCreatedPayload]) -> bool:
-            return self.delivery_status(
-                message_id, recipient_id
-            ) is DeliveryStatus.PROCESSED or self._retries_exhausted(
-                message_id, recipient_id, retries=retries
-            )
-
-        try:
-            await self.wait_until(settled, deadline_s=deadline_s)
-        except TimeoutError:
-            last = self.delivery_status(message_id, recipient_id)
-            error = TimeoutError(
-                f"{recipient_id} did not process message {message_id} in room "
-                f"{self.room_id}; last delivery status: "
-                f"{last.value if last else 'none'}"
-                f"{self._delivery_error(message_id, recipient_id)}"
-            )
-            await self._log_delivery_timeout(message_id, recipient_id)
-            raise error from None
-        self._raise_if_failed(message_id, recipient_id, retries=retries)
+        await self._wait_for_turn(message_id, recipient_id, retries, deadline_s)
 
     async def wait_for_reply(
         self,
@@ -387,32 +379,60 @@ class ReplyCapture:
         def window() -> Replies:
             return self.messages.since(since).from_sender(recipient_id)
 
-        def ready(_messages: list[MessageCreatedPayload]) -> bool:
-            processed = (
-                self.delivery_status(message_id, recipient_id)
-                is DeliveryStatus.PROCESSED
-            )
-            return (processed and bool(window())) or self._retries_exhausted(
-                message_id, recipient_id, retries=retries
-            )
+        await self._wait_for_turn(
+            message_id, recipient_id, retries, deadline_s, reply=window
+        )
+        return window()
 
+    async def _wait_for_turn(
+        self,
+        message_id: str,
+        recipient_id: str,
+        retries: int,
+        deadline_s: float | None,
+        *,
+        reply: Callable[[], Replies] | None = None,
+    ) -> None:
+        """Reconcile once per room gap without changing observed frame history."""
+        checked_gap = None
+        processed = False
         try:
-            await self.wait_until(ready, deadline_s=deadline_s)
+            async with asyncio.timeout(
+                self.deadline_s if deadline_s is None else deadline_s
+            ):
+                while True:
+                    self._nudge.clear()
+                    self._raise_if_failed(message_id, recipient_id, retries=retries)
+                    processed = (
+                        processed
+                        or self.delivery_status(message_id, recipient_id)
+                        is DeliveryStatus.PROCESSED
+                    )
+                    if processed:
+                        if reply is None or reply():
+                            return
+                    elif self._last_gap is not checked_gap:
+                        checked_gap = self._last_gap
+                        durable, _ = await self._delivery_snapshot(
+                            message_id, recipient_id
+                        )
+                        processed = durable is DeliveryStatus.PROCESSED
+                        continue
+                    await self._nudge.wait()
         except TimeoutError:
-            status = self.delivery_status(message_id, recipient_id)
-            if status == DeliveryStatus.PROCESSED:
+            if processed:
                 raise TimeoutError(
                     f"{recipient_id} processed message {message_id} in room "
                     f"{self.room_id} but captured no reply from it"
                 ) from None
+            status = self.delivery_status(message_id, recipient_id)
+            await self._log_delivery_timeout(message_id, recipient_id)
             raise TimeoutError(
                 f"{recipient_id} did not process message {message_id} in room "
                 f"{self.room_id}; last delivery status: "
                 f"{status.value if status else 'none'}"
                 f"{self._delivery_error(message_id, recipient_id)}"
             ) from None
-        self._raise_if_failed(message_id, recipient_id, retries=retries)
-        return window()
 
     def _retries_exhausted(
         self, message_id: str, recipient_id: str, *, retries: int
@@ -700,7 +720,9 @@ async def reply_capture(
     async def updated_handler(payload: MessageCreatedPayload) -> None:
         capture._on_message_updated(payload)
 
-    await ws.join_chat_room_channel(room_id, handler, updated_handler)
+    await ws.join_chat_room_channel(
+        room_id, handler, updated_handler, on_ready=capture._on_ready
+    )
     try:
         yield capture
     finally:

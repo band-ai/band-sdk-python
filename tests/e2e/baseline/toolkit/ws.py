@@ -18,6 +18,7 @@ from contextlib import asynccontextmanager
 from typing import Self
 
 from band.client.streaming import MessageCreatedPayload, WebSocketClient
+from band.client.streaming.readiness import RoomReadyCallback
 from tests.e2e.baseline.settings import BaselineSettings
 
 logger = logging.getLogger(__name__)
@@ -76,9 +77,11 @@ class TrackingWebSocketClient:
         on_message_created: Callable[[MessageCreatedPayload], Awaitable[None]],
         on_message_updated: Callable[[MessageCreatedPayload], Awaitable[None]]
         | None = None,
+        *,
+        on_ready: RoomReadyCallback | None = None,
     ) -> object:
         result = await self._ws.join_chat_room_channel(
-            chat_room_id, on_message_created, on_message_updated
+            chat_room_id, on_message_created, on_message_updated, on_ready=on_ready
         )
         self._joined_rooms.add(chat_room_id)
         return result
