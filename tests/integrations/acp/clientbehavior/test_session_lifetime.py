@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from band.core.exceptions import InputNotAccepted
+from band.runtime.tools import BandTool
 from tests.integrations.acp.acp_toolkit import (
     FakeACPAgent,
     acp_adapter,
@@ -17,7 +18,6 @@ from tests.integrations.acp.clientbehavior.kit import (
 from tests.mcpbackends import backends_created_by
 from tests.mcpclient import (
     crash_backend,
-    endpoint_path,
 )
 
 
@@ -86,14 +86,17 @@ class TestSessionLifetime:
         assert urlsplit(live_url).port != urlsplit(crashed_url).port
 
     @pytest.mark.asyncio
-    async def test_reloaded_session_gets_its_rooms_band_mcp_endpoint(
+    async def test_a_reloaded_session_keeps_one_working_band_mcp_endpoint(
         self,
     ) -> None:
         agent = (
             FakeACPAgent(supports_session_load=True)
             .knows_session("persisted")
-            .will_say("ok")
-            .will_say("still here")
+            .will_call_mcp_tool(
+                "tc-1",
+                BandTool.SEND_MESSAGE,
+                arguments={"content": "still here", "mentions": ["@alice"]},
+            )
         )
 
         async with acp_adapter(
@@ -104,14 +107,12 @@ class TestSessionLifetime:
                 bootstrap=True,
                 history=rehydration_history(session="persisted"),
             )
-            await session.send("again")
+            reply = await session.send("again")
 
             assert session.session_id("room-1") == "persisted"
 
+        assert reply.texts == ["still here"]
         assert agent.session_load_requests == ["persisted"]
-        assert urlsplit(band_mcp_url(agent, "persisted")).path == endpoint_path(
-            room_id="room-1"
-        )
 
     @pytest.mark.asyncio
     async def test_a_bootstrap_after_a_crash_never_restores_the_retired_session(

@@ -19,6 +19,7 @@ from band.integrations.copilot_sdk import (
 )
 from tests.adapters.copilot_sdk.fakes import (
     FakeCopilotClient,
+    FakeCopilotSession,
     ToolSchemaFakeTools,
     is_fresh_session_id,
     make_started_adapter,
@@ -86,19 +87,20 @@ class TestSessionConfiguration:
         async def ask_operator(request, context):
             return {"answer": "beta", "wasFreeform": False}
 
-        client = FakeCopilotClient()
-        adapter = await make_started_adapter(client, ask_user=ask_operator)
-        tools = ToolSchemaFakeTools()
+        answers = []
 
-        await run_message(adapter, tools)
+        async def ask(session: FakeCopilotSession) -> None:
+            handler = session.kwargs["on_user_input_request"]
+            assert not inspect.iscoroutinefunction(handler)
+            answers.append(await handler({"question": "Pick"}, {"session_id": "room"}))
+
+        client = FakeCopilotClient(turn_events=[ask])
+        adapter = await make_started_adapter(client, ask_user=ask_operator)
+
+        await run_message(adapter, ToolSchemaFakeTools())
 
         kwargs = client.sessions[0].kwargs
-        handler = kwargs["on_user_input_request"]
-        assert not inspect.iscoroutinefunction(handler)
-        assert await handler({"question": "Pick"}, {"session_id": "room"}) == {
-            "answer": "beta",
-            "wasFreeform": False,
-        }
+        assert answers == [{"answer": "beta", "wasFreeform": False}]
         # ask_user must be allowlisted alongside the bridged Band tools,
         # or the built-in tool stays filtered out and the handler is dead.
         assert "ask_user" in kwargs["available_tools"]

@@ -511,7 +511,9 @@ class BackendTurns(Generic[H]):
         try:
             yield
         except asyncio.CancelledError:
-            self.cancel(room_id)
+            # A confirmed stop may already have let a successor register.
+            if self._turns.get(room_id) is turn:
+                self.cancel(room_id)
             raise
         finally:
             if self._turns.get(room_id) is turn:
@@ -770,6 +772,14 @@ class BackendTurns(Generic[H]):
         """Return the running turn's handle until stopping is requested."""
         turn = self._turns.get(room_id)
         return None if turn is None or turn.stop_requested else turn.handle
+
+    def is_active(self, room_id: str, expected: H | None) -> bool:
+        """Whether ``expected`` is the room's running turn, with no stop asked.
+
+        Only the caller can establish ``expected``: capture it when the work
+        is bound, never from the same lookup this compares it with.
+        """
+        return expected is not None and self.active_handle(room_id) is expected
 
     async def settled(self, room_id: str, *, timeout: float | None = None) -> None:
         """Wait until the room's backend stop has been sent or timed out, or

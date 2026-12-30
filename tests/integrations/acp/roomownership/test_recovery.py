@@ -32,6 +32,7 @@ from tests.integrations.acp.roomownership.kit import (
     models,
     recover,
 )
+from tests.mcpclient import advertised_session
 from tests.toolkit.tasks import background
 
 PERSISTED_SESSION = "persisted"
@@ -195,12 +196,22 @@ class TestRecovery:
             assert session.runtime() is successor and not successor.closed
 
     @pytest.mark.asyncio
-    async def test_tools_are_bound_before_the_recovered_session_restores(
+    async def test_a_tool_called_while_the_session_restores_reaches_no_turn(
         self,
     ) -> None:
-        """A Band tool the agent calls while restoring is served with the
-        restoring turn's tools, not the failed turn's."""
-        reply = "restored"
+        """No prompt owns the session yet, so the call is refused rather than
+        served with the failed turn's tools; the restoring turn's own call works."""
+        served: list[bool] = []
+
+        async def send(agent: FakeACPAgent, session_id: str, content: str) -> None:
+            async with advertised_session(
+                agent.mcp_server(session_id, BAND_MCP_SERVER_NAME)
+            ) as client:
+                result = await client.call_tool(
+                    BandTool.SEND_MESSAGE,
+                    {"content": content, "mentions": ["@peer-1"]},
+                )
+            served.append(not result.isError)
 
         class RestoringAgent(FakeACPAgent):
             async def load_session(
@@ -213,12 +224,7 @@ class TestRecovery:
                 loaded = await super().load_session(
                     cwd, session_id, mcp_servers, **kwargs
                 )
-                await self.call_mcp_tool(
-                    session_id=session_id,
-                    server=BAND_MCP_SERVER_NAME,
-                    tool_name=BandTool.SEND_MESSAGE,
-                    arguments={"content": reply, "mentions": ["@peer-1"]},
-                )
+                await send(self, session_id, "while restoring")
                 return loaded
 
         agent = RestoringAgent(supports_session_load=True)
@@ -233,7 +239,12 @@ class TestRecovery:
             failed = session.last_reply
             agent.knows_session(session.session_id(DEFAULT_ROOM))
 
+            @agent.on_prompt
+            async def reply(peer: FakeACPAgent, session_id: str) -> None:
+                await send(peer, session_id, "restored")
+
             restoring = await session.send("again")
 
-        assert restoring.texts == [reply]
-        assert reply not in failed.texts
+        assert served == [False, True]
+        assert restoring.texts == ["restored"]
+        assert failed.texts == []

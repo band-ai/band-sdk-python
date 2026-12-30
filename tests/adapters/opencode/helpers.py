@@ -76,6 +76,24 @@ def message_from(sender: tuple[str, str], content: str) -> PlatformMessage:
     )
 
 
+#: Stands for the id of the prompt a scripted event is queued for, which the
+#: adapter mints when it sends that prompt.
+THIS_PROMPT = "<this prompt>"
+
+
+def answering_prompt(event: ServerStep, prompt_id: str | None) -> ServerStep:
+    """``event`` with ``THIS_PROMPT`` replaced by ``prompt_id``."""
+    if callable(event) or event.get("type") != "message.updated":
+        return event
+    info = event["properties"]["info"]
+    if not isinstance(info, dict) or info.get("parentID") != THIS_PROMPT:
+        return event
+    return {
+        **event,
+        "properties": {"info": {**info, "parentID": prompt_id}},
+    }
+
+
 def event_message_updated(
     session_id: str,
     message_id: str,
@@ -474,7 +492,7 @@ class FakeOpencodeClient:
             raise self._prompt_exceptions.pop(0)
         if self._prompt_event_sequences:
             for event in self._prompt_event_sequences.pop(0):
-                await self._queue.put(event)
+                await self._queue.put(answering_prompt(event, message_id))
 
     async def reply_permission(
         self, permission_id: str, *, reply: ApprovalReply, message: str | None = None
@@ -574,6 +592,21 @@ async def handle_control(adapter: OpencodeAdapter, message: PlatformMessage) -> 
     return await adapter.try_handle_control(
         message, tools_protocol(FakeAgentTools(participants=ROOM_MEMBERS))
     )
+
+
+async def reopened_by_idle(
+    adapter: OpencodeAdapter,
+    client: FakeOpencodeClient,
+    *,
+    session_id: str = "sess-1",
+    room_id: str = "room-1",
+) -> None:
+    """End the room's unconfirmed stop as OpenCode does, with an idle."""
+    await adapter.backend_turns.drain()
+    ready = adapter.backend_turns.blocker(room_id)
+    assert ready is not None, f"{room_id} is not waiting for its session to stop"
+    await client.push_event(event_session_idle(session_id))
+    await ready
 
 
 class HeldPermissionReplyClient(FakeOpencodeClient):

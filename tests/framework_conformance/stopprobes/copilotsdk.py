@@ -146,8 +146,8 @@ async def next_message_waits_for_the_aborted_idle() -> list[str]:
 
 
 async def late_tool_call_during_held_abort() -> list[str]:
-    """A tool call from the stopped turn that lands while its abort is pending
-    is answered on that turn's tools, not on the replacement turn's."""
+    """A tool call that lands while the stopped turn's abort is pending is
+    refused: it runs for neither that turn nor its replacement."""
     from copilot import (  # noqa: PLC0415 -- copilot extra, absent from some lane venvs
         ToolInvocation,
     )
@@ -158,7 +158,7 @@ async def late_tool_call_during_held_abort() -> list[str]:
     with pytest.raises(InputNotAccepted) as pending:
         await adapter.on_event(turn_input(replacement))
     assert pending.value.ready is not None
-    await session.find_tool(BandTool.SEND_MESSAGE).handler(
+    late = await session.find_tool(BandTool.SEND_MESSAGE).handler(
         ToolInvocation(
             tool_call_id="late-call",
             tool_name=BandTool.SEND_MESSAGE,
@@ -169,6 +169,7 @@ async def late_tool_call_during_held_abort() -> list[str]:
     await pending.value.ready
     await adapter.on_event(turn_input(replacement))
     return [
+        f"late call: {late.result_type}",
         *(
             f"stopped turn's tools got {call['tool_name']}"
             for call in stopped.tool_calls
@@ -247,7 +248,7 @@ CASES: dict[str, StopCase] = {
     ),
     "late-tool-call-during-held-abort": StopCase(
         run=late_tool_call_during_held_abort,
-        expected=[f"stopped turn's tools got {BandTool.SEND_MESSAGE}"],
+        expected=["late call: failure"],
     ),
     "cleanup-waits-for-the-abort": StopCase(
         run=cleanup_waits_for_the_abort,

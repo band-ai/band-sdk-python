@@ -741,6 +741,10 @@ class FakeACPAgent:
         self.permission_responses.append(resp)
         return resp
 
+    async def elicit(self, session_id: str, message: str, mode: Any) -> Any:
+        """Ask the client to fill in a form, as OMP does for an approval."""
+        return await self._conn_for(session_id).create_elicitation(message, mode)
+
     def mcp_server(self, session_id: str, server: str) -> Any:
         """The MCP server config named ``server`` advertised for this session."""
         return advertised_server(self._mcp_servers_by_session[session_id], server)

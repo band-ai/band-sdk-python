@@ -434,10 +434,15 @@ class AgentTools(AgentToolsProtocol):
             raise asyncio.CancelledError() from error
         raise error
 
+    @property
+    def _may_act(self) -> bool:
+        """Whether the turn and resource these tools captured may still act."""
+        return (self._scope is None or self._scope.authoritative) and (
+            self._resource is None or self._resource.authoritative
+        )
+
     def _check_post_scope(self) -> None:
-        if (self._scope is not None and not self._scope.authoritative) or (
-            self._resource is not None and not self._resource.authoritative
-        ):
+        if not self._may_act:
             raise asyncio.CancelledError
 
     # --- Tool methods ---

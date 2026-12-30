@@ -23,8 +23,9 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from collections.abc import Mapping
 from pathlib import Path, PureWindowsPath
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from pydantic import Field, field_validator
 from typing_extensions import Unpack
@@ -43,6 +44,7 @@ from band.integrations.acp.collecting import ACPCollectingClient
 from band.integrations.acp.permissions import (
     ALLOW_ONCE_KIND,
     REJECT_ONCE_KIND,
+    allow_permission,
     option_id_of_kind,
 )
 from band.integrations.acp.session_config import SessionConfigResolver
@@ -165,6 +167,13 @@ class AntigravityACPAdapter(ACPClientAdapter[AntigravityACPAdapterConfig]):
 
     def _permission_is_manual(self) -> bool:
         return self._resolve_permission != self._resolve_antigravity_permission
+
+    def _refused_permission(self, request: Mapping[str, Any]) -> dict[str, object]:
+        """Prefer Antigravity's own reject option over a bare cancellation."""
+        option_id = option_id_of_kind(request.get("options"), REJECT_ONCE_KIND)
+        if option_id is None:
+            return super()._refused_permission(request)
+        return allow_permission(option_id)
 
     def _credential_env(self) -> dict[str, str]:
         key = self.config.gemini_api_key

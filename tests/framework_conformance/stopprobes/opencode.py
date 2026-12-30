@@ -55,6 +55,7 @@ TIMEOUT_REPORTED = "timeout reported"
 # running would post it as the turn's fallback reply.
 LATE_TEXT = "text from the stopped turn"
 LATE_CALL = "call from the stopped turn"
+LATE_CALL_REFUSED = "late call refused"
 
 
 class JournalingOpencodeClient(FakeOpencodeClient):
@@ -218,8 +219,8 @@ async def next_message_waits_for_the_abort() -> list[str]:
 
 
 async def late_mcp_call_during_held_abort() -> list[str]:
-    """A tool call from the stopped turn that lands while its abort is pending
-    posts on that turn's tools, not on the replacement turn's."""
+    """A tool call that lands while the stopped turn's abort is pending is
+    refused: it posts for neither that turn nor its replacement."""
     with backends_created_by() as starts:
         client = HoldingAbortClient(prompt_event_sequences=[[], []])
         async with started(client) as adapter:
@@ -227,12 +228,13 @@ async def late_mcp_call_during_held_abort() -> list[str]:
             await stop_holding_abort(adapter, client, stopped)
             with pytest.raises(InputNotAccepted):
                 await deliver(adapter, replacement)
-            await BandMCPCalls(starts).band_tool_call(
+            late = await BandMCPCalls(starts).call(
                 BandTool.SEND_MESSAGE,
                 {"content": LATE_CALL, "mentions": ["@alice"]},
                 room_id=ROOM_ID,
-            )()
+            )
             landed = [
+                *([LATE_CALL_REFUSED] if late.isError else []),
                 *(
                     f"stopped turn's tools got {m['content']}"
                     for m in stopped.messages_sent
@@ -360,7 +362,7 @@ CASES: dict[str, StopCase] = {
     ),
     "late-mcp-call-during-held-abort": StopCase(
         run=late_mcp_call_during_held_abort,
-        expected=[f"stopped turn's tools got {LATE_CALL}"],
+        expected=[LATE_CALL_REFUSED],
     ),
     "cleanup-waits-for-the-abort": StopCase(
         run=cleanup_waits_for_the_abort,

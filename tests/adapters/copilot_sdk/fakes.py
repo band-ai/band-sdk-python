@@ -242,7 +242,7 @@ class FakeCopilotSession:
         self.kwargs = kwargs
         self.resumed = resumed
         self.reply_content = reply_content
-        self.turn_events = turn_events or []
+        self.turn_events = [] if turn_events is None else turn_events
         self.send_error: Exception | None = None
         self.prompts: list[str] = []
         self.handlers: list[Any] = []
@@ -515,3 +515,27 @@ async def call_tool(
             agent_id=agent_id,
         )
     )
+
+
+async def call_during_turn(
+    adapter: CopilotSDKAdapter,
+    client: FakeCopilotClient,
+    tools: FakeAgentTools,
+    invocation: ToolInvocation,
+    *,
+    is_session_bootstrap: bool = True,
+) -> ToolResult:
+    """Run one turn whose model makes ``invocation``, and return its result."""
+    results: list[ToolResult] = []
+
+    async def call(session: FakeCopilotSession) -> None:
+        handler = session.find_tool(invocation.tool_name).handler
+        results.append(await handler(invocation))
+
+    client.turn_events.append(call)
+    try:
+        await run_message(adapter, tools, is_session_bootstrap=is_session_bootstrap)
+    finally:
+        client.turn_events.remove(call)
+    [result] = results
+    return result

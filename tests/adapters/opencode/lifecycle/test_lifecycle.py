@@ -115,7 +115,6 @@ class TestLifecycle:
         )
         tools = FakeAgentTools(participants=ROOM_MEMBERS)
         room_state = await adapter._get_or_create_room_state("room-1")
-        room_state.tools = tools_protocol(tools)
 
         first_turn = adapter._begin_turn(
             room_state,
