@@ -81,6 +81,11 @@ def resolve_room_workspace(
     return create_room_workspace_resolver(default_workspace_root())(room_id)
 
 
+def named_workspace_root(root: str | Path) -> Path:
+    """Where room folders go when the caller names ``root``."""
+    return Path(root).expanduser().resolve()
+
+
 def default_workspace_root() -> Path:
     """Where room folders go when the caller names no root.
 
@@ -147,7 +152,7 @@ def workspace_resolver_for(
 
 def create_room_workspace_resolver(root: str | Path) -> WorkspaceResolver:
     """Build a resolver that creates an isolated child workspace per room."""
-    workspace_root = Path(root).expanduser().resolve()
+    workspace_root = named_workspace_root(root)
 
     def workspace_for_room(room_id: str) -> str:
         workspace = (workspace_root / room_id).resolve()

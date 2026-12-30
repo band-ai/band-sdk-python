@@ -55,8 +55,8 @@ case "$(uname -s)" in
     fi
     # ACP runs node directly, as the launcher would: through cmd.exe and
     # PowerShell, stopping the adapter ends only cmd.exe, and the surviving
-    # node.exe keeps its working directory locked. A custom command trusts its
-    # own workspaces, so --trust is spelled here.
+    # node.exe keeps its working directory locked. The adapter adds
+    # --trust only to its default command, so this one spells it.
     if [[ -n "${GITHUB_ENV:-}" ]]; then
       runtime="$(cygpath -w "$package_dir")"
       printf 'CURSOR_COMMAND=%s\\node.exe %s\\index.js --trust acp\n' "$runtime" "$runtime" >> "$GITHUB_ENV"

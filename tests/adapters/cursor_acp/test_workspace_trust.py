@@ -41,7 +41,7 @@ class TestWorkspaceTrust:
     async def test_a_room_folder_under_cwd_is_trusted(self, tmp_path: Path) -> None:
         launch = await launch_for(rooted_at(tmp_path), ROOM)
 
-        assert (launch.command, launch.cwd) == (TRUSTING_COMMAND, str(tmp_path / ROOM))
+        assert launch.command == TRUSTING_COMMAND
 
     async def test_a_default_room_folder_is_trusted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -51,6 +51,21 @@ class TestWorkspaceTrust:
         launch = await launch_for(CursorACPAdapter(), ROOM)
 
         assert launch.command == TRUSTING_COMMAND
+
+    async def test_a_room_folder_under_a_home_relative_cwd_is_trusted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
+
+        launch = await launch_for(
+            CursorACPAdapter(CursorACPAdapterConfig(cwd="~/rooms")), ROOM
+        )
+
+        assert (launch.command, launch.cwd) == (
+            TRUSTING_COMMAND,
+            str(tmp_path / "rooms" / ROOM),
+        )
 
     async def test_a_relative_cwd_stays_trusted_after_the_host_changes_directory(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -77,15 +92,17 @@ class TestWorkspaceTrust:
 
         assert launch.command == TRUSTING_COMMAND
 
-    async def test_a_folder_the_caller_chose_is_not_trusted(
-        self, tmp_path: Path
+    async def test_a_folder_the_caller_chose_is_not_trusted_even_where_the_default_goes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        launch = await launch_for(cursor_in(tmp_path), ROOM)
+        monkeypatch.chdir(tmp_path)
+
+        launch = await launch_for(cursor_in(tmp_path / ".band-workspaces"), ROOM)
 
         assert launch.command == DEFAULT_CURSOR_ACP_COMMAND
 
     async def test_a_room_folder_linked_to_another_directory_is_not_trusted(
-        self, tmp_path: Path
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         link(tmp_path / ROOM, tmp_path / "repository")
 
@@ -95,6 +112,7 @@ class TestWorkspaceTrust:
             DEFAULT_CURSOR_ACP_COMMAND,
             str(tmp_path / "repository"),
         )
+        assert f"Room {ROOM}: starting Cursor without --trust" in caplog.text
 
     async def test_a_room_folder_replaced_by_a_link_is_no_longer_trusted(
         self, tmp_path: Path

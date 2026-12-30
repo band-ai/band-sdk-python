@@ -78,7 +78,11 @@ from band.runtime.decisions import (
     Timeout,
 )
 from band.runtime.tools.registry import BAND_MCP_SERVER_NAME
-from band.workspaces import WorkspaceResolver, default_workspace_root
+from band.workspaces import (
+    WorkspaceResolver,
+    default_workspace_root,
+    named_workspace_root,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -272,7 +276,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
             workspace_for_room is None and config.uses_default_command
         )
         self._cwd_root = (
-            None if config.cwd is None else Path(config.cwd).expanduser().resolve()
+            None if config.cwd is None else named_workspace_root(config.cwd)
         )
         # Each room's one accepted turn, from acceptance until it actually
         # ends; independent rooms prompt concurrently.
@@ -300,12 +304,16 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
 
     def _spawn_command(self, workspace: str | None) -> list[str]:
         command = super()._spawn_command(workspace)
-        if (
-            self._trusts_kept_folders
-            and workspace is not None
-            and self._keeps_folder(workspace)
-        ):
-            command.append(CURSOR_TRUST_WORKSPACE_FLAG)
+        if workspace is None or not self._trusts_kept_folders:
+            return command
+        if self._keeps_folder(workspace):
+            return [*command, CURSOR_TRUST_WORKSPACE_FLAG]
+        logger.warning(
+            "Room %s: starting Cursor without %s, because its workspace is not "
+            "the folder this adapter keeps for it",
+            self._workspaces.owner(workspace),
+            CURSOR_TRUST_WORKSPACE_FLAG,
+        )
         return command
 
     def _keeps_folder(self, workspace: str) -> bool:

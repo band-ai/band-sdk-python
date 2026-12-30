@@ -142,7 +142,6 @@ async def main() -> None:
     settings = Settings()
     cwd = settings.acp_agent_cwd
 
-    # A command set here runs as given, so it must include `--trust` itself.
     command = settings.cursor_command.split()
     adapter = CursorACPAdapter(
         CursorACPAdapterConfig(
