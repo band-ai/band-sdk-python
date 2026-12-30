@@ -384,6 +384,15 @@ class ReplyCapture:
         )
         return window()
 
+    async def _reconcile_delivery(self, message_id: str, recipient_id: str) -> bool:
+        durable, error = await self._delivery_snapshot(message_id, recipient_id)
+        if error:
+            logger.warning(
+                "Delivery reconciliation unavailable after room rejoin (%s)", error
+            )
+        self._nudge.set()
+        return durable is DeliveryStatus.PROCESSED
+
     async def _wait_for_turn(
         self,
         message_id: str,
@@ -396,15 +405,7 @@ class ReplyCapture:
         """Reconcile once per room gap without changing observed frame history."""
         checked_gap = None
         processed = False
-        snapshot: asyncio.Task[None] | None = None
-
-        async def reconcile() -> None:
-            nonlocal processed
-            durable, _ = await self._delivery_snapshot(message_id, recipient_id)
-            if durable is DeliveryStatus.PROCESSED:
-                processed = True
-            self._nudge.set()
-
+        snapshot: asyncio.Task[bool] | None = None
         try:
             async with (
                 asyncio.timeout(self.deadline_s if deadline_s is None else deadline_s),
@@ -414,6 +415,9 @@ class ReplyCapture:
                     message_id, recipient_id, retries=retries
                 ):
                     self._nudge.clear()
+                    if snapshot is not None and snapshot.done():
+                        processed = processed or snapshot.result()
+                        snapshot = None
                     if (
                         self.delivery_status(message_id, recipient_id)
                         is DeliveryStatus.PROCESSED
@@ -422,12 +426,12 @@ class ReplyCapture:
                     if processed:
                         if reply is None or reply():
                             break
-                    elif self._last_gap is not checked_gap and (
-                        snapshot is None or snapshot.done()
-                    ):
+                    elif self._last_gap is not checked_gap and snapshot is None:
                         # A live terminal frame must still wake us while REST is pending.
                         checked_gap = self._last_gap
-                        snapshot = tasks.create_task(reconcile())
+                        snapshot = tasks.create_task(
+                            self._reconcile_delivery(message_id, recipient_id)
+                        )
                     await self._nudge.wait()
                 if snapshot is not None:
                     snapshot.cancel()
