@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import httpx
 import pytest
 
@@ -17,7 +19,7 @@ from tests.e2e.baseline.toolkit.capture import ReplyCapture, reply_capture
 from tests.e2e.baseline.toolkit.user_ops import UserOps
 from tests.e2e.baseline.toolkit.ws import TrackingWebSocketClient
 from tests.platform.recovery.kit import ROOM_ID, ROOM_TOPIC
-from tests.runtime.helpers import rest_client_over
+from tests.runtime.helpers import page, rest_client_over
 from tests.sessionpolicies import millisecond_backoff
 from tests.websocket.client.kit import VALID_MESSAGE_CREATED_PAYLOAD
 
@@ -41,14 +43,13 @@ def reply() -> dict:
     }
 
 
-def messages(status: DeliveryStatus) -> httpx.Response:
-    return httpx.Response(
-        200,
-        json={
-            "data": [delivery(status)],
-            "metadata": {"has_more": False, "limit": 100},
-        },
-    )
+def messages(status: DeliveryStatus) -> Callable[[httpx.Request], httpx.Response]:
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url.path == f"/api/v1/me/chats/{ROOM_ID}/messages"
+        return page([delivery(status)])
+
+    return respond
 
 
 class TestCaptureRejoin:
@@ -59,7 +60,7 @@ class TestCaptureRejoin:
                 server.url, "test-key", session_policy=millisecond_backoff()
             ) as client,
             TrackingWebSocketClient(client) as ws,
-            rest_client_over(lambda _: messages(DeliveryStatus.PROCESSED)) as rest,
+            rest_client_over(messages(DeliveryStatus.PROCESSED)) as rest,
             reply_capture(ws, ROOM_ID, user_ops=UserOps(rest), deadline_s=5) as capture,
         ):
             await server.push(
@@ -85,9 +86,7 @@ class TestCaptureRejoin:
 
     @pytest.mark.looptime
     async def test_recovered_completion_still_requires_a_new_reply(self) -> None:
-        async with rest_client_over(
-            lambda _: messages(DeliveryStatus.PROCESSED)
-        ) as rest:
+        async with rest_client_over(messages(DeliveryStatus.PROCESSED)) as rest:
             capture = ReplyCapture(ROOM_ID, user_ops=UserOps(rest))
             capture._on_message(MessageCreatedPayload(**reply()))
             cursor = capture.messages.snapshot()
@@ -97,9 +96,7 @@ class TestCaptureRejoin:
 
     @pytest.mark.looptime
     async def test_rejoin_with_unfinished_delivery_still_times_out(self) -> None:
-        async with rest_client_over(
-            lambda _: messages(DeliveryStatus.PROCESSING)
-        ) as rest:
+        async with rest_client_over(messages(DeliveryStatus.PROCESSING)) as rest:
             capture = ReplyCapture(ROOM_ID, user_ops=UserOps(rest))
             capture._on_ready(RoomReadiness(ROOM_ID, generation=2))
             with pytest.raises(TimeoutError, match="did not process"):
