@@ -396,29 +396,42 @@ class ReplyCapture:
         """Reconcile once per room gap without changing observed frame history."""
         checked_gap = None
         processed = False
+        snapshot: asyncio.Task[None] | None = None
+
+        async def reconcile() -> None:
+            nonlocal processed
+            durable, _ = await self._delivery_snapshot(message_id, recipient_id)
+            if durable is DeliveryStatus.PROCESSED:
+                processed = True
+            self._nudge.set()
+
         try:
-            async with asyncio.timeout(
-                self.deadline_s if deadline_s is None else deadline_s
+            async with (
+                asyncio.timeout(self.deadline_s if deadline_s is None else deadline_s),
+                asyncio.TaskGroup() as tasks,
             ):
-                while True:
+                while not self._retries_exhausted(
+                    message_id, recipient_id, retries=retries
+                ):
                     self._nudge.clear()
-                    self._raise_if_failed(message_id, recipient_id, retries=retries)
-                    processed = (
-                        processed
-                        or self.delivery_status(message_id, recipient_id)
+                    if (
+                        self.delivery_status(message_id, recipient_id)
                         is DeliveryStatus.PROCESSED
-                    )
+                    ):
+                        processed = True
                     if processed:
                         if reply is None or reply():
-                            return
-                    elif self._last_gap is not checked_gap:
+                            break
+                    elif self._last_gap is not checked_gap and (
+                        snapshot is None or snapshot.done()
+                    ):
+                        # A live terminal frame must still wake us while REST is pending.
                         checked_gap = self._last_gap
-                        durable, _ = await self._delivery_snapshot(
-                            message_id, recipient_id
-                        )
-                        processed = durable is DeliveryStatus.PROCESSED
-                        continue
+                        snapshot = tasks.create_task(reconcile())
                     await self._nudge.wait()
+                if snapshot is not None:
+                    snapshot.cancel()
+            self._raise_if_failed(message_id, recipient_id, retries=retries)
         except TimeoutError:
             if processed:
                 raise TimeoutError(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 
 import httpx
@@ -101,3 +102,30 @@ class TestCaptureRejoin:
             capture._on_ready(RoomReadiness(ROOM_ID, generation=2))
             with pytest.raises(TimeoutError, match="did not process"):
                 await capture.wait_for_processed(MSG, AGENT)
+
+    @pytest.mark.looptime
+    async def test_live_completion_interrupts_a_stalled_snapshot(self) -> None:
+        reading = asyncio.Event()
+        cancelled = asyncio.Event()
+
+        async def stalled(request: httpx.Request) -> httpx.Response:
+            reading.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+            raise AssertionError("unreachable")
+
+        async with rest_client_over(stalled) as rest, asyncio.TaskGroup() as tasks:
+            capture = ReplyCapture(ROOM_ID, user_ops=UserOps(rest))
+            capture._on_ready(RoomReadiness(ROOM_ID, generation=2))
+            waiter = tasks.create_task(
+                capture.wait_for_processed(MSG, AGENT, deadline_s=1)
+            )
+            await reading.wait()
+            capture._on_message_updated(
+                MessageCreatedPayload(**delivery(DeliveryStatus.PROCESSED))
+            )
+            await waiter
+            assert cancelled.is_set()
+            assert capture.delivery_history(MSG, AGENT) == [DeliveryStatus.PROCESSED]
