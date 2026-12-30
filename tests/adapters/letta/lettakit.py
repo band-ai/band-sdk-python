@@ -16,10 +16,12 @@ from typing import Any, Literal
 from unittest.mock import AsyncMock, MagicMock, create_autospec
 from uuid import uuid4
 
+import httpx
 from letta_client import AsyncLetta
 from letta_client.types.agents.tool_call import ToolCall
 from letta_client.types.agents.tool_call_message import ToolCallMessage
 from letta_client.types.agents.tool_return import ToolReturn
+from letta_client.types.health_response import HealthResponse
 from letta_client.types.tool_return_message import ToolReturnMessage
 from pytest_httpx import HTTPXMock
 from typing_extensions import Unpack
@@ -27,11 +29,18 @@ from typing_extensions import Unpack
 from band.adapters.letta import LettaAdapter, LettaAdapterConfig, RoomContext
 from band.core.types import FeatureKwargs, PlatformMessage
 from band.integrations.letta.prompts import render_tool_enforcement
+from band.integrations.letta.runresponse import (
+    CANCELLED_STOP_REASON,
+    RETRY_COUNT_HEADER,
+    VERIFIED_SERVER_VERSION,
+)
 from band.integrations.mcp import BandMCPBackendSettings
 from band.integrations.mcp.backends import backend_tool_registrations
 from band.runtime.tools import CHAT_ID_FIELD_NAME
 from tests.mcp.toolresults import result_text
 from tests.mcpclient import in_memory_backend_session
+
+SELF_HOSTED = "http://letta.invalid"
 
 
 def make_platform_message(
@@ -54,6 +63,7 @@ def make_letta_message(msg_type: str, **kwargs: Any) -> MagicMock:
     """Create a fake Letta response message."""
     msg = MagicMock()
     msg.message_type = msg_type
+    msg.run_id = "run-0"
     for key, value in kwargs.items():
         setattr(msg, key, value)
     return msg
@@ -347,21 +357,48 @@ def mock_org_user_provisioned(
 
 
 class LettaStream:
-    """External message stream with the released client's explicit close contract.
+    """One run's response, with the released client's explicit close contract.
 
-    ``fails_with`` is raised once every message has been yielded, as a
-    transport that drops mid-stream does.
+    Like Letta 0.16.8 it names its run in a first ping, stays open while the
+    run works (until ``release``), and answers a run cancelled meanwhile with
+    a ``cancelled`` stop reason instead of the run's messages. ``fails_with``
+    is raised last, as a transport that drops mid-stream does. ``retries`` is
+    how often the client re-sent the request before this answer. ``named``
+    holds back the first ping, as a slow server does.
     """
 
     def __init__(
-        self, messages: list[Any], *, fails_with: Exception | None = None
+        self,
+        messages: list[Any],
+        *,
+        fails_with: Exception | None = None,
+        retries: int = 0,
+        named: asyncio.Event | None = None,
     ) -> None:
         self.messages = messages
         self.fails_with = fails_with
+        self.named = named
         self.closed = False
+        self.run_id = "run-0"
+        self.release: asyncio.Event | None = None
+        self.cancelled = False
+        self.response = httpx.Response(
+            200,
+            request=httpx.Request(
+                "POST",
+                SELF_HOSTED,
+                headers={RETRY_COUNT_HEADER: str(retries)},
+            ),
+        )
 
     async def __aiter__(self) -> Any:
-        for message in self.messages:
+        if self.named is not None:
+            await self.named.wait()
+        yield make_letta_message("ping", run_id=self.run_id)
+        if self.release is not None:
+            await self.release.wait()
+        ending = [make_stop_reason_message(CANCELLED_STOP_REASON)]
+        for message in ending if self.cancelled else self.messages:
             yield message
         if self.fails_with is not None:
             raise self.fails_with
@@ -377,43 +414,47 @@ def make_mock_async_stream(*messages: Any) -> LettaStream:
 class RecordingLettaClient:
     """A Letta server that records each turn sent and each run cancelled.
 
-    ``hold()`` keeps every create in flight until ``release`` is set, as a
-    Letta agent mid-turn does. ``hold_cancel()`` does the same for each run
-    cancel, which is journaled only once it finishes. ``reject_cancels``
-    answers each cancel with the server error Letta returns without Redis.
-    ``script_turns`` answers the next creates with the given streams, in order,
-    instead of an ordinary completed turn.
+    ``hold()`` keeps every run at work until ``release`` is set, as one inside
+    a tool call is. ``hold_cancel()`` does the same for each cancel's answer,
+    which is journaled only once it finishes. ``reject_cancels`` answers each
+    cancel with the server error Letta returns without Redis, leaving the run
+    uncancelled. ``script_turns`` answers the next creates with the given
+    streams, in order, instead of an ordinary completed turn. ``version`` is
+    what the health endpoint reports. A journaled agent delete is answered once
+    ``delete_release`` is set, and a health check once ``health_release`` is,
+    with ``health_error`` when there is one.
     """
 
     def __init__(self) -> None:
+        self.version = VERIFIED_SERVER_VERSION
         self.journal: list[str] = []
+        self.runs: dict[str, LettaStream] = {}
         self.scripted: list[LettaStream] = []
         self.release = asyncio.Event()
         self.release.set()
         self.reject_cancels = False
         self.cancel_started = asyncio.Event()
         self._cancel_release: asyncio.Event | None = None
+        self.delete_release = asyncio.Event()
+        self.delete_release.set()
+        self.health_release = asyncio.Event()
+        self.health_release.set()
+        self.health_error: Exception | None = None
         self.agents = SimpleNamespace(
             messages=SimpleNamespace(
-                create=self._create_agent_turn, cancel=self._cancel_agent_runs
+                create=self._create_agent_turn, cancel=self._cancel_runs
             ),
             delete=self._delete_agent,
         )
         self.conversations = SimpleNamespace(
             messages=SimpleNamespace(create=self._create_conversation_turn),
-            cancel=self._cancel_conversation_runs,
         )
 
     def hold(self) -> None:
-        self.release.clear()
+        self.release = asyncio.Event()
 
     def script_turns(self, *streams: LettaStream) -> None:
         self.scripted.extend(streams)
-
-    def _answer(self) -> LettaStream:
-        if self.scripted:
-            return self.scripted.pop(0)
-        return make_mock_async_stream(make_assistant_message())
 
     def hold_cancel(self) -> asyncio.Event:
         """Each cancel waits for the returned event after it has started."""
@@ -427,6 +468,12 @@ class RecordingLettaClient:
     @property
     def cancels(self) -> list[str]:
         return [entry for entry in self.journal if entry.startswith("cancel ")]
+
+    async def health(self) -> HealthResponse:
+        await self.health_release.wait()
+        if self.health_error is not None:
+            raise self.health_error
+        return HealthResponse(status="ok", version=self.version)
 
     async def _create_agent_turn(
         self,
@@ -442,9 +489,7 @@ class RecordingLettaClient:
             False,
             True,
         )
-        self.journal.append(f"send agent {agent_id}")
-        await self.release.wait()
-        return self._answer()
+        return self._start_run(f"send agent {agent_id}")
 
     async def _create_conversation_turn(
         self,
@@ -460,23 +505,30 @@ class RecordingLettaClient:
             False,
             True,
         )
-        self.journal.append(f"send conversation {conversation_id}")
-        await self.release.wait()
-        return self._answer()
+        return self._start_run(f"send conversation {conversation_id}")
 
-    async def _cancel_agent_runs(self, agent_id: str) -> None:
-        await self._cancel(f"cancel agent {agent_id}")
+    def _start_run(self, entry: str) -> LettaStream:
+        self.journal.append(entry)
+        stream = (
+            self.scripted.pop(0)
+            if self.scripted
+            else make_mock_async_stream(make_assistant_message())
+        )
+        stream.run_id = f"run-{len(self.runs) + 1}"
+        stream.release = self.release
+        self.runs[stream.run_id] = stream
+        return stream
 
-    async def _cancel_conversation_runs(self, conversation_id: str) -> None:
-        await self._cancel(f"cancel conversation {conversation_id}")
-
-    async def _delete_agent(self, agent_id: str) -> None:
-        self.journal.append(f"delete agent {agent_id}")
-
-    async def _cancel(self, entry: str) -> None:
+    async def _cancel_runs(self, agent_id: str, *, run_ids: list[str]) -> None:
         self.cancel_started.set()
         if self._cancel_release is not None:
             await self._cancel_release.wait()
-        self.journal.append(entry)
+        self.journal.extend(f"cancel {agent_id} {run_id}" for run_id in run_ids)
         if self.reject_cancels:
             raise RuntimeError("Run cancellation requires Redis on the Letta server")
+        for run_id in run_ids:
+            self.runs[run_id].cancelled = True
+
+    async def _delete_agent(self, agent_id: str) -> None:
+        self.journal.append(f"delete agent {agent_id}")
+        await self.delete_release.wait()

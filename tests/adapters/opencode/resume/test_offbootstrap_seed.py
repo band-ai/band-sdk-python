@@ -11,6 +11,7 @@ from band.adapters.opencode import OpencodeAdapter
 from band.converters.opencode import OPENCODE_RESUME_RECORD
 from band.core.exceptions import InputNotAccepted
 from band.core.types import MessageType
+from band.runtime.formatters import build_participants_message
 from band.testing import FakeAgentTools
 from tests.adapters.audiences import BOB, ROOM_MEMBERS
 from tests.adapters.opencode.helpers import FakeOpencodeClient, event_session_error
@@ -97,6 +98,42 @@ class TestOffBootstrapSeed:
         assert OPENCODE_RESUME_RECORD.candidates(retried.events_sent) == {
             ROOM_ID: "sess-2"
         }
+
+    @pytest.mark.parametrize("sent_by_runtime", [False, True])
+    async def test_a_replacement_session_learns_the_roster_once(
+        self, make_adapter: Callable[..., OpencodeAdapter], sent_by_runtime: bool
+    ) -> None:
+        client = FakeOpencodeClient(
+            prompt_event_sequences=[
+                [event_session_error("sess-1", "provider unavailable")],
+                answer("sess-2", "msg-2"),
+                answer("sess-2", "msg-3"),
+            ]
+        )
+        adapter = await started(make_adapter(client, emit=()))
+        roster = build_participants_message(room_tools().participants)
+
+        await adapter.on_event(
+            room_input(
+                room_tools(),
+                history=TRANSCRIPT,
+                bootstrap=True,
+                participants_msg=roster,
+            )
+        )
+        await adapter.on_event(
+            room_input(
+                room_tools(),
+                history=[],
+                bootstrap=False,
+                participants_msg=roster if sent_by_runtime else None,
+            )
+        )
+        await adapter.on_event(room_input(room_tools(), history=[], bootstrap=False))
+
+        _, seeding, later = client.prompt_calls
+        assert prompt_text(seeding).count(roster) == 1
+        assert roster not in prompt_text(later)
 
     async def test_the_replay_names_mentioned_participants_by_handle(
         self, make_adapter: Callable[..., OpencodeAdapter]
