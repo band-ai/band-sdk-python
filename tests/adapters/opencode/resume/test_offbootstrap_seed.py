@@ -11,6 +11,7 @@ from band.adapters.opencode import OpencodeAdapter
 from band.converters.opencode import OPENCODE_RESUME_RECORD
 from band.core.exceptions import InputNotAccepted
 from band.core.types import MessageType
+from band.runtime.formatters import build_participants_message
 from band.testing import FakeAgentTools
 from tests.adapters.audiences import BOB, ROOM_MEMBERS
 from tests.adapters.opencode.helpers import FakeOpencodeClient, event_session_error
@@ -97,6 +98,31 @@ class TestOffBootstrapSeed:
         assert OPENCODE_RESUME_RECORD.candidates(retried.events_sent) == {
             ROOM_ID: "sess-2"
         }
+
+    async def test_a_replacement_session_learns_the_roster_once(
+        self, make_adapter: Callable[..., OpencodeAdapter]
+    ) -> None:
+        """The failed session took the room's only roster update."""
+        client = FakeOpencodeClient(
+            prompt_event_sequences=[
+                [event_session_error("sess-1", "provider unavailable")],
+                answer("sess-2", "msg-2"),
+                answer("sess-2", "msg-3"),
+            ]
+        )
+        adapter = await started(make_adapter(client, emit=()))
+        tools = room_tools()
+
+        await adapter.on_event(room_input(tools, history=TRANSCRIPT, bootstrap=True))
+        for _ in range(2):
+            await adapter.on_event(
+                room_input(room_tools(), history=[], bootstrap=False)
+            )
+
+        roster = build_participants_message(tools.participants)
+        _, seeding, later = client.prompt_calls
+        assert roster in prompt_text(seeding)
+        assert roster not in prompt_text(later)
 
     async def test_the_replay_names_mentioned_participants_by_handle(
         self, make_adapter: Callable[..., OpencodeAdapter]

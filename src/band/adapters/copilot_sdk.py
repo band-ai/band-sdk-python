@@ -73,9 +73,9 @@ from band.runtime.custom_tools import (
     format_validation_error,
     run_custom_tool,
 )
-from band.runtime.formatters import format_current_inputs, messages_before
+from band.runtime.formatters import build_participants_message, format_current_inputs
 from band.runtime.prompts import render_system_prompt
-from band.runtime.sessionresume import SessionSeed
+from band.runtime.sessionresume import SessionSeed, fetch_transcript
 from band.runtime.tools import (
     get_band_tool_category,
     image_block_placeholder,
@@ -220,9 +220,11 @@ class RoomSession:
         return self.live if self.seed.replay_due else None
 
     def confirm_seed(self) -> None:
-        """Record that the live session's seeding prompt completed."""
+        """Record that the live session's seeding prompt completed; one that
+        lacked the room's history seeds nothing to resume."""
         self.seed.confirm()
-        self.resumable = self.live
+        if self.unseeded is None:
+            self.resumable = self.live
 
     def forget(self, session_id: str) -> None:
         """Stop resuming ``session_id``, which the runtime lost or disposed."""
@@ -625,6 +627,14 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
                     live.room.activity = SessionActivity(session)
                 activity = live.room.activity
                 activity.bind(tools)
+                if (
+                    participants_msg is None
+                    and not is_session_bootstrap
+                    and live.room.unseeded is not None
+                ):
+                    # The runtime sends the roster only when it changes, and may
+                    # have sent it to the session this one replaces.
+                    participants_msg = build_participants_message(tools.participants)
                 prompt = self._compose_prompt(
                     messages,
                     participants_msg,
@@ -758,68 +768,76 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
 
         Without a live session, the room's resumable session is resumed, or
         a fresh one created when no persisted identity exists. Until its seed
-        completes, a fresh session is owed the room's transcript.
+        completes, a fresh session is owed the room's transcript. One that
+        answered without it is replaced once the transcript can be read, not
+        before: a session opened without it would not know those answers either.
         """
-        manager = self._session_manager
-        assert manager is not None  # guarded by on_message
-
+        assert self._session_manager is not None  # guarded by on_turn
         room = self._room(room_id)
-        session = manager.get_session(room_id)
-        if session is None:
-            # A seeded session this process knows is never older than the record.
-            if (
-                is_session_bootstrap
-                and room.resumable is None
-                and not room.history_applied
-            ):
-                room.resumable = room.recorded = history.room_to_session.get(room_id)
-                room.history_applied = True
-            await manager.ensure_started()
-            callbacks = SessionCallbacks()
-            kwargs = self._session_kwargs(
-                callbacks, self._build_bridged_tools(callbacks, tools)
-            )
-            session = (
-                await self._resume_session(room_id, room.resumable, kwargs)
-                if room.resumable
-                else None
-            )
-            if session is None:
-                session = await self._create_session(room_id, kwargs)
-            manager.store_session(room_id, session)
-            room.callbacks = callbacks
+        session = self._session_manager.get_session(room_id)
+        if session is not None:
+            if not room.seed.replay_due:
+                return session, None
+            text = await self._fetch_transcript(tools, room_id, messages)
+            if text is None:
+                return session, None
+            await self._drop_session(room_id, room)
+            return await self._open_session(room_id, tools), text or None
 
+        # A seeded session this process knows is never older than the record.
+        if is_session_bootstrap and room.resumable is None and not room.history_applied:
+            room.resumable = room.recorded = history.room_to_session.get(room_id)
+            room.history_applied = True
+        session = await self._open_session(room_id, tools)
         if not room.seed.replay_due:
             return session, None
-        text = (
-            history.text
-            if is_session_bootstrap
-            else await self._fetch_transcript(tools, room_id, messages)
-        )
+        if is_session_bootstrap:
+            return session, history.text or None
+        text = await self._fetch_transcript(tools, room_id, messages)
+        room.seed.carried = text is not None
         return session, text or None
+
+    async def _open_session(
+        self, room_id: str, tools: AgentToolsProtocol
+    ) -> CopilotSession:
+        """Resume the room's resumable session, or create a fresh one."""
+        manager = self._session_manager
+        assert manager is not None
+        room = self._room(room_id)
+        await manager.ensure_started()
+        callbacks = SessionCallbacks()
+        kwargs = self._session_kwargs(
+            callbacks, self._build_bridged_tools(callbacks, tools)
+        )
+        session = (
+            await self._resume_session(room_id, room.resumable, kwargs)
+            if room.resumable
+            else None
+        )
+        if session is None:
+            session = await self._create_session(room_id, kwargs)
+        manager.store_session(room_id, session)
+        room.callbacks = callbacks
+        return session
 
     async def _fetch_transcript(
         self,
         tools: AgentToolsProtocol,
         room_id: str,
         messages: Sequence[PlatformMessage],
-    ) -> str:
-        """Fetch the room transcript for a session seeded off-bootstrap.
-
-        The runtime hands history over only on bootstrap. The transcript
-        stops before the turn's earliest input, which this turn delivers.
-        """
+    ) -> str | None:
+        """The room transcript for a session seeded off-bootstrap, or ``None``
+        when it could not be read."""
         assert self.history_converter is not None  # set in __init__
         try:
-            context = await tools.fetch_room_context(room_id=room_id)
-            raw = messages_before(context.get("data") or [], messages)
+            raw = await fetch_transcript(tools, room_id=room_id, messages=messages)
         except Exception:
             logger.warning(
                 "Room %s: could not fetch history to seed the new Copilot session",
                 room_id,
                 exc_info=True,
             )
-            return ""
+            return None
         return self.history_converter.convert(raw).text
 
     async def _resume_session(
