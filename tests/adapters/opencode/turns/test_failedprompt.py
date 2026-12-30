@@ -12,6 +12,7 @@ from tests.adapters.audiences import ROOM_MEMBERS
 from tests.adapters.hold import Hold
 from tests.adapters.opencode.activity.kit import publish_events
 from tests.adapters.opencode.helpers import (
+    ASK_REQUESTED_NOTICE,
     FIRST_ANSWER,
     PERMISSION_ID,
     SECOND_ANSWER,
@@ -36,6 +37,9 @@ from tests.toolkit.tasks import background
 
 REJECTED = event_session_error("sess-1", "rejected")
 OVERFLOW = event_named_error("sess-1", CONTEXT_OVERFLOW_ERROR)
+ABORTED = event_message_updated("sess-1", "msg-2")
+ABORTED["properties"]["info"]["error"] = {"name": "MessageAbortedError"}
+PARKED_ASK = event_permission("sess-1", PERMISSION_ID)
 RETRYING = {
     "type": "session.status",
     "properties": {
@@ -113,6 +117,74 @@ class TestFailedPrompt:
         assert late.isError
         assert (failed.chat, failure_messages(failed)) == ([], ["APIError: rejected"])
 
+    async def test_a_failure_behind_a_parked_ask_serves_no_more_tool_calls(
+        self, make_adapter, tools, failed: FakeAgentTools, mcp_backend: BandMCPCalls
+    ) -> None:
+        aborting = Hold()
+        client = FailingRunnerClient(PARKED_ASK, REJECTED, abort_gate=aborting)
+        adapter = make_adapter(client)
+        await run_single_turn(adapter, tools)
+
+        async with background(deliver_followup(adapter, failed, content="two")) as turn:
+            async with aborting:
+                late = await mcp_backend.call(
+                    BandTool.SEND_MESSAGE, {"content": "late", "mentions": ["@alice"]}
+                )
+            await turn
+        await adapter.backend_turns.drain()
+
+        assert late.isError
+        assert failed.chat == [ASK_REQUESTED_NOTICE]
+        assert failure_messages(failed) == ["APIError: rejected"]
+        assert client.aborted_sessions == ["sess-1"]
+
+    async def test_a_user_stop_of_a_failure_behind_a_parked_ask_leaves_the_room_open(
+        self, make_adapter, tools, failed: FakeAgentTools, followup: FakeAgentTools
+    ) -> None:
+        aborting = Hold()
+        client = FailingRunnerClient(
+            PARKED_ASK, REJECTED, abort_gate=aborting, unreachable=True
+        )
+        adapter = make_adapter(client)
+        await run_single_turn(adapter, tools)
+        async with (
+            background(deliver_followup(adapter, failed, content="two")),
+            aborting,
+        ):
+            await adapter.on_interrupt("room-1", ControlMode.STOP)
+        await adapter.backend_turns.drain()
+        await publish_events(client)
+        await deliver_followup(adapter, followup, content="three")
+
+        assert followup.chat == [SECOND_ANSWER]
+
+    async def test_a_failed_approval_reply_aborts_the_session_once(
+        self, make_adapter, tools, failed: FakeAgentTools, followup: FakeAgentTools
+    ) -> None:
+        aborting, replying = Hold(), Hold()
+        client = FailingRunnerClient(
+            PARKED_ASK, replying.arrived, aborting.arrived, abort_gate=aborting
+        )
+        client.failing_reply = replying
+        adapter = make_adapter(client)
+        await run_single_turn(adapter, tools)
+        await deliver_followup(adapter, failed, content="two")
+        turn = await room_turn(adapter)
+
+        async with background(approve(adapter)) as approval:
+            async with replying:
+                pass
+            async with aborting:
+                await approval
+        await turn_finished(turn)
+        await deliver_followup(adapter, followup, content="three")
+
+        assert failure_messages(failed) == [
+            f"OpenCode failed to reply to permission `{PERMISSION_ID}`."
+        ]
+        assert client.aborted_sessions == ["sess-1"]
+        assert followup.chat == [SECOND_ANSWER]
+
     async def test_an_unreachable_abort_leaves_the_room_open(
         self, make_adapter, tools, failed: FakeAgentTools, followup: FakeAgentTools
     ) -> None:
@@ -167,10 +239,16 @@ class TestFailedPrompt:
         await deliver_followup(adapter, followup, content="three")
 
         assert client.aborted_sessions == ["sess-1"]
+        assert (failed.chat, failure_messages(failed)) == ([], [])
         assert followup.chat == [SECOND_ANSWER]
 
+    @pytest.mark.parametrize(
+        "later",
+        [event_session_error("sess-1", "stack trace"), ABORTED],
+        ids=["session-error", "aborted-message"],
+    )
     async def test_a_second_error_for_the_prompt_does_not_replace_the_first(
-        self, make_adapter, tools, failed: FakeAgentTools
+        self, make_adapter, tools, failed: FakeAgentTools, later: RawOpencodeEvent
     ) -> None:
         """OpenCode reports an unknown model, goes idle, then reports the crash."""
         aborting = Hold()
@@ -180,8 +258,19 @@ class TestFailedPrompt:
 
         async with background(deliver_followup(adapter, failed, content="two")) as turn:
             async with aborting:
-                await client.push_event(event_session_error("sess-1", "stack trace"))
+                await publish_events(client, later)
             await turn
+
+        assert failure_messages(failed) == ["APIError: rejected"]
+
+    async def test_a_failed_compaction_is_reported_instead_of_the_overflow(
+        self, make_adapter, tools, failed: FakeAgentTools
+    ) -> None:
+        compacting = event_user_message_updated("sess-1", "compact")
+        adapter = make_adapter(FailingRunnerClient(OVERFLOW, compacting, REJECTED))
+        await run_single_turn(adapter, tools)
+
+        await deliver_followup(adapter, failed, content="two")
 
         assert failure_messages(failed) == ["APIError: rejected"]
 
@@ -194,7 +283,7 @@ class TestFailedPrompt:
             await replying.arrived()
 
         client = FailingRunnerClient(
-            event_permission("sess-1", PERMISSION_ID),
+            PARKED_ASK,
             approval_in_flight,
             REJECTED,
             abort_gate=aborting,

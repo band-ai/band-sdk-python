@@ -40,17 +40,17 @@ class FailingRunnerClient(FakeOpencodeClient):
         abort_gate: Hold | None = None,
         unreachable: bool = False,
     ) -> None:
-        idle = event_session_idle("sess-1")
+        idle: list[ServerStep] = [] if unreachable else [event_session_idle("sess-1")]
         cleaned_up: list[ServerStep] = [self._end_cleanup] if cleans_up_first else []
         super().__init__(
             prompt_event_sequences=[
                 model_answer("msg-1", FIRST_ANSWER),
-                [self._start_cleanup, *failure, idle, *cleaned_up],
+                [self._start_cleanup, *failure, *idle, *cleaned_up],
                 model_answer("msg-3", SECOND_ANSWER),
             ]
         )
         self.abort_gate = abort_gate
-        # The cleanup's own idle is lost with the connection.
+        # Both of the failure's idles are lost with the connection.
         self.unreachable = unreachable
         self.failing_reply = Hold()
         self._cleaning_up = False

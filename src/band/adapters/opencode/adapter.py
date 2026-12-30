@@ -210,18 +210,22 @@ class TurnState:
             return self.submitted and event.ends_prompt
         return self.submitted and (self.taken or self.missed_events)
 
+    @property
+    def failed(self) -> bool:
+        return self.last_error_message is not None
+
     def completed_by(self, event: SessionIdleEvent | SessionErrorEvent) -> bool:
         """Whether ``event`` ends the prompt for good: one that failed is over only
-        once ``_end_failed_prompt`` has stopped it."""
+        once its session has been stopped."""
         return (
             isinstance(event, SessionIdleEvent)
-            and self.last_error_message is None
+            and not self.failed
             and self.ended_by(event)
         )
 
     def record_error(self, message: str) -> None:
         """Keep the error that ended the turn: stopping its session reports another."""
-        if self.last_error_message is None or not self.turn_future.done():
+        if not self.failed or not self.turn_future.done():
             self.last_error_message = message
 
     def owns_answer(self, info: OpencodeMessageInfo) -> bool:
@@ -831,7 +835,9 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     owner, lambda t: t.pending_mentions, []
                 ),
                 release_turn_wait=lambda: self._release_turn_wait_for_owner(owner),
-                fail_turn=lambda message: self._fail_turn_for_owner(owner, message),
+                fail_turn=lambda message: self._fail_turn_for_owner(
+                    state.room_id, owner, message
+                ),
                 abort_session=lambda: self._abort_owner_turn(
                     owner, "approval abandoned"
                 ),
@@ -1101,14 +1107,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     return
                 turn.record_error(describe_error(event.properties.error))
                 if turn.ended_by(event):
-                    # Every other terminal path (interrupt, timeout, cleanup)
-                    # abandons pending approvals before releasing the turn; a
-                    # session error must too, or a permission/question left
-                    # parked on a human survives this turn indefinitely --
-                    # unreachable once a later turn rebinds room_state.approvals,
-                    # answerable only by its own expiry timer.
-                    await turn.approvals.abandon()
-                    self._resolve_turn(turn)
+                    self._fail_turn(room_state.room_id, turn)
             case SessionIdleEvent():
                 logger.info(
                     "OpenCode turn: session.idle room=%s session=%s",
@@ -1122,6 +1121,9 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 if (turn := room_state.turn) is None:
                     return
                 if turn.ended_by(event):
+                    if turn.failed:
+                        self._fail_turn(room_state.room_id, turn)
+                        return
                     await turn.approvals.abandon()
                     self._resolve_turn(turn)
                 elif not turn.turn_future.done():
@@ -1466,11 +1468,11 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     await self.backend_turns.stop(room_id)
                     await self._report_timeout(room_id, turn)
                     return
-                if turn.last_error_message is not None:
+                if turn.failed:
                     await self._end_failed_prompt(room_id, turn)
             # A prompt completes when its session goes idle without an error; a
             # stopped or cancelled one never gets here, so it seeds nothing.
-            completed = turn.last_error_message is None
+            completed = not turn.failed
             if completed:
                 room_state.seed.confirm()
             try:
@@ -1539,13 +1541,14 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         It reports an error before its runner has cleaned up, and drops a prompt
         sent until then. It answers an abort only once that runner has ended.
         """
-        turn.reports_failure = True
         try:
             await self.backend_turns.stop(room_id)
         finally:
             # Neither a failed abort nor a user's stop meanwhile may close the
             # room: this prompt is already over.
             self.backend_turns.confirm_stopped(room_id, turn)
+            if room_id not in self._rooms:
+                self._room_by_session.pop(turn.session_id, None)
 
     async def _report_timeout(self, room_id: str, turn: TurnState) -> None:
         try:
@@ -1644,10 +1647,24 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         self._resolve_future(turn.turn_future)
         self._release_turn_wait_for(turn)
 
-    def _fail_turn_for_owner(self, owner: TurnOwner, message: str) -> None:
+    def _fail_turn(self, room_id: str, turn: TurnState) -> None:
+        """End a turn whose error is recorded, stopping its session.
+
+        The stop is asked for before anything awaits: from here on the turn
+        serves no tool call, and a user's stop cannot drop its report. It also
+        abandons an ask still parked on a human.
+        """
+        if self.backend_turns.is_active(room_id, turn):
+            turn.reports_failure = True
+            self.backend_turns.cancel(room_id)
+        self._resolve_turn(turn)
+
+    def _fail_turn_for_owner(
+        self, room_id: str, owner: TurnOwner, message: str
+    ) -> None:
         if turn := owner():
             turn.record_error(message)
-            self._resolve_turn(turn)
+            self._fail_turn(room_id, turn)
 
     def _clear_turn_state(
         self,
@@ -1699,7 +1716,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
             "(text=%d chars, error=%s, replied=%s)",
             room_id,
             len(text),
-            bool(turn.last_error_message),
+            turn.failed,
             turn.tools.turn.replied,
         )
 
