@@ -24,7 +24,11 @@ from pydantic import JsonValue
 
 from band.core.protocols import AgentToolsProtocol, send_event_safe
 from band.core.types import MessageType, PlatformMessage
-from band.runtime.formatters import format_history_for_llm, messages_before
+from band.runtime.formatters import (
+    build_participants_message,
+    format_history_for_llm,
+    messages_before,
+)
 
 
 @dataclass
@@ -114,6 +118,24 @@ class ResumeRecord:
             },
             log_label=f"{self.label} for room {room_id}",
         )
+
+
+def seeding_roster(
+    seed: SessionSeed,
+    tools: AgentToolsProtocol,
+    participants_msg: str | None,
+    *,
+    is_session_bootstrap: bool,
+) -> str | None:
+    """The roster update for the next prompt, rebuilt when a session is seeded
+    off-bootstrap.
+
+    The runtime sends the roster only when it changes, and may have sent it to
+    the session this one replaces.
+    """
+    if participants_msg is not None or is_session_bootstrap or not seed.replay_due:
+        return participants_msg
+    return build_participants_message(tools.participants)
 
 
 async def fetch_transcript(

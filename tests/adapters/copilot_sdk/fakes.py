@@ -26,6 +26,7 @@ from band.adapters.copilot_sdk import (
 )
 from band.converters.copilot_sdk import CopilotSDKSessionState
 from band.core.types import USAGE_METADATA_KEY, MessageType, PlatformMessage
+from band.runtime.formatters import build_participants_message
 from band.testing import FakeAgentTools
 from tests.adapters.audiences import ROOM_MEMBERS
 from tests.adapters.hold import Hold
@@ -474,18 +475,32 @@ async def run_message(
     history: CopilotSDKSessionState | None = None,
     is_session_bootstrap: bool = True,
     msg: PlatformMessage | None = None,
+    participants_msg: str | None = None,
 ) -> PlatformMessage:
     msg = msg or make_platform_message(room_id=room_id, content=content)
     await adapter.on_message(
         msg=msg,
         tools=tools,
         history=history or CopilotSDKSessionState(),
-        participants_msg=None,
+        participants_msg=participants_msg,
         contacts_msg=None,
         is_session_bootstrap=is_session_bootstrap,
         room_id=room_id,
     )
     return msg
+
+
+async def room_after_failed_seed() -> tuple[
+    FakeCopilotClient, CopilotSDKAdapter, HeldRestTools
+]:
+    """A room whose first prompt, which took its roster update, failed."""
+    client = FakeCopilotClient(prompt_errors=[RuntimeError("model unavailable")])
+    adapter = await make_started_adapter(client)
+    tools = room_with_earlier_message()
+    roster = build_participants_message(tools.participants)
+    with pytest.raises(RuntimeError, match="model unavailable"):
+        await run_message(adapter, tools, participants_msg=roster)
+    return client, adapter, tools
 
 
 async def run_event(
