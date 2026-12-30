@@ -16,6 +16,7 @@ from tests.adapters.hold import Hold
 from tests.adapters.opencode.helpers import (
     batch_input,
     event_message_updated,
+    event_session_busy,
     event_text_part,
     event_user_message_updated,
     make_platform_message,
@@ -139,6 +140,7 @@ class OpencodePeer:
                 self.events.enqueue(
                     event_user_message_updated(session, self.prompt_ids[-1])
                 )
+                self.events.enqueue(event_session_busy(session))
                 if len(self.prompts) == 1:
                     await self.first_prompt.wait()
                     if self.fail_first:

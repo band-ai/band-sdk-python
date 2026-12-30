@@ -34,6 +34,7 @@ from band.integrations.opencode import (
     OpencodePermissionRequest,
     OpencodeQuestionRequest,
 )
+from band.integrations.opencode.events import OpencodeSessionStatus
 from band.integrations.opencode.types import OpencodeSessionState
 from band.runtime.tools import CHAT_ID_FIELD_NAME, BandTool
 from band.testing import FakeAgentTools
@@ -270,6 +271,16 @@ def event_question(
             "sessionID": session_id,
             "questions": [{"question": question} for question in questions],
             **({"tool": tool} if tool is not None else {}),
+        },
+    }
+
+
+def event_session_busy(session_id: str) -> RawOpencodeEvent:
+    return {
+        "type": "session.status",
+        "properties": {
+            "sessionID": session_id,
+            "status": {"type": OpencodeSessionStatus.BUSY},
         },
     }
 
@@ -525,8 +536,9 @@ class FakeOpencodeClient:
         while self.events_before_prompt:
             await self._queue.put(self.events_before_prompt.pop(0))
         if message_id is not None:
-            # OpenCode stores and announces the prompt before anything answers it.
+            # OpenCode stores and announces the prompt, then starts running it.
             await self._queue.put(event_user_message_updated(session_id, message_id))
+            await self._queue.put(event_session_busy(session_id))
         if self._prompt_event_sequences:
             for event in self._prompt_event_sequences.pop(0):
                 await self._queue.put(answering_prompt(event, message_id))

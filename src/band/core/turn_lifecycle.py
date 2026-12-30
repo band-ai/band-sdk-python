@@ -607,6 +607,11 @@ class BackendTurns(Generic[H]):
         if turn.handle is not None:
             self._stop(room_id, turn.handle)
 
+    def resend_stop(self, room_id: str, handle: H) -> None:
+        """Send an unconfirmed stop again, once its first attempt has ended."""
+        if self.unconfirmed_handle(room_id) is handle and not self.stopping(room_id):
+            self._stop(room_id, handle)
+
     async def stop(self, room_id: str) -> None:
         """Stop the room's backend turn and wait until that stop settles."""
         self.cancel(room_id)

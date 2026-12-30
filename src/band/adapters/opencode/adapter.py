@@ -7,7 +7,7 @@ import hashlib
 import json
 import logging
 from collections import OrderedDict, deque
-from collections.abc import Callable, Container, Sequence
+from collections.abc import Awaitable, Callable, Container, Sequence
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, TypeAlias, TypeVar
@@ -37,6 +37,7 @@ from band.core.protocols import (
     GENERIC_PROVIDER_FAILURE_MESSAGE,
     AgentToolsProtocol,
 )
+from band.core.retention.cleanup import await_owned_result
 from band.core.simple_adapter import BatchInputAdapter
 from band.core.turn import detached_turn
 from band.core.turn_lifecycle import (
@@ -76,6 +77,7 @@ from band.integrations.opencode import (
     QuestionAskedEvent,
     SessionErrorEvent,
     SessionIdleEvent,
+    SessionStatusEvent,
     describe_error,
     parse_opencode_event,
 )
@@ -194,6 +196,10 @@ class TurnState:
     # Set when the event stream reconnected during the turn. Missed events are
     # not replayed, so evidence this turn waits for may never come.
     missed_events: bool = False
+    # Set once an abort can stop the prompt. OpenCode accepts a prompt before it
+    # has a run to cancel; an abort until then only publishes an idle.
+    reachable: asyncio.Event = field(default_factory=asyncio.Event)
+    abort_sent: bool = False
     # Those answering ``prompt_id`` itself, which show as foreground activity.
     attributed_messages: set[str] = field(default_factory=set)
     unclaimed_activity: DeferredParts = field(default_factory=DeferredParts)
@@ -209,6 +215,21 @@ class TurnState:
         if isinstance(event, SessionErrorEvent):
             return self.submitted and event.ends_prompt
         return self.submitted and (self.taken or self.missed_events)
+
+    def observe_progress(self, event: MessageUpdatedEvent | SessionStatusEvent) -> None:
+        """Note when OpenCode stores this turn's prompt, and when it runs it."""
+        if isinstance(event, SessionStatusEvent):
+            if self.taken and event.busy:
+                self.reachable.set()
+            return
+        info = event.properties.info
+        if info is None:
+            return
+        if info.role == OpencodeRole.USER and info.id == self.prompt_id:
+            self.taken = True
+        elif info.role == OpencodeRole.ASSISTANT and self.owns_answer(info):
+            self.taken = True
+            self.reachable.set()
 
     def owns_answer(self, info: OpencodeMessageInfo) -> bool:
         """Whether assistant message ``info`` answers this turn's prompt or
@@ -304,7 +325,6 @@ class RoomState:
         ):
             return
         if info.id and turn.owns_answer(info):
-            turn.taken = True
             turn.answers.add(info.id)
         if info.id:
             if not info.compacts:
@@ -322,8 +342,6 @@ class RoomState:
             return
         if (turn := self.turn) is None:
             self.finished_prompts.append(message_id)
-        elif message_id == turn.prompt_id:
-            turn.taken = True
         elif message_id not in turn.prompt_ids:
             turn.prompt_ids.add(message_id)
             if not turn.turn_future.done():
@@ -655,7 +673,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     session_id,
                 )
                 turn.submitted = True
-                await client.prompt_async(
+                submission = client.prompt_async(
                     session_id,
                     message_id=turn.prompt_id,
                     parts=self._build_prompt_parts(
@@ -669,6 +687,13 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                     agent=self.config.agent,
                     variant=self.config.variant,
                     tools=self._mcp_tool_visibility(),
+                )
+                # A dropped request would leave unknown whether OpenCode took
+                # the prompt, so it finishes even when its turn is stopped.
+                await await_owned_result(
+                    self._submit(room_id, turn, submission),
+                    timeout=None,
+                    label=f"OpenCode prompt for room {room_id}",
                 )
                 logger.info(
                     "OpenCode turn: prompt_async returned room=%s session=%s",
@@ -989,6 +1014,8 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
     ) -> None:
         # OpenCode subscribes before server.connected, but does not replay
         # events missed while disconnected. Keep reading live events during REST.
+        if not retry:
+            self._release_missed_stops(client)
         for room in tuple(self._rooms.values()):
             turn = room.turn
             if turn is None or turn.client is not client or turn.turn_future.done():
@@ -1004,6 +1031,16 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 turn.recovery = asyncio.create_task(
                     self._recover_reply(room, turn, client)
                 )
+
+    def _release_missed_stops(self, client: OpencodeClientProtocol) -> None:
+        """Abort prompts whose start a reconnect may have hidden."""
+        for session_id in tuple(self._room_by_session):
+            found = self._session_turn(session_id)
+            if found is None:
+                continue
+            room_id, turn = found
+            if turn.submitted and turn.client is client:
+                self._make_reachable(room_id, turn)
 
     async def _recover_reply(
         self, room: RoomState, turn: TurnState, client: SessionReader
@@ -1050,10 +1087,13 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
 
     async def _handle_event(self, event: OpencodeEvent) -> None:
         room_state = await self._room_state_for_session(event.session_id)
-        if isinstance(event, (SessionIdleEvent, SessionErrorEvent)):
-            self._confirm_session_stopped(event)
-            if room_state is None:
-                await self._shutdown_client()
+        match event:
+            case MessageUpdatedEvent() | SessionStatusEvent():
+                self._observe_prompt_progress(event)
+            case SessionIdleEvent() | SessionErrorEvent():
+                confirmed = self._confirm_session_stopped(event)
+                if confirmed and room_state is None:
+                    await self._shutdown_client()
         if room_state is None:
             return
 
@@ -1142,28 +1182,58 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
             state = self._rooms.get(room_id)
             return state if state and state.session_id == session_id else None
 
+    def _session_turn(self, session_id: str | None) -> tuple[str, TurnState] | None:
+        """The room and turn ``session_id`` is stopping, or else running."""
+        room_id = self._room_by_session.get(session_id or "")
+        if room_id is None:
+            return None
+        turn = self.backend_turns.unconfirmed_handle(
+            room_id
+        ) or self.backend_turns.active_handle(room_id)
+        if turn is None or turn.session_id != session_id:
+            return None
+        return room_id, turn
+
+    def _observe_prompt_progress(
+        self, event: MessageUpdatedEvent | SessionStatusEvent
+    ) -> None:
+        if (found := self._session_turn(event.session_id)) is None:
+            return
+        room_id, turn = found
+        turn.observe_progress(event)
+        if turn.reachable.is_set():
+            self._make_reachable(room_id, turn)
+
     def _confirm_session_stopped(
         self, event: SessionIdleEvent | SessionErrorEvent
-    ) -> None:
+    ) -> bool:
         """Record that the session's stopped or running prompt has ended."""
-        session_id = event.session_id
-        if session_id is None or not event.ends_prompt:
-            return
-        room_id = self._room_by_session.get(session_id)
-        if room_id is None:
-            return
-        state = self._rooms.get(room_id)
-        stopped = self.backend_turns.unconfirmed_handle(room_id)
-        turn = stopped or self.backend_turns.active_handle(room_id)
-        if turn is None or turn.session_id != session_id:
-            return
-        if stopped is None and not turn.ended_by(event):
-            return
+        if not event.ends_prompt or (
+            (found := self._session_turn(event.session_id)) is None
+        ):
+            return False
+        room_id, turn = found
+        stopped = self.backend_turns.unconfirmed_handle(room_id) is turn
+        if not stopped and not turn.ended_by(event):
+            return False
+        if (
+            stopped
+            and isinstance(event, SessionIdleEvent)
+            and not turn.reachable.is_set()
+        ):
+            # An earlier run's idle. OpenCode may have joined the prompt to that
+            # run, so nothing else would ever let the abort go.
+            if turn.taken:
+                self._make_reachable(room_id, turn)
+            return False
+        turn.reachable.set()
         self.backend_turns.confirm_stopped(room_id, turn)
-        if state is None or state.session_id != session_id:
-            self._room_by_session.pop(session_id, None)
-        elif stopped is not None and state.seed.replay_due:
+        state = self._rooms.get(room_id)
+        if state is None or state.session_id != turn.session_id:
+            self._room_by_session.pop(turn.session_id, None)
+        elif stopped and state.seed.replay_due:
             self._forget_session(state)
+        return True
 
     async def _handle_message_update(
         self, room_state: RoomState, info: OpencodeMessageInfo | None
@@ -1504,6 +1574,21 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         if not self.backend_turns.is_active(room_id, turn):
             raise asyncio.CancelledError
 
+    async def _submit(
+        self, room_id: str, turn: TurnState, submission: Awaitable[None]
+    ) -> None:
+        try:
+            await submission
+        except Exception:
+            self._make_reachable(room_id, turn)
+            raise
+
+    def _make_reachable(self, room_id: str, turn: TurnState) -> None:
+        """Let a stop abort ``turn``, sending one that gave up waiting for this."""
+        turn.reachable.set()
+        if not turn.abort_sent:
+            self.backend_turns.resend_stop(room_id, turn)
+
     async def _stop_turn(self, turn: TurnState) -> None:
         """Stop a cancelled turn's backend work, posting nothing for it.
 
@@ -1513,6 +1598,10 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         """
         if turn.watcher is not None and not turn.reports_timeout:
             turn.watcher.cancel()
+        if not turn.submitted:
+            turn.reachable.set()
+        await turn.reachable.wait()
+        turn.abort_sent = True
         reason = "timed-out" if turn.reports_timeout else "stopped"
         if not await turn.approvals.abandon():
             await self._abort_turn(turn, reason)

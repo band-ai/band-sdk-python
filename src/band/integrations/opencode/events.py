@@ -431,6 +431,40 @@ class SessionIdleEvent(OpencodeModel):
         return True
 
 
+class OpencodeSessionStatus(StrEnum):
+    """Session states the adapter acts on."""
+
+    BUSY = "busy"
+
+
+class SessionStatusInfo(OpencodeModel):
+    type: str = ""
+
+    _coerce_type = field_validator("type", mode="before")(_coerce_str)
+
+
+class SessionStatusProps(OpencodeModel):
+    session_id: str | None = Field(default=None, alias="sessionID")
+    status: SessionStatusInfo | None = None
+
+    _coerce_session_id = field_validator("session_id", mode="before")(_coerce_str)
+    _lenient_status = field_validator("status", mode="wrap")(_lenient)
+
+
+class SessionStatusEvent(OpencodeModel):
+    type: Literal["session.status"]
+    properties: SessionStatusProps = Field(default_factory=SessionStatusProps)
+
+    @property
+    def session_id(self) -> str | None:
+        return self.properties.session_id
+
+    @property
+    def busy(self) -> bool:
+        status = self.properties.status
+        return status is not None and status.type == OpencodeSessionStatus.BUSY
+
+
 class UnknownOpencodeEvent(OpencodeModel):
     """Fallback for event types the adapter does not consume, and for known
     types whose payload failed validation. Always ignored by the dispatcher."""
@@ -450,7 +484,8 @@ KnownOpencodeEvent = Annotated[
     | PermissionAskedEvent
     | QuestionAskedEvent
     | SessionErrorEvent
-    | SessionIdleEvent,
+    | SessionIdleEvent
+    | SessionStatusEvent,
     Field(discriminator="type"),
 ]
 
