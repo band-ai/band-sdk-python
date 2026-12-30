@@ -12,11 +12,12 @@ class EventBacklog:
     """Queue events in arrival order, keeping one undelivered message snapshot.
 
     OMP streams a ``message_update`` per token, each carrying the whole
-    in-progress message. While the callback is busy (posting to the platform),
-    an undelivered update is superseded by the next one, so a fast stream
-    occupies one slot instead of exhausting the bound. The callback receives
-    the latest snapshot; the per-token deltas of superseded updates are not
-    delivered. Any other event ends the run, so snapshots never move across it.
+    in-progress message. An update still waiting for the callback is replaced
+    by the next one, whether the callback is busy or merely not yet scheduled,
+    so a fast stream occupies one slot instead of exhausting the bound. The
+    callback receives the latest snapshot; the per-token deltas of replaced
+    updates are not delivered. Only the newest queued event is ever replaced,
+    so a snapshot never moves across another event.
     """
 
     def __init__(self, limit: int) -> None:

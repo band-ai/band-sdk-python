@@ -27,8 +27,16 @@ SETTLED_CALLBACK_ID = "host-held"
 LATE_CALLBACK_ID = "host-late"
 
 
+BURST_TOOL_NAME = "bash"
+
+
 def burst_call_id(number: int) -> str:
     return f"burst-{number}"
+
+
+def burst_snapshot_text(number: int) -> str:
+    """Content of the ``number``-th snapshot a peer has streamed."""
+    return str(number)
 
 
 class CallbackPeer(RpcPeer):
@@ -187,7 +195,7 @@ class CallbackPeer(RpcPeer):
                 {
                     "type": OmpEventType.TOOL_UPDATE,
                     "toolCallId": burst_call_id(number),
-                    "toolName": "bash",
+                    "toolName": BURST_TOOL_NAME,
                     "partialResult": str(number),
                 }
             )
@@ -201,7 +209,7 @@ class CallbackPeer(RpcPeer):
                     "type": OmpEventType.MESSAGE_UPDATE,
                     "message": {
                         "role": "assistant",
-                        "content": str(self.message_snapshots),
+                        "content": burst_snapshot_text(self.message_snapshots),
                     },
                 }
             )
