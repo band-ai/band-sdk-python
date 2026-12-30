@@ -116,6 +116,10 @@ confined to an explicit AST-enforced allowlist
 serve`. Band tools are never gated behind approval, unlike other tool
 calls.
 
+OpenCode accepts a prompt before it has a run to cancel, and an abort until
+then stops nothing yet still publishes an idle. A stop therefore holds its abort
+until the prompt is `reachable`, and only an idle after that confirms it.
+
 ## ACP (Agent Client Protocol) Integration
 
 ACP enables editors (Zed, Cursor, JetBrains, Neovim) to talk to AI agents via

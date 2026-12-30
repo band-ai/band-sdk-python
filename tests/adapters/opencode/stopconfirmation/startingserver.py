@@ -28,6 +28,7 @@ from tests.adapters.opencode.helpers import (
     event_user_message_updated,
     run_single_turn,
 )
+from tests.adapters.waiting import UNTIL_TIMEOUT_S
 from tests.toolkit.tasks import background
 
 IDLE = event_session_idle(SESSION)
@@ -61,6 +62,12 @@ class StartingClient(FakeOpencodeClient):
         self.refusal: Exception | None = None
         self.reached = Start.SENT
         self.running = False
+        # Whether what an abort publishes reaches the adapter.
+        self.reports_aborts = True
+
+    @property
+    def held_prompt_id(self) -> str:
+        return self.prompt_calls[1]["message_id"]
 
     async def prompt_async(self, session_id: str, **prompt: Any) -> None:
         if len(self.prompt_calls) != 1:
@@ -73,8 +80,10 @@ class StartingClient(FakeOpencodeClient):
 
     async def abort_session(self, session_id: str) -> None:
         await super().abort_session(session_id)
-        if self.running:
-            self.running = False
+        aborted, self.running = self.running, False
+        if not self.reports_aborts:
+            return
+        if aborted:
             await self.push_event(event_named_error(session_id, "MessageAbortedError"))
         await self.push_event(event_session_idle(session_id))
 
@@ -91,8 +100,9 @@ class StartingClient(FakeOpencodeClient):
             case Start.ACCEPTED:
                 self.submission.released.set()
             case Start.STORED:
-                message_id = self.prompt_calls[1]["message_id"]
-                await self.push_event(event_user_message_updated(SESSION, message_id))
+                await self.push_event(
+                    event_user_message_updated(SESSION, self.held_prompt_id)
+                )
             case Start.RUNNING:
                 self.running = True
                 await self.push_event(event_session_busy(SESSION))
@@ -132,7 +142,8 @@ async def deliver_once_admitted(adapter: OpencodeAdapter, tools: FakeAgentTools)
             await deliver_followup(adapter, tools, content="three")
         except InputNotAccepted as refused:
             assert refused.ready is not None
-            await asyncio.wait({refused.ready})
+            done, _ = await asyncio.wait({refused.ready}, timeout=UNTIL_TIMEOUT_S)
+            assert done, "the room was never reopened"
             held += 1
         else:
             return held

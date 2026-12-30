@@ -2,19 +2,25 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 
 import pytest
 
-from band.adapters.opencode import OpencodeAdapter
+from band.client.streaming import ControlMode
 from band.core.turn_lifecycle import BACKEND_CANCEL_TIMEOUT_SECONDS
 from band.testing import FakeAgentTools
 from tests.adapters.audiences import ROOM_MEMBERS
 from tests.adapters.opencode.activity.kit import SESSION, publish_events
 from tests.adapters.opencode.helpers import (
     BandMCPCalls,
+    ObservedOpencodeAdapter,
     RawOpencodeEvent,
+    deliver_followup,
+    event_message_updated,
     event_named_error,
+    event_session_busy,
+    run_single_turn,
     time_passes,
 )
 from tests.adapters.opencode.stopconfirmation.startingserver import (
@@ -28,7 +34,7 @@ from tests.adapters.opencode.stopconfirmation.startingserver import (
 from tests.adapters.waiting import until
 from tests.toolkit.tasks import background
 
-MakeAdapter = Callable[..., OpencodeAdapter]
+MakeAdapter = Callable[..., ObservedOpencodeAdapter]
 RECONNECTED: RawOpencodeEvent = {"type": "server.connected", "properties": {}}
 PAST_THE_STOP_BUDGET_S = BACKEND_CANCEL_TIMEOUT_SECONDS + 1
 
@@ -73,7 +79,7 @@ class TestEarlyStop:
         assert (stopped[1].chat, followup.chat) == ([], [FOLLOWUP_ANSWER])
         assert client.aborted_sessions == [SESSION]
 
-    async def test_an_idle_before_the_prompt_is_stored_keeps_the_room_held(
+    async def test_an_earlier_runs_last_events_keep_the_room_held(
         self,
         make_adapter: MakeAdapter,
         client: StartingClient,
@@ -83,7 +89,7 @@ class TestEarlyStop:
         adapter = make_adapter(client)
         await stop_second_prompt(adapter, client, stopped, at=Start.ACCEPTED)
 
-        await publish_events(client, IDLE)
+        await publish_events(client, event_session_busy(SESSION), IDLE)
         async with background(deliver_once_admitted(adapter, followup)) as offered:
             await client.advance(Start.RUNNING)
             held = await offered
@@ -172,3 +178,103 @@ class TestEarlyStop:
         await until(lambda: client.closed, failure="the client was never closed")
 
         assert client.aborted_sessions == [SESSION]
+
+    async def test_an_idle_during_a_leave_does_not_delay_the_abort(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+    ) -> None:
+        """The event task must not wait for a stop that needs its next event."""
+        adapter = make_adapter(client)
+        await stop_second_prompt(adapter, client, stopped, at=Start.ACCEPTED)
+        now = asyncio.get_running_loop().time
+
+        async with background(adapter.on_cleanup("room-1")) as leaving:
+            stopped_at = now()
+            await publish_events(client, IDLE)
+            await client.advance(Start.RUNNING)
+            await leaving
+
+        assert client.aborted_sessions == [SESSION]
+        assert now() - stopped_at < BACKEND_CANCEL_TIMEOUT_SECONDS
+
+    async def test_a_shutdown_during_a_leave_still_stops_the_prompt(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+    ) -> None:
+        adapter = make_adapter(client)
+        await stop_second_prompt(adapter, client, stopped, at=Start.ACCEPTED)
+
+        async with (
+            background(adapter.on_cleanup("room-1")) as leaving,
+            background(adapter.cleanup_all()) as shutting_down,
+        ):
+            await client.advance(Start.RUNNING)
+            await asyncio.gather(leaving, shutting_down)
+
+        assert client.aborted_sessions == [SESSION]
+
+    async def test_an_answer_shows_the_prompt_runs(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+        followup: FakeAgentTools,
+    ) -> None:
+        """A client need not relay the session's status."""
+        adapter = make_adapter(client)
+        await stop_second_prompt(adapter, client, stopped, at=Start.ACCEPTED)
+
+        client.running = True
+        await publish_events(
+            client,
+            event_message_updated(SESSION, "msg-1", parent_id=client.held_prompt_id),
+        )
+        await deliver_once_admitted(adapter, followup)
+
+        assert followup.chat == [FOLLOWUP_ANSWER]
+
+    async def test_an_abort_is_repeated_only_when_its_result_may_be_lost(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+        followup: FakeAgentTools,
+    ) -> None:
+        adapter = make_adapter(client)
+        client.reports_aborts = False
+        await stop_second_prompt(adapter, client, stopped, at=Start.RUNNING)
+        await adapter.backend_turns.drain()
+
+        await publish_events(client, event_session_busy(SESSION))
+        await adapter.backend_turns.drain()
+        assert client.aborted_sessions == [SESSION]
+
+        client.reports_aborts = True
+        await publish_events(client, RECONNECTED)
+        await deliver_once_admitted(adapter, followup)
+
+        assert client.aborted_sessions == [SESSION, SESSION]
+        assert followup.chat == [FOLLOWUP_ANSWER]
+
+    async def test_a_turn_stopped_before_it_was_sent_frees_the_room(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+    ) -> None:
+        adapter = make_adapter(client)
+        await run_single_turn(adapter, stopped[0])
+        adapter.watcher_started.clear()
+
+        async with background(deliver_followup(adapter, stopped[1], content="two")):
+            await adapter.watcher_started.wait()
+            await adapter.on_interrupt("room-1", ControlMode.STOP)
+            await adapter.backend_turns.drain()
+        await publish_events(client)
+
+        assert (len(client.prompt_calls), client.aborted_sessions) == (1, [SESSION])
+        assert adapter.backend_turns.blocker("room-1") is None
