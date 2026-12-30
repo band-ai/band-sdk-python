@@ -275,14 +275,17 @@ def event_question(
     }
 
 
-def event_session_busy(session_id: str) -> RawOpencodeEvent:
+def event_session_status(
+    session_id: str, status: OpencodeSessionStatus
+) -> RawOpencodeEvent:
     return {
         "type": "session.status",
-        "properties": {
-            "sessionID": session_id,
-            "status": {"type": OpencodeSessionStatus.BUSY},
-        },
+        "properties": {"sessionID": session_id, "status": {"type": status}},
     }
+
+
+def event_session_busy(session_id: str) -> RawOpencodeEvent:
+    return event_session_status(session_id, OpencodeSessionStatus.BUSY)
 
 
 def event_session_idle(session_id: str) -> RawOpencodeEvent:

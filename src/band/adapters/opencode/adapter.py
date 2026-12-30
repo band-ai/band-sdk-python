@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import hashlib
 import json
 import logging
@@ -11,6 +10,7 @@ from collections import OrderedDict, deque
 from collections.abc import Awaitable, Callable, Container, Sequence
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
+from http import HTTPStatus
 from typing import Any, ClassVar, TypeAlias, TypeVar
 
 import httpx
@@ -118,14 +118,7 @@ _MCP_SERVER_ID_LENGTH = 8
 _START_WAIT_SECONDS = BACKEND_CANCEL_TIMEOUT_SECONDS / 2
 # How long a start that may have been missed can still show itself.
 _MISSED_START_SECONDS = BACKEND_CANCEL_TIMEOUT_SECONDS
-# Failures that prove OpenCode did not take the prompt. After any other, such as
-# a lost response, it may still run.
-_PROMPT_REFUSED = (
-    httpx.HTTPStatusError,
-    httpx.ConnectError,
-    httpx.ConnectTimeout,
-    httpx.PoolTimeout,
-)
+_RESPONSE_LOST_STATUSES = (HTTPStatus.BAD_GATEWAY, HTTPStatus.GATEWAY_TIMEOUT)
 # OpenCode's own registration-result vocabulary; shared with the test double
 # (tests/adapters/opencode/helpers.py) so both sides name the same status.
 MCP_REGISTRATION_CONNECTED_STATUS = "connected"
@@ -163,6 +156,16 @@ class DeferredParts:
         for part_id in claimed:
             del self._parts[part_id]
         return list(claimed.values())
+
+
+def _proves_refusal(error: Exception) -> bool:
+    """Whether OpenCode cannot have taken the prompt. After a lost response, also
+    one a gateway reports, it may still run it."""
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code not in _RESPONSE_LOST_STATUSES
+    return isinstance(
+        error, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+    )
 
 
 @dataclass
@@ -218,10 +221,8 @@ class TurnState:
     # will show whether it does. OpenCode accepts a prompt before it has a run to
     # cancel; an abort until then only publishes an idle.
     reachable: asyncio.Event = field(default_factory=asyncio.Event)
-    # An abort completed while ``reachable``, so its idle confirms the stop.
+    # An abort succeeded while ``reachable``, so its idle confirms the stop.
     abort_sent: bool = False
-    # An abort went out before that, so the next idle may only be its own.
-    aborted_unseen: bool = False
     # Those answering ``prompt_id`` itself, which show as foreground activity.
     attributed_messages: set[str] = field(default_factory=set)
     unclaimed_activity: DeferredParts = field(default_factory=DeferredParts)
@@ -249,7 +250,7 @@ class TurnState:
             return
         if info.role == OpencodeRole.USER and info.id == self.prompt_id:
             self.taken = True
-        elif info.role == OpencodeRole.ASSISTANT and self.owns_answer(info):
+        elif info.role == OpencodeRole.ASSISTANT and info.parent_id in self.prompt_ids:
             self.taken = True
             self.reachable.set()
 
@@ -488,7 +489,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
             self._stop_turn, provider=_PROVIDER, requires_confirmation=True
         )
         self._room_by_session: dict[str, str] = {}
-        self._outwaiting: set[asyncio.Task[None]] = set()
+        self._outwaiting: dict[asyncio.Task[None], OpencodeClientProtocol] = {}
         self._state_lock = asyncio.Lock()
         self._mcp_lifecycle_lock = asyncio.Lock()
         self._registration: McpRegistration | None = None
@@ -1005,8 +1006,9 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 pass
 
         if client is not None and not awaiting_terminal:
-            for task in tuple(self._outwaiting):
-                task.cancel()
+            for task, owner in tuple(self._outwaiting.items()):
+                if owner is client:
+                    task.cancel()
             try:
                 await client.close()
             except Exception:
@@ -1076,28 +1078,36 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 continue
             room_id, turn = found
             if turn.submitted and turn.client is client:
-                self._outwait(room_id, turn)
+                self._outwait(room_id, turn, end_missed=turn.reachable.is_set())
 
-    def _outwait(self, room_id: str, turn: TurnState) -> None:
-        task = asyncio.create_task(self._abort_once_outwaited(room_id, turn))
-        self._outwaiting.add(task)
-        task.add_done_callback(self._outwaiting.discard)
+    def _outwait(
+        self, room_id: str, turn: TurnState, *, end_missed: bool = False
+    ) -> None:
+        task = asyncio.create_task(
+            self._abort_once_outwaited(room_id, turn, end_missed=end_missed)
+        )
+        self._outwaiting[task] = turn.client
+        task.add_done_callback(self._outwaiting.pop)
 
-    async def _abort_once_outwaited(self, room_id: str, turn: TurnState) -> None:
+    async def _abort_once_outwaited(
+        self, room_id: str, turn: TurnState, *, end_missed: bool
+    ) -> None:
         """Let a stop abort ``turn`` once no event can be expected to do so."""
-        if turn.reachable.is_set():
-            # The end may be what was missed, and an abort still in flight may
-            # yet be cut off, so another one asks for it again.
-            await self.backend_turns.settled(room_id)
+        # A start still to come shows itself; an abort now could precede it.
+        try:
+            async with asyncio.timeout(_MISSED_START_SECONDS):
+                await turn.reachable.wait()
+        except TimeoutError:
+            if self.backend_turns.unconfirmed_handle(room_id) is turn:
+                logger.info(
+                    "OpenCode never showed the stopped prompt running in session %s",
+                    turn.session_id,
+                )
+        turn.reachable.set()
+        # An attempt still in flight would swallow the resend.
+        await self.backend_turns.settled(room_id)
+        if end_missed:
             turn.abort_sent = False
-        else:
-            # A start still to come shows itself; an abort now could precede it.
-            with contextlib.suppress(TimeoutError):
-                async with asyncio.timeout(_MISSED_START_SECONDS):
-                    await turn.reachable.wait()
-            turn.reachable.set()
-            # A stop whose budget ends now would swallow the resend.
-            await self.backend_turns.settled(room_id)
         self._make_reachable(room_id, turn)
 
     async def _recover_reply(
@@ -1279,10 +1289,10 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
             and isinstance(event, SessionIdleEvent)
             and not turn.reachable.is_set()
         ):
-            # An earlier run's idle. OpenCode may have joined the prompt to that
-            # run, so nothing else would ever let the abort go.
-            if turn.taken and not turn.aborted_unseen:
-                self._make_reachable(room_id, turn)
+            # An earlier run's idle, or one for an abort that stopped nothing.
+            # If OpenCode joined the prompt to that run, no start will follow.
+            if turn.taken:
+                self._outwait(room_id, turn)
             return
         turn.reachable.set()
         self.backend_turns.confirm_stopped(room_id, turn)
@@ -1636,10 +1646,9 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
     ) -> None:
         try:
             await submission
-        except _PROMPT_REFUSED:
-            self._make_reachable(room_id, turn)
-            raise
-        except Exception:
+        except Exception as error:
+            if _proves_refusal(error):
+                turn.reachable.set()
             self._outwait(room_id, turn)
             raise
 
@@ -1671,13 +1680,10 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 reason,
                 turn.session_id,
             )
-            turn.aborted_unseen = True
             await self._abort_turn(turn, reason)
             await turn.reachable.wait()
         if not await turn.approvals.abandon():
             await self._abort_turn(turn, reason)
-        # Only now: an abort cut off by the stop's budget must be sent again.
-        turn.abort_sent = True
 
     async def _report_timeout(self, room_id: str, turn: TurnState) -> None:
         try:
@@ -1700,6 +1706,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
 
     async def _abort_turn(self, turn: TurnState, reason: str) -> None:
         """Best-effort: tell OpenCode to stop working on this room's session."""
+        reachable = turn.reachable.is_set()
         try:
             await turn.client.abort_session(turn.session_id)
         except Exception:
@@ -1708,6 +1715,9 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
                 reason,
                 turn.session_id,
             )
+        else:
+            # An abort that failed or was cut off must be sent again.
+            turn.abort_sent = reachable
 
     async def _abort_owner_turn(self, owner: TurnOwner, reason: str) -> None:
         if turn := owner():

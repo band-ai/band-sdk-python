@@ -609,7 +609,7 @@ class BackendTurns(Generic[H]):
             self._stop(room_id, turn.handle)
 
     def resend_stop(self, room_id: str, handle: H) -> None:
-        """Send an unconfirmed stop again, once its first attempt has ended."""
+        """Send an unconfirmed stop again, unless an attempt is still in flight."""
         if self.unconfirmed_handle(room_id) is handle and not self.stopping(room_id):
             self._stop(room_id, handle)
 

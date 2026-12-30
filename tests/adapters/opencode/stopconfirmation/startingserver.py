@@ -14,6 +14,7 @@ from typing import Any
 from band.adapters.opencode import OpencodeAdapter
 from band.client.streaming import ControlMode
 from band.core.exceptions import InputNotAccepted
+from band.integrations.opencode.events import OpencodeSessionStatus
 from band.runtime.tools import BandTool
 from band.testing import FakeAgentTools
 from tests.adapters.hold import Hold
@@ -25,6 +26,7 @@ from tests.adapters.opencode.helpers import (
     event_named_error,
     event_session_busy,
     event_session_idle,
+    event_session_status,
     event_user_message_updated,
     run_single_turn,
 )
@@ -32,6 +34,8 @@ from tests.adapters.waiting import UNTIL_TIMEOUT_S
 from tests.toolkit.tasks import background
 
 IDLE = event_session_idle(SESSION)
+# OpenCode announces every idle twice, first as a status.
+IDLE_STATUS = event_session_status(SESSION, OpencodeSessionStatus.IDLE)
 STOPPED_RESULT = "from the stopped prompt"
 FOLLOWUP_ANSWER = "answer to the follow-up"
 
@@ -62,6 +66,7 @@ class StartingClient(FakeOpencodeClient):
         # Closed while OpenCode cannot be reached with an abort.
         self.abort_delivery = Hold()
         self.abort_delivery.released.set()
+        self.abort_errors: list[Exception] = []
         self.submission_error: Exception | None = None
         self.reached = Start.SENT
         self.running = False
@@ -83,13 +88,16 @@ class StartingClient(FakeOpencodeClient):
 
     async def abort_session(self, session_id: str) -> None:
         await self.abort_delivery.wait()
+        if self.abort_errors:
+            raise self.abort_errors.pop()
         await super().abort_session(session_id)
         aborted, self.running = self.running, False
         if not self.reports_aborts:
             return
         if aborted:
             await self.push_event(event_named_error(session_id, "MessageAbortedError"))
-        await self.push_event(event_session_idle(session_id))
+        await self.push_event(IDLE_STATUS)
+        await self.push_event(IDLE)
 
     async def advance(self, target: Start) -> None:
         """Take the held prompt on to ``target``, its events handled."""
