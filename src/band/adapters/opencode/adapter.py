@@ -41,6 +41,7 @@ from band.core.retention.cleanup import await_owned_result
 from band.core.simple_adapter import BatchInputAdapter
 from band.core.turn import detached_turn
 from band.core.turn_lifecycle import (
+    BACKEND_CANCEL_TIMEOUT_SECONDS,
     BackendTurns,
     bind_turn_task,
     caller_is_cancelled,
@@ -108,6 +109,8 @@ When you need approval or clarification, ask clearly and wait for the user's nex
 """
 
 _MCP_SERVER_ID_LENGTH = 8
+# Leaves the rest of a stop's budget to the abort itself.
+_START_WAIT_SECONDS = BACKEND_CANCEL_TIMEOUT_SECONDS / 2
 # OpenCode's own registration-result vocabulary; shared with the test double
 # (tests/adapters/opencode/helpers.py) so both sides name the same status.
 MCP_REGISTRATION_CONNECTED_STATUS = "connected"
@@ -196,10 +199,14 @@ class TurnState:
     # Set when the event stream reconnected during the turn. Missed events are
     # not replayed, so evidence this turn waits for may never come.
     missed_events: bool = False
-    # Set once an abort can stop the prompt. OpenCode accepts a prompt before it
-    # has a run to cancel; an abort until then only publishes an idle.
+    # Set once a stop need not hold its abort: the prompt runs, or nothing more
+    # will show whether it does. OpenCode accepts a prompt before it has a run to
+    # cancel; an abort until then only publishes an idle.
     reachable: asyncio.Event = field(default_factory=asyncio.Event)
+    # An abort completed while ``reachable``, so its idle confirms the stop.
     abort_sent: bool = False
+    # An abort went out before that, so the next idle may only be its own.
+    aborted_unseen: bool = False
     # Those answering ``prompt_id`` itself, which show as foreground activity.
     attributed_messages: set[str] = field(default_factory=set)
     unclaimed_activity: DeferredParts = field(default_factory=DeferredParts)
@@ -1229,7 +1236,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         ):
             # An earlier run's idle. OpenCode may have joined the prompt to that
             # run, so nothing else would ever let the abort go.
-            if turn.taken:
+            if turn.taken and not turn.aborted_unseen:
                 self._make_reachable(room_id, turn)
             return
         turn.reachable.set()
@@ -1605,11 +1612,23 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
             turn.watcher.cancel()
         if not turn.submitted:
             turn.reachable.set()
-        await turn.reachable.wait()
-        turn.abort_sent = True
         reason = "timed-out" if turn.reports_timeout else "stopped"
+        try:
+            await asyncio.wait_for(turn.reachable.wait(), _START_WAIT_SECONDS)
+        except TimeoutError:
+            # It may be running unseen, as when the event stream is down.
+            logger.info(
+                "OpenCode has not shown the %s prompt running; aborting session %s",
+                reason,
+                turn.session_id,
+            )
+            turn.aborted_unseen = True
+            await self._abort_turn(turn, reason)
+            await turn.reachable.wait()
         if not await turn.approvals.abandon():
             await self._abort_turn(turn, reason)
+        # Only now: an abort cut off by the stop's budget must be sent again.
+        turn.abort_sent = True
 
     async def _report_timeout(self, room_id: str, turn: TurnState) -> None:
         try:

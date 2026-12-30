@@ -354,8 +354,9 @@ class BackendTurns(Generic[H]):
 
     The adapter supplies only the cancel call for its handle; the rules live
     here. A turn is stopped at most once, never by awaiting on the caller, and
-    within ``BACKEND_CANCEL_TIMEOUT_SECONDS``. The room's next turn and its
-    teardown wait for that stop.
+    within ``BACKEND_CANCEL_TIMEOUT_SECONDS``, unless the adapter asks for
+    another attempt with ``resend_stop``. The room's next turn and its teardown
+    wait for that stop.
 
     A deadline requests abandonment only. Reuse requires matching provider
     evidence and retirement of effectful local callbacks. When bounded recovery

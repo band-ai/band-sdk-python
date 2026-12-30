@@ -432,9 +432,10 @@ class SessionIdleEvent(OpencodeModel):
 
 
 class OpencodeSessionStatus(StrEnum):
-    """Session states the adapter acts on."""
+    """Session states the integration acts on."""
 
     BUSY = "busy"
+    IDLE = "idle"
 
 
 class SessionStatusInfo(OpencodeModel):

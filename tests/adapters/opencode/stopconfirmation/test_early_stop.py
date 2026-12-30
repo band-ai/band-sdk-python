@@ -20,6 +20,7 @@ from tests.adapters.opencode.helpers import (
     event_message_updated,
     event_named_error,
     event_session_busy,
+    event_user_message_updated,
     run_single_turn,
     time_passes,
 )
@@ -35,6 +36,7 @@ from tests.adapters.waiting import until
 from tests.toolkit.tasks import background
 
 MakeAdapter = Callable[..., ObservedOpencodeAdapter]
+HEARTBEAT: RawOpencodeEvent = {"type": "server.heartbeat", "properties": {}}
 RECONNECTED: RawOpencodeEvent = {"type": "server.connected", "properties": {}}
 PAST_THE_STOP_BUDGET_S = BACKEND_CANCEL_TIMEOUT_SECONDS + 1
 
@@ -89,7 +91,13 @@ class TestEarlyStop:
         adapter = make_adapter(client)
         await stop_second_prompt(adapter, client, stopped, at=Start.ACCEPTED)
 
-        await publish_events(client, event_session_busy(SESSION), IDLE)
+        await publish_events(
+            client,
+            HEARTBEAT,
+            event_user_message_updated(SESSION, "msg-earlier"),
+            event_session_busy(SESSION),
+            IDLE,
+        )
         async with background(deliver_once_admitted(adapter, followup)) as offered:
             await client.advance(Start.RUNNING)
             held = await offered
@@ -112,9 +120,7 @@ class TestEarlyStop:
         await deliver_once_admitted(adapter, followup)
 
         assert followup.chat == [FOLLOWUP_ANSWER]
-        assert client.aborted_sessions == [SESSION]
 
-    @pytest.mark.parametrize("waited_s", [0, PAST_THE_STOP_BUDGET_S])
     @pytest.mark.parametrize(
         ("stopped_at", "event"),
         [
@@ -123,25 +129,106 @@ class TestEarlyStop:
                 event_named_error(SESSION, "UnknownError"),
                 id="it-failed-to-start",
             ),
-            pytest.param(Start.ACCEPTED, RECONNECTED, id="its-start-was-missed"),
             pytest.param(Start.STORED, IDLE, id="it-joined-an-earlier-run"),
         ],
     )
-    async def test_a_prompt_that_never_runs_does_not_keep_the_room_closed(
+    async def test_a_prompt_that_never_runs_frees_the_room_at_once(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+        stopped_at: Start,
+        event: RawOpencodeEvent,
+    ) -> None:
+        adapter = make_adapter(client)
+        await stop_second_prompt(adapter, client, stopped, at=stopped_at)
+
+        await publish_events(client, event)
+        await publish_events(client)
+
+        assert adapter.backend_turns.blocker("room-1") is None
+
+    async def test_a_failure_to_start_after_the_stop_gave_up_frees_the_room(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+    ) -> None:
+        adapter = make_adapter(client)
+        await stop_second_prompt(adapter, client, stopped, at=Start.ACCEPTED)
+
+        await time_passes(PAST_THE_STOP_BUDGET_S)
+        await publish_events(client, event_named_error(SESSION, "UnknownError"))
+
+        assert adapter.backend_turns.blocker("room-1") is None
+
+    @pytest.mark.parametrize("waited_s", [0, PAST_THE_STOP_BUDGET_S])
+    async def test_a_prompt_whose_start_was_missed_is_aborted_on_reconnect(
         self,
         make_adapter: MakeAdapter,
         client: StartingClient,
         stopped: tuple[FakeAgentTools, FakeAgentTools],
         followup: FakeAgentTools,
-        stopped_at: Start,
-        event: RawOpencodeEvent,
         waited_s: float,
     ) -> None:
         adapter = make_adapter(client)
-        await stop_second_prompt(adapter, client, stopped, at=stopped_at)
+        await stop_second_prompt(adapter, client, stopped, at=Start.ACCEPTED)
 
         await time_passes(waited_s)
-        await publish_events(client, event)
+        client.running = True
+        await publish_events(client, RECONNECTED)
+        await deliver_once_admitted(adapter, followup)
+
+        assert followup.chat == [FOLLOWUP_ANSWER]
+
+    async def test_a_prompt_running_unseen_is_aborted_without_waiting_for_events(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+    ) -> None:
+        """The event stream is down, so neither its start nor its end arrives."""
+        adapter = make_adapter(client)
+        client.reports_aborts = False
+        await stop_second_prompt(adapter, client, stopped, at=Start.ACCEPTED)
+        client.running = True
+
+        await adapter.cleanup_all()
+
+        assert (client.running, client.aborted_sessions) == (False, [SESSION])
+
+    async def test_the_idle_of_an_unseen_abort_does_not_confirm_the_stop(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+        followup: FakeAgentTools,
+    ) -> None:
+        adapter = make_adapter(client)
+        await stop_second_prompt(adapter, client, stopped, at=Start.STORED)
+
+        await time_passes(PAST_THE_STOP_BUDGET_S)
+        await publish_events(client)
+        assert adapter.backend_turns.blocker("room-1") is not None
+        await client.advance(Start.RUNNING)
+        await deliver_once_admitted(adapter, followup)
+
+        assert followup.chat == [FOLLOWUP_ANSWER]
+
+    async def test_an_abort_cut_off_by_the_stop_budget_is_sent_again(
+        self,
+        make_adapter: MakeAdapter,
+        client: StartingClient,
+        stopped: tuple[FakeAgentTools, FakeAgentTools],
+        followup: FakeAgentTools,
+    ) -> None:
+        adapter = make_adapter(client)
+        client.abort_delivery.released.clear()
+        await stop_second_prompt(adapter, client, stopped, at=Start.RUNNING)
+
+        await time_passes(PAST_THE_STOP_BUDGET_S)
+        client.abort_delivery.released.set()
+        await publish_events(client, event_session_busy(SESSION))
         await deliver_once_admitted(adapter, followup)
 
         assert followup.chat == [FOLLOWUP_ANSWER]
@@ -173,11 +260,11 @@ class TestEarlyStop:
 
         await adapter.on_cleanup("room-1")
         await publish_events(client, IDLE)
-        assert (client.aborted_sessions, client.closed) == ([], False)
+        assert not client.closed
         await client.advance(Start.RUNNING)
         await until(lambda: client.closed, failure="the client was never closed")
 
-        assert client.aborted_sessions == [SESSION]
+        assert not client.running
 
     async def test_an_idle_during_a_leave_does_not_delay_the_abort(
         self,
@@ -188,16 +275,14 @@ class TestEarlyStop:
         """The event task must not wait for a stop that needs its next event."""
         adapter = make_adapter(client)
         await stop_second_prompt(adapter, client, stopped, at=Start.ACCEPTED)
-        now = asyncio.get_running_loop().time
 
         async with background(adapter.on_cleanup("room-1")) as leaving:
-            stopped_at = now()
             await publish_events(client, IDLE)
+            assert adapter.backend_turns.stopping("room-1")
             await client.advance(Start.RUNNING)
             await leaving
 
         assert client.aborted_sessions == [SESSION]
-        assert now() - stopped_at < BACKEND_CANCEL_TIMEOUT_SECONDS
 
     async def test_a_shutdown_during_a_leave_still_stops_the_prompt(
         self,
@@ -222,7 +307,6 @@ class TestEarlyStop:
         make_adapter: MakeAdapter,
         client: StartingClient,
         stopped: tuple[FakeAgentTools, FakeAgentTools],
-        followup: FakeAgentTools,
     ) -> None:
         """A client need not relay the session's status."""
         adapter = make_adapter(client)
@@ -233,9 +317,10 @@ class TestEarlyStop:
             client,
             event_message_updated(SESSION, "msg-1", parent_id=client.held_prompt_id),
         )
-        await deliver_once_admitted(adapter, followup)
+        await publish_events(client)
 
-        assert followup.chat == [FOLLOWUP_ANSWER]
+        assert not client.running
+        assert adapter.backend_turns.blocker("room-1") is None
 
     async def test_an_abort_is_repeated_only_when_its_result_may_be_lost(
         self,

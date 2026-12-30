@@ -59,6 +59,9 @@ class StartingClient(FakeOpencodeClient):
         )
         self.band = band
         self.submission = Hold()
+        # Closed while OpenCode cannot be reached with an abort.
+        self.abort_delivery = Hold()
+        self.abort_delivery.released.set()
         self.refusal: Exception | None = None
         self.reached = Start.SENT
         self.running = False
@@ -79,6 +82,7 @@ class StartingClient(FakeOpencodeClient):
             raise self.refusal
 
     async def abort_session(self, session_id: str) -> None:
+        await self.abort_delivery.wait()
         await super().abort_session(session_id)
         aborted, self.running = self.running, False
         if not self.reports_aborts:

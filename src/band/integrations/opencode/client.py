@@ -15,6 +15,7 @@ from band.integrations.opencode.events import (
     OpencodeMessageInfo,
     OpencodePart,
     OpencodeRole,
+    OpencodeSessionStatus,
 )
 
 logger = logging.getLogger(__name__)
@@ -212,7 +213,9 @@ class HttpOpencodeClient(OpencodeClientProtocol):
         if not isinstance(sessions, dict):
             raise ValueError("Invalid OpenCode status map")
         # OpenCode removes idle sessions from this map.
-        if session_id in sessions and sessions[session_id] != {"type": "idle"}:
+        if session_id in sessions and sessions[session_id] != {
+            "type": OpencodeSessionStatus.IDLE
+        }:
             return []
         # A tool step can be complete while the prompt is still running.
         # The final assistant message may have landed during the status read.
