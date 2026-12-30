@@ -7,12 +7,12 @@ from typing import Any
 
 import httpx
 
+from band.integrations.opencode import ApprovalReply
 from tests.adapters.hold import Hold
 from tests.adapters.opencode.helpers import (
     FIRST_ANSWER,
     SECOND_ANSWER,
     FakeOpencodeClient,
-    RawOpencodeEvent,
     ServerStep,
     event_session_idle,
     event_user_message_updated,
@@ -35,9 +35,10 @@ class FailingRunnerClient(FakeOpencodeClient):
 
     def __init__(
         self,
-        *failure: RawOpencodeEvent,
+        *failure: ServerStep,
         cleans_up_first: bool = False,
         abort_gate: Hold | None = None,
+        unreachable: bool = False,
     ) -> None:
         idle = event_session_idle("sess-1")
         cleaned_up: list[ServerStep] = [self._end_cleanup] if cleans_up_first else []
@@ -49,6 +50,9 @@ class FailingRunnerClient(FakeOpencodeClient):
             ]
         )
         self.abort_gate = abort_gate
+        # The cleanup's own idle is lost with the connection.
+        self.unreachable = unreachable
+        self.failing_reply = Hold()
         self._cleaning_up = False
 
     async def _start_cleanup(self) -> None:
@@ -72,16 +76,17 @@ class FailingRunnerClient(FakeOpencodeClient):
         await self.push_event(event_user_message_updated(session_id, message_id))
         await self._end_cleanup()
 
+    async def reply_permission(
+        self, permission_id: str, *, reply: ApprovalReply, message: str | None = None
+    ) -> None:
+        await self.failing_reply.wait()
+        raise httpx.ConnectError("The approval was not delivered")
+
     async def abort_session(self, session_id: str) -> None:
         await super().abort_session(session_id)
         if self.abort_gate:
             await self.abort_gate.wait()
+        if self.unreachable:
+            self._cleaning_up = False
+            raise httpx.ConnectError("OpenCode is gone")
         await self._end_cleanup()
-
-
-class UnreachableAbortClient(FailingRunnerClient):
-    """OpenCode that cannot be reached to abort the failed prompt."""
-
-    async def abort_session(self, session_id: str) -> None:
-        await self._end_cleanup()
-        raise httpx.ConnectError("OpenCode is gone")

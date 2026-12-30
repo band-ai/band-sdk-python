@@ -13,22 +13,24 @@ from tests.adapters.hold import Hold
 from tests.adapters.opencode.activity.kit import publish_events
 from tests.adapters.opencode.helpers import (
     FIRST_ANSWER,
+    PERMISSION_ID,
     SECOND_ANSWER,
     BandMCPCalls,
     FakeOpencodeClient,
     RawOpencodeEvent,
+    approve,
     deliver_followup,
     event_message_updated,
     event_named_error,
+    event_permission,
     event_session_error,
     event_user_message_updated,
     model_answer,
+    room_turn,
     run_single_turn,
+    turn_finished,
 )
-from tests.adapters.opencode.turns.kit import (
-    FailingRunnerClient,
-    UnreachableAbortClient,
-)
+from tests.adapters.opencode.turns.kit import FailingRunnerClient
 from tests.toolkit.clock import binary_clock_resolution
 from tests.toolkit.tasks import background
 
@@ -114,7 +116,7 @@ class TestFailedPrompt:
     async def test_an_unreachable_abort_leaves_the_room_open(
         self, make_adapter, tools, failed: FakeAgentTools, followup: FakeAgentTools
     ) -> None:
-        adapter = make_adapter(UnreachableAbortClient(REJECTED))
+        adapter = make_adapter(FailingRunnerClient(REJECTED, unreachable=True))
         await run_single_turn(adapter, tools)
 
         await deliver_followup(adapter, failed, content="two")
@@ -137,11 +139,21 @@ class TestFailedPrompt:
         assert failure_messages(failed) == ["APIError: rejected"]
         assert adapter.backend_turns.blocker("room-1") is None
 
+    @pytest.mark.parametrize(
+        "unreachable", [False, True], ids=["aborted", "abort-fails"]
+    )
     async def test_a_user_stop_during_the_cleanup_leaves_the_next_message_answered(
-        self, make_adapter, tools, failed: FakeAgentTools, followup: FakeAgentTools
+        self,
+        make_adapter,
+        tools,
+        failed: FakeAgentTools,
+        followup: FakeAgentTools,
+        unreachable: bool,
     ) -> None:
         aborting = Hold()
-        client = FailingRunnerClient(REJECTED, abort_gate=aborting)
+        client = FailingRunnerClient(
+            REJECTED, abort_gate=aborting, unreachable=unreachable
+        )
         adapter = make_adapter(client)
         await run_single_turn(adapter, tools)
         async with (
@@ -170,6 +182,34 @@ class TestFailedPrompt:
             async with aborting:
                 await client.push_event(event_session_error("sess-1", "stack trace"))
             await turn
+
+        assert failure_messages(failed) == ["APIError: rejected"]
+
+    async def test_an_approval_reply_that_fails_later_does_not_replace_the_error(
+        self, make_adapter, tools, failed: FakeAgentTools
+    ) -> None:
+        aborting, replying = Hold(), Hold()
+
+        async def approval_in_flight() -> None:
+            await replying.arrived()
+
+        client = FailingRunnerClient(
+            event_permission("sess-1", PERMISSION_ID),
+            approval_in_flight,
+            REJECTED,
+            abort_gate=aborting,
+        )
+        client.failing_reply = replying
+        adapter = make_adapter(client)
+        await run_single_turn(adapter, tools)
+        await deliver_followup(adapter, failed, content="two")
+        turn = await room_turn(adapter)
+
+        async with background(approve(adapter)) as approval:
+            async with aborting, replying:
+                pass
+            await approval
+        await turn_finished(turn)
 
         assert failure_messages(failed) == ["APIError: rejected"]
 

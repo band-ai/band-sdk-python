@@ -1540,9 +1540,12 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
         sent until then. It answers an abort only once that runner has ended.
         """
         turn.reports_failure = True
-        await self.backend_turns.stop(room_id)
-        # A failed abort must not close the room: this prompt is already over.
-        self.backend_turns.confirm_stopped(room_id, turn)
+        try:
+            await self.backend_turns.stop(room_id)
+        finally:
+            # Neither a failed abort nor a user's stop meanwhile may close the
+            # room: this prompt is already over.
+            self.backend_turns.confirm_stopped(room_id, turn)
 
     async def _report_timeout(self, room_id: str, turn: TurnState) -> None:
         try:
@@ -1643,7 +1646,7 @@ class OpencodeAdapter(BatchInputAdapter[OpencodeSessionState]):
 
     def _fail_turn_for_owner(self, owner: TurnOwner, message: str) -> None:
         if turn := owner():
-            turn.last_error_message = message
+            turn.record_error(message)
             self._resolve_turn(turn)
 
     def _clear_turn_state(
