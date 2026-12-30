@@ -21,7 +21,7 @@ from tests.e2e.baseline.toolkit.capture import CaptureFactory
 from tests.e2e.baseline.toolkit.provisioning import AdapterCell, running_agent
 from tests.e2e.baseline.toolkit.user_ops import UserOps
 
-BUDGET = slow_turn_budget(BaselineSettings().e2e_timeout, barriers=1)
+BUDGET = slow_turn_budget(BaselineSettings().e2e_timeout, barriers=2)
 # The argument Antigravity's own shell tool carries its command in.
 NATIVE_COMMAND_ARG = "CommandLine"
 
@@ -70,7 +70,8 @@ class TestAntigravityNativePermissions:
             if marker in call.args.get(NATIVE_COMMAND_ARG, "")
         }
         outcomes = [r for r in results if r.tool_call_id in attempts]
-        assert outcomes, "the model never tried the native shell command"
+        assert attempts, "the model never tried the native shell command"
+        assert {outcome.tool_call_id for outcome in outcomes} == attempts
         assert all(outcome.is_error for outcome in outcomes)
         # The adapter adds this outcome only when it found no reject option to choose.
         assert not any(
