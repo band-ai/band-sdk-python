@@ -6,12 +6,13 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator
 
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
-from tests.conftest import BlockingHandler, make_message_event
+from band.runtime.execution.delivery import TurnOutcome
 from tests.runtime.executioninterrupt.kit import auxiliary_context, backlog_message
 from tests.runtime.helpers import LifecyclePlatform, ResponseGate, rest_client_over
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.blockinghandler import BlockingHandler
+from tests.support.events import make_message_event
 
 
 class TestControlSignalInClaimWindow:

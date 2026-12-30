@@ -7,8 +7,11 @@ from collections.abc import Sequence
 from band.core.protocols import AgentToolsProtocol
 from band.core.simple_adapter import BatchInputAdapter
 from band.core.types import AgentInput, Emit, HistoryProvider, PlatformMessage
+from band.runtime.activity.toolactivity import (
+    start_memory_activity,
+    start_tool_activity,
+)
 from band.runtime.execution import ExecutionContext
-from band.runtime.toolactivity import start_memory_activity, start_tool_activity
 from band.runtime.tools.agent import AgentTools
 from tests.activitysupport import IDLE_BODY, MEMORY_BODY, REASONING_BODY, tool_body
 from tests.runtime.activityownership.kit import ActivityPlatform

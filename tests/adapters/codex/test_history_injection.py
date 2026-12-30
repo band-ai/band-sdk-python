@@ -18,6 +18,13 @@ from band.integrations.codex import CodexJsonRpcError
 from band.integrations.codex.types import CodexRequestMethod, CodexTurnStatus
 from band.runtime.formatters import CURRENT_INPUTS_HEADING
 from band.runtime.tools import BandTool
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    final_text,
+    make_codex_adapter,
+    tool_call_request,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     REPLAYED,
     TRANSCRIPT,
@@ -28,13 +35,6 @@ from tests.adapters.codex.kit import (
     recorded_thread,
     replayed_history,
     stored,
-)
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    final_text,
-    make_codex_adapter,
-    tool_call_request,
-    turn_completed,
 )
 from tests.adapters.dispatch import deliver_event
 from tests.roomhistory import stored as stored_text

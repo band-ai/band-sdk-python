@@ -28,10 +28,10 @@ from tests.adapters.opencode.helpers import (
     room_turn,
     turn_finished,
 )
-from tests.conftest import make_message_event
 from tests.runtime.activityownership.kit import ActivityPlatform
 from tests.runtime.helpers import AGENT_ID, ALICE, rest_client_over
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 ROOM_ID = "room-1"
 ASK_ID = "ask"

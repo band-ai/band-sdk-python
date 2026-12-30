@@ -11,25 +11,20 @@ from typing import Any
 from acp import RequestError
 from acp.agent.connection import AgentSideConnection
 from acp.connection import StreamDirection, StreamEvent
-from acp.helpers import (
-    plan_entry,
-    start_tool_call,
-    text_block,
-    tool_content,
-    update_agent_message_text,
-    update_agent_thought_text,
-    update_plan,
-    update_tool_call,
-)
 from acp.schema import (
     AgentCapabilities,
+    AgentMessageChunk,
+    AgentPlanUpdate,
+    AgentThoughtChunk,
     AllowedOutcome,
     ConfigOptionUpdate,
+    ContentToolCallContent,
     InitializeResponse,
     LoadSessionResponse,
     McpCapabilities,
     NewSessionResponse,
     PermissionOption,
+    PlanEntry,
     PromptResponse,
     SessionCapabilities,
     SessionCloseCapabilities,
@@ -37,12 +32,14 @@ from acp.schema import (
     SessionConfigSelectOption,
     SetSessionConfigOptionResponse,
     StopReason,
+    TextContentBlock,
     ToolCallProgress,
     ToolCallStart,
     ToolCallUpdate,
 )
 from mcp.types import Tool
 
+from band.adapters.cursor_acp import CURSOR_TRUST_WORKSPACE_FLAG
 from band.integrations.acp.client_profiles import (
     CURSOR_ASK_QUESTION_METHOD,
     CURSOR_CREATE_PLAN_METHOD,
@@ -148,6 +145,9 @@ class FakeACPAgent:
         self._new_session_gate: Gate | None = None
         self._close_gate: Gate | None = None
         self._new_session_error: RequestError | None = None
+        self._requires_workspace_trust = False
+        # The argv of the latest process; the harness binds it.
+        self.launch_command: tuple[str, ...] = ()
         # When set, the in-process pair makes the client's session/cancel raise
         # this error so an unsent cancel recovers through the real cancel path.
         self._cancel_error: BaseException | None = None
@@ -214,6 +214,12 @@ class FakeACPAgent:
     def fails_next_new_session(self) -> FakeACPAgent:
         """Refuse the next ``session/new``, once."""
         self._new_session_error = RequestError.internal_error({"detail": "no session"})
+        return self
+
+    def requires_workspace_trust(self) -> FakeACPAgent:
+        """Refuse ``session/new`` unless launched with ``--trust``, as Cursor
+        does in a folder nobody trusted."""
+        self._requires_workspace_trust = True
         return self
 
     def holds_next_initialize(self) -> Gate:
@@ -321,13 +327,17 @@ class FakeACPAgent:
 
         async def _action(a: FakeACPAgent, sid: str) -> None:
             for part in parts:
-                await a.emit(sid, update_agent_message_text(part))
+                await a.say(sid, part)
 
         self._script.append(_action)
         return self
 
     def will_think(self, text: str) -> FakeACPAgent:
-        self._script.append(lambda a, sid: a.emit(sid, update_agent_thought_text(text)))
+        self._script.append(
+            lambda a, sid: a.emit(
+                sid, AgentThoughtChunk(content=TextContentBlock(text=text))
+            )
+        )
         return self
 
     def will_call_tool(
@@ -343,14 +353,19 @@ class FakeACPAgent:
         async def _action(a: FakeACPAgent, sid: str) -> None:
             await a.emit(
                 sid,
-                start_tool_call(
-                    tool_call_id, title, raw_input=raw_input, status=start_status
+                ToolCallStart(
+                    tool_call_id=tool_call_id,
+                    title=title,
+                    raw_input=raw_input,
+                    status=start_status,
                 ),
             )
             if result is not None:
                 await a.emit(
                     sid,
-                    update_tool_call(tool_call_id, raw_output=result, status=status),
+                    ToolCallProgress(
+                        tool_call_id=tool_call_id, raw_output=result, status=status
+                    ),
                 )
 
         self._script.append(_action)
@@ -372,14 +387,17 @@ class FakeACPAgent:
         async def _action(a: FakeACPAgent, sid: str) -> None:
             await a.emit(
                 sid,
-                start_tool_call(
-                    tool_call_id, title, status="pending", raw_input=raw_input
+                ToolCallStart(
+                    tool_call_id=tool_call_id,
+                    title=title,
+                    status="pending",
+                    raw_input=raw_input,
                 ).model_copy(update={"field_meta": meta}),
             )
             await a.emit(
                 sid,
-                update_tool_call(
-                    tool_call_id,
+                ToolCallProgress(
+                    tool_call_id=tool_call_id,
                     title=title,
                     status="in_progress",
                     raw_input=raw_input,
@@ -387,7 +405,9 @@ class FakeACPAgent:
             )
             await a.emit(
                 sid,
-                update_tool_call(tool_call_id, raw_output=result, status="completed"),
+                ToolCallProgress(
+                    tool_call_id=tool_call_id, raw_output=result, status="completed"
+                ),
             )
 
         self._script.append(_action)
@@ -408,10 +428,14 @@ class FakeACPAgent:
         async def _action(a: FakeACPAgent, sid: str) -> None:
             await a.emit(sid, cursor_mcp_placeholder(tool_call_id))
             await a.emit(sid, cursor_mcp_naming(tool_call_id, server, tool, arguments))
-            await a.emit(sid, update_tool_call(tool_call_id, status="in_progress"))
+            await a.emit(
+                sid, ToolCallProgress(tool_call_id=tool_call_id, status="in_progress")
+            )
             await a.emit(
                 sid,
-                update_tool_call(tool_call_id, raw_output=result, status="completed"),
+                ToolCallProgress(
+                    tool_call_id=tool_call_id, raw_output=result, status="completed"
+                ),
             )
 
         self._script.append(_action)
@@ -433,12 +457,16 @@ class FakeACPAgent:
         """
 
         async def _action(a: FakeACPAgent, sid: str) -> None:
-            await a.emit(sid, start_tool_call(tool_call_id, title))
+            await a.emit(sid, ToolCallStart(tool_call_id=tool_call_id, title=title))
             await a.emit(
                 sid,
-                update_tool_call(tool_call_id, raw_output=result, status="completed"),
+                ToolCallProgress(
+                    tool_call_id=tool_call_id, raw_output=result, status="completed"
+                ),
             )
-            await a.emit(sid, update_tool_call(tool_call_id, raw_output=result))
+            await a.emit(
+                sid, ToolCallProgress(tool_call_id=tool_call_id, raw_output=result)
+            )
 
         self._script.append(_action)
         return self
@@ -459,22 +487,26 @@ class FakeACPAgent:
         that makes a naive bridge post the same result several times — the last one
         raw — so it exercises the client's collapse-and-prefer-clean behavior.
         """
-        blocks = [tool_content(text_block(text))]
+        blocks = [ContentToolCallContent(content=TextContentBlock(text=text))]
 
         async def _action(a: FakeACPAgent, sid: str) -> None:
-            await a.emit(sid, start_tool_call(tool_call_id, title))
+            await a.emit(sid, ToolCallStart(tool_call_id=tool_call_id, title=title))
             await a.emit(
                 sid,
-                update_tool_call(tool_call_id, content=blocks, status="in_progress"),
+                ToolCallProgress(
+                    tool_call_id=tool_call_id, content=blocks, status="in_progress"
+                ),
             )
             await a.emit(
                 sid,
-                update_tool_call(tool_call_id, content=blocks, status="in_progress"),
+                ToolCallProgress(
+                    tool_call_id=tool_call_id, content=blocks, status="in_progress"
+                ),
             )
             await a.emit(
                 sid,
-                update_tool_call(
-                    tool_call_id, raw_output=raw_output, status="completed"
+                ToolCallProgress(
+                    tool_call_id=tool_call_id, raw_output=raw_output, status="completed"
                 ),
             )
 
@@ -501,7 +533,7 @@ class FakeACPAgent:
         async def _action(a: FakeACPAgent, sid: str) -> None:
             await a.emit(
                 sid,
-                start_tool_call(
+                ToolCallStart(
                     tool_call_id=tool_call_id,
                     title=title or tool_name,
                     raw_input=arguments,
@@ -511,8 +543,8 @@ class FakeACPAgent:
                 result = await client.call_tool(tool_name, arguments)
             await a.emit(
                 sid,
-                update_tool_call(
-                    tool_call_id,
+                ToolCallProgress(
+                    tool_call_id=tool_call_id,
                     raw_output=result.content,
                     status="failed" if result.isError else "completed",
                 ),
@@ -541,7 +573,7 @@ class FakeACPAgent:
         async def action(agent: FakeACPAgent, sid: str) -> None:
             await agent.emit(
                 sid,
-                start_tool_call(
+                ToolCallStart(
                     tool_call_id=tool_call_id,
                     title=tool_name,
                     raw_input=arguments,
@@ -552,8 +584,8 @@ class FakeACPAgent:
             assert result.isError, "the MCP boundary must reject these arguments"
             await agent.emit(
                 sid,
-                update_tool_call(
-                    tool_call_id,
+                ToolCallProgress(
+                    tool_call_id=tool_call_id,
                     raw_output=result.content,
                     status="failed",
                 ),
@@ -564,7 +596,15 @@ class FakeACPAgent:
 
     def will_plan(self, *steps: str) -> FakeACPAgent:
         self._script.append(
-            lambda a, sid: a.emit(sid, update_plan([plan_entry(s) for s in steps]))
+            lambda a, sid: a.emit(
+                sid,
+                AgentPlanUpdate(
+                    entries=[
+                        PlanEntry(content=s, priority="medium", status="pending")
+                        for s in steps
+                    ]
+                ),
+            )
         )
         return self
 
@@ -627,7 +667,9 @@ class FakeACPAgent:
     # -- agent-side emit helpers -------------------------------------------------
 
     async def say(self, session_id: str, text: str) -> None:
-        await self.emit(session_id, update_agent_message_text(text))
+        await self.emit(
+            session_id, AgentMessageChunk(content=TextContentBlock(text=text))
+        )
 
     async def update_cursor_todos(
         self,
@@ -708,6 +750,10 @@ class FakeACPAgent:
         )
         self.permission_responses.append(resp)
         return resp
+
+    async def elicit(self, session_id: str, message: str, mode: Any) -> Any:
+        """Ask the client to fill in a form, as OMP does for an approval."""
+        return await self._conn_for(session_id).create_elicitation(message, mode)
 
     def mcp_server(self, session_id: str, server: str) -> Any:
         """The MCP server config named ``server`` advertised for this session."""
@@ -790,6 +836,15 @@ class FakeACPAgent:
         if (error := self._new_session_error) is not None:
             self._new_session_error = None
             raise error
+        if (
+            self._requires_workspace_trust
+            and CURSOR_TRUST_WORKSPACE_FLAG not in self.launch_command
+        ):
+            raise RequestError(
+                RequestError.invalid_request().code,
+                untrusted_workspace(cwd),
+                {"workspacePath": cwd},
+            )
         sid = f"fake-session-{len(self.sessions) + 1}"
         self.sessions.append(
             {"session_id": sid, "cwd": cwd, "mcp_servers": list(mcp_servers or [])}
@@ -888,6 +943,15 @@ class FakeACPAgent:
         return PromptResponse(stop_reason=self._stop_reason)
 
 
+def untrusted_workspace(cwd: str) -> str:
+    """Cursor's refusal of a folder nobody trusted (CLI 2026.12.23)."""
+    return (
+        f"Invalid request: Workspace Trust Required: {cwd} is not trusted. "
+        "Run 'agent' in this folder interactively to decide, or start the ACP "
+        "server with --trust, --yolo, or -f if you trust it."
+    )
+
+
 def allow_or_reject(allow_option_id: str = "allow-1") -> list[PermissionOption]:
     """The usual permission menu: one-shot allow, one-shot reject."""
     return [
@@ -934,8 +998,11 @@ def cursor_todos(
 
 def cursor_mcp_placeholder(tool_call_id: str) -> ToolCallStart:
     """How Cursor opens an MCP call: pending, unnamed, and without input."""
-    return start_tool_call(
-        tool_call_id, CURSOR_MCP_PLACEHOLDER_TITLE, status="pending", raw_input={}
+    return ToolCallStart(
+        tool_call_id=tool_call_id,
+        title=CURSOR_MCP_PLACEHOLDER_TITLE,
+        status="pending",
+        raw_input={},
     )
 
 
@@ -943,8 +1010,8 @@ def cursor_mcp_naming(
     tool_call_id: str, server: str, tool: str, arguments: Mapping[str, Any]
 ) -> ToolCallProgress:
     """The statusless update in which Cursor names an MCP call it opened."""
-    return update_tool_call(
-        tool_call_id,
+    return ToolCallProgress(
+        tool_call_id=tool_call_id,
         title=f"{server}: {tool}",
         raw_input={
             "providerIdentifier": server,

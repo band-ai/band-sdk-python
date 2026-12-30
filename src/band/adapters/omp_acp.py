@@ -9,7 +9,6 @@ from typing import ClassVar, Literal, Self, cast
 from acp.schema import (
     AcceptElicitationResponse,
     ClientCapabilities,
-    DeclineElicitationResponse,
     ElicitationCapabilities,
     ElicitationFormCapabilities,
     PermissionOption,
@@ -30,6 +29,7 @@ from band.integrations.acp.collecting import ACPCollectingClient
 from band.integrations.acp.permissions import (
     ElicitationHandler,
     ElicitationNarrator,
+    decline_elicitation,
     elicitation_requested_schema,
 )
 from band.integrations.acp.room_emitter import RoomTurnEmitter
@@ -246,7 +246,7 @@ class OmpACPAdapter(ACPClientAdapter[OmpACPAdapterConfig]):
                     "Declining unsupported OMP elicitation form for session %s",
                     session_id,
                 )
-                return DeclineElicitationResponse(action="decline")
+                return decline_elicitation()
 
             synthetic_call = ACPToolCall(
                 tool_call_id=omp_elicitation_call_id(session_id),
@@ -292,7 +292,7 @@ class OmpACPAdapter(ACPClientAdapter[OmpACPAdapterConfig]):
                 emitter=emitter,
                 narrate=narrate_elicitation,
             )
-            return DeclineElicitationResponse(action="decline")
+            return decline_elicitation()
 
         return handler
 

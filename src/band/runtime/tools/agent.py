@@ -66,15 +66,15 @@ from band.core.types import Capability, MessageType
 from band.core.validation import at_least_one_of
 from band.platform.posting import post_event, post_message
 from band.runtime.activity import ActivityObserver
+from band.runtime.activity.toolactivity import reports_tool_activity, tool_activity
 from band.runtime.capabilities import with_hub_room_contacts
 from band.runtime.context_serialization import context_item_to_dict
-from band.runtime.cycle import TurnScope
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.participants import (
     log_roster_call,
     participant_snapshot,
     validate_participants_snapshot,
 )
-from band.runtime.toolactivity import reports_tool_activity, tool_activity
 from band.runtime.tools.registry import (
     TOOL_DEFINITIONS,
     TOOL_MODELS,
@@ -434,10 +434,15 @@ class AgentTools(AgentToolsProtocol):
             raise asyncio.CancelledError() from error
         raise error
 
+    @property
+    def _may_act(self) -> bool:
+        """Whether the turn and resource these tools captured may still act."""
+        return (self._scope is None or self._scope.authoritative) and (
+            self._resource is None or self._resource.authoritative
+        )
+
     def _check_post_scope(self) -> None:
-        if (self._scope is not None and not self._scope.authoritative) or (
-            self._resource is not None and not self._resource.authoritative
-        ):
+        if not self._may_act:
             raise asyncio.CancelledError
 
     # --- Tool methods ---

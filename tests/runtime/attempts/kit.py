@@ -9,7 +9,10 @@ from band.core.types import delivery_status_for_agent
 from band.runtime.execution import ExecutionContext
 from tests.platform.settlement.kit import Reply
 from tests.runtime.helpers import AGENT_ID
-from tests.runtime.recovery.kit import ROOM_PATH, RoomPeer
+from tests.runtime.recovery.kit import (
+    ROOM_PATH,
+    RoomPeer,
+)
 
 
 class HistoryRoomPeer(RoomPeer):
@@ -37,3 +40,6 @@ async def history_statuses(ctx: ExecutionContext) -> dict[str, str | None]:
         message["id"]: delivery_status_for_agent(message.get("metadata"), AGENT_ID)
         for message in context.messages
     }
+
+
+EXECUTION_BUDGET = 3

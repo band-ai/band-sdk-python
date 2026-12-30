@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 from acp import RequestError
-from acp.helpers import start_tool_call, update_tool_call
+from acp.schema import ToolCallProgress, ToolCallStart
 
 from band.core.exceptions import InputNotAccepted
 from band.integrations.acp.client_types import (
@@ -130,10 +130,14 @@ class TestPermissionAdmission:
 
         @agent.on_prompt
         async def autonomous_activity(peer: FakeACPAgent, sid: str) -> None:
-            await peer.emit(sid, start_tool_call("other-work", "band_no_reply"))
+            await peer.emit(
+                sid, ToolCallStart(tool_call_id="other-work", title="band_no_reply")
+            )
             await peer.emit(
                 sid,
-                update_tool_call("other-work", raw_output="Done", status="completed"),
+                ToolCallProgress(
+                    tool_call_id="other-work", raw_output="Done", status="completed"
+                ),
             )
             await peer.say(sid, "Autonomous final text")
             raise session_busy_error()

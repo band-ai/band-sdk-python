@@ -7,9 +7,9 @@ import logging
 
 import pytest
 
-from tests.bridge.conftest import FakeForwarder
 from tests.bridge.kit import (
     AGENT_ID,
+    FakeForwarder,
     make_platform_message,
     rehydrating_runner,
 )

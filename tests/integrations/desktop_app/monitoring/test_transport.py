@@ -7,10 +7,7 @@ from typing import Any
 import pytest
 
 from band.integrations.desktop_app.event_relay import RelayStatus
-from tests.integrations.desktop_app.conftest import (
-    DEAD,
-    ROOM_ID,
-)
+from tests.integrations.desktop_app.kit import DEAD, ROOM_ID
 from tests.toolkit.clock import binary_clock_resolution
 
 # All I/O is in memory, so long-poll deadlines can advance virtually.

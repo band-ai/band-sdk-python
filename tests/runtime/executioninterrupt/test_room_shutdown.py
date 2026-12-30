@@ -9,11 +9,10 @@ import pytest
 
 from band.core.exceptions import CleanupIncompleteError
 from band.core.turn_lifecycle import CYCLE_CANCEL_GRACE_SECONDS, bind_turn_task
-from band.runtime.cycle import TurnScope
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.tools.agent import AgentTools
 from tests.adapters.hold import Hold
-from tests.conftest import BlockingHandler, make_message_event
 from tests.runtime.executioninterrupt.kit import ClosingExecution
 from tests.runtime.executioninterrupt.shutdown import (
     FinalizingHandler,
@@ -21,6 +20,8 @@ from tests.runtime.executioninterrupt.shutdown import (
     managed_execution,
 )
 from tests.runtime.helpers import AGENT_ID, ROOM_ID
+from tests.support.blockinghandler import BlockingHandler
+from tests.support.events import make_message_event
 from tests.toolkit.clock import binary_clock_resolution
 from tests.toolkit.tasks import background
 from tests.toolkit.timecontrol import controlled_clock

@@ -17,8 +17,8 @@ from band.platform.event import ContactEvent, MessageEvent, PlatformEvent
 from band.platform.link import BandLink
 from band.runtime.agentconfig import AgentConfig
 from band.runtime.callbacks import ParticipantAddedCallback, ParticipantRemovedCallback
-from band.runtime.contact_handler import ContactEventHandler
 from band.runtime.contacts import ContactEventConfig, ContactEventStrategy
+from band.runtime.contacts.handler import ContactEventHandler
 from band.runtime.execution import BatchExecutionHandler, ExecutionContext
 from band.runtime.runtime import AgentRuntime
 from band.runtime.sessionconfig import SessionConfig

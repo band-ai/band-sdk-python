@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from acp import text_block
+from acp.schema import TextContentBlock
 
 from band.integrations.acp.server_adapter import BandACPServerAdapter
 from tests.integrations.acp.protocolkit import protocol_pair
@@ -60,7 +60,7 @@ class TestSessionClose:
                 prompt = tasks.create_task(
                     conn.prompt(
                         session_id=session.session_id,
-                        prompt=[text_block("Pending turn")],
+                        prompt=[TextContentBlock(text="Pending turn")],
                     )
                 )
                 await asyncio.wait_for(

@@ -7,14 +7,14 @@ import pytest
 from band.adapters.codex import CodexAdapterConfig
 from band.runtime.tools import BandTool
 from band.testing import events_of_type
-from tests.adapters.codex.kit import (
-    parked_on_approval,
-    run_codex_turn,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     final_text,
     tool_call_request,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    parked_on_approval,
+    run_codex_turn,
 )
 
 

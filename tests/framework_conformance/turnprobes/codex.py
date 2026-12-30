@@ -5,7 +5,7 @@ from __future__ import annotations
 from band.adapters.codex import CodexAdapter, CodexCommand
 from band.integrations.codex import RpcEvent
 from band.testing.fake_tools import FakeAgentTools
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     final_text,
     make_codex_adapter,

@@ -6,11 +6,11 @@ import logging
 from typing import TYPE_CHECKING, Any, cast
 
 from acp import (
+    PROTOCOL_VERSION,
     InitializeResponse,
     NewSessionResponse,
     PromptResponse,
     run_agent,
-    update_agent_message_text,
 )
 from acp.exceptions import RequestError
 from acp.schema import (
@@ -39,6 +39,7 @@ from acp.schema import (
 )
 
 from band import __version__
+from band.integrations.acp.event_converter import message_chunk
 from band.integrations.acp.types import ACPStopReason, ConcurrentPromptError
 
 if TYPE_CHECKING:
@@ -116,7 +117,7 @@ class ACPServer:
             client_info,
         )
         return InitializeResponse(  # type: ignore[call-arg]  # Pydantic alias: protocolVersion
-            protocol_version=protocol_version,
+            protocol_version=PROTOCOL_VERSION,
             agent_capabilities=AgentCapabilities(
                 load_session=True,
                 prompt_capabilities=PromptCapabilities(
@@ -126,8 +127,7 @@ class ACPServer:
                     audio=False,
                     embedded_context=True,
                 ),
-                # resume/fork/close are unstable ACP routes; they only answer when
-                # the server is run via run_acp_server().
+                # run_acp_server enables the unstable fork route.
                 session_capabilities=SessionCapabilities(
                     list=SessionListCapabilities(),
                     resume=SessionResumeCapabilities(),
@@ -433,14 +433,14 @@ class ACPServer:
                                 )
                                 await acp_client.session_update(
                                     session_id=session_id,
-                                    update=update_agent_message_text(summary),
+                                    update=message_chunk(summary),
                                 )
                         case "cursor/task":
                             task_result = params.get("result", "")
                             if task_result:
                                 await acp_client.session_update(
                                     session_id=session_id,
-                                    update=update_agent_message_text(
+                                    update=message_chunk(
                                         f"[Task completed] {task_result}"
                                     ),
                                 )
@@ -575,11 +575,7 @@ async def run_acp_server(
 ) -> None:
     """Run an :class:`ACPServer` with ``use_unstable_protocol`` enabled.
 
-    Equivalent to :func:`acp.run_agent` with that flag set. The ACP SDK
-    registers ``session/fork``, ``session/resume`` and ``session/close`` as
-    unstable routes, which return ``method_not_found`` when the flag is off.
-    :class:`ACPServer` implements all three and reports fork/resume/close in the
-    ``session_capabilities`` it returns from ``initialize``.
+    Only session/fork needs the flag. Resume and close are stable in ACP v1.
 
     Args:
         server: The ACP server to run.

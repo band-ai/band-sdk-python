@@ -15,7 +15,6 @@ from tests.integrations.acp.clientbehavior.kit import (
 )
 from tests.mcpclient import (
     STORE_MEMORY_ARGS,
-    endpoint_path,
     tool_arguments,
 )
 
@@ -54,10 +53,8 @@ class TestRoomIsolation:
             ]
 
         assert len({url.netloc for url in urls}) == 1
-        assert [url.path for url in urls] == [
-            endpoint_path(room_id="room-1"),
-            endpoint_path(room_id="room-2"),
-        ]
+        assert len({url.path for url in urls}) == 2
+        assert not [url for url in urls if "room-" in url.path]
 
     @pytest.mark.asyncio
     async def test_injected_band_tools_advertise_no_chat_id(self, fake_agent) -> None:

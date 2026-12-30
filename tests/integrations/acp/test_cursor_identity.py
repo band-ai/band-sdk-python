@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import pytest
-from acp.helpers import update_agent_message_text
-from acp.schema import ToolCallProgress, ToolCallStart
+from acp.schema import (
+    AgentMessageChunk,
+    TextContentBlock,
+    ToolCallProgress,
+    ToolCallStart,
+)
 from pydantic import BaseModel, create_model
 
 from band.adapters.cursor_acp import CursorACPAdapter
@@ -69,7 +73,8 @@ class TestCursorIdentity:
                 ),
             )
             await client.session_update(
-                "session", update_agent_message_text("Posted it.")
+                "session",
+                AgentMessageChunk(content=TextContentBlock(text="Posted it.")),
             )
             await client.flush("session")
 

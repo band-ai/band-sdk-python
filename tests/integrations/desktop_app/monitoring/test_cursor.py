@@ -11,12 +11,7 @@ from band.integrations.desktop_app.settings import (
     RoomViewTuning,
 )
 from band.integrations.desktop_app.tools import MonitorCaller
-from tests.integrations.desktop_app.conftest import (
-    Clock,
-    ids,
-    mentioned_message,
-    message,
-)
+from tests.integrations.desktop_app.kit import Clock, ids, mentioned_message, message
 from tests.toolkit.clock import binary_clock_resolution
 
 # All I/O is in memory, so long-poll deadlines can advance virtually.

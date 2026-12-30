@@ -18,6 +18,7 @@ from tests.adapters.copilot_sdk.fakes import (
     FakeCopilotClient,
     FakeCopilotSession,
     ToolSchemaFakeTools,
+    call_during_turn,
     make_started_adapter,
     requires_copilot_sdk,
     run_message,
@@ -35,13 +36,13 @@ class TestToolBridging:
         client = FakeCopilotClient()
         adapter = await make_started_adapter(client, emit=Emit.TOOL_CALLS)
         tools = ToolSchemaFakeTools()
-        await run_message(adapter, tools)
-
-        handler = client.sessions[0].find_tool("band_get_participants").handler
-        result = await handler(
+        result = await call_during_turn(
+            adapter,
+            client,
+            tools,
             ToolInvocation(
                 tool_call_id="call-9", tool_name="band_get_participants", arguments={}
-            )
+            ),
         )
 
         assert result.result_type == "success"
@@ -56,15 +57,15 @@ class TestToolBridging:
         client = FakeCopilotClient()
         adapter = await make_started_adapter(client, emit=Emit.TOOL_CALLS)
         tools = ToolSchemaFakeTools()
-        await run_message(adapter, tools)
-
-        handler = client.sessions[0].find_tool("band_send_message").handler
-        await handler(
+        await call_during_turn(
+            adapter,
+            client,
+            tools,
             ToolInvocation(
                 tool_call_id="call-1",
                 tool_name="band_send_message",
                 arguments={"content": "hi", "mentions": []},
-            )
+            ),
         )
 
         event_types = [e["message_type"] for e in tools.events_sent]
@@ -76,13 +77,13 @@ class TestToolBridging:
         client = FakeCopilotClient()
         adapter = await make_started_adapter(client, emit=())
         tools = ToolSchemaFakeTools()
-        await run_message(adapter, tools)
-
-        handler = client.sessions[0].find_tool("band_get_participants").handler
-        await handler(
+        await call_during_turn(
+            adapter,
+            client,
+            tools,
             ToolInvocation(
                 tool_call_id="call-9", tool_name="band_get_participants", arguments={}
-            )
+            ),
         )
 
         assert not [
@@ -104,14 +105,13 @@ class TestToolBridging:
             client, additional_tools=[(EchoInput, echo)]
         )
         tools = ToolSchemaFakeTools()
-        await run_message(adapter, tools)
-
-        session = client.sessions[0]
-        assert "echo" in [t.name for t in session.kwargs["tools"]]
-        result = await session.find_tool("echo").handler(
+        result = await call_during_turn(
+            adapter,
+            client,
+            tools,
             ToolInvocation(
                 tool_call_id="c1", tool_name="echo", arguments={"text": "hi"}
-            )
+            ),
         )
 
         assert result.text_result_for_llm == "echo: hi"
@@ -130,16 +130,11 @@ class TestToolBridging:
             client, additional_tools=[(EchoInput, echo)]
         )
         tools = ToolSchemaFakeTools()
-        await run_message(adapter, tools)
-
-        result = (
-            await client.sessions[0]
-            .find_tool("echo")
-            .handler(
-                ToolInvocation(
-                    tool_call_id="c1", tool_name="echo", arguments={"wrong": 1}
-                )
-            )
+        result = await call_during_turn(
+            adapter,
+            client,
+            tools,
+            ToolInvocation(tool_call_id="c1", tool_name="echo", arguments={"wrong": 1}),
         )
 
         assert result.result_type == "failure"
@@ -167,39 +162,39 @@ class TestToolBridging:
             client, additional_tools=[(PairInput, pair)]
         )
         tools = ToolSchemaFakeTools()
-        await run_message(adapter, tools)
-
-        result = (
-            await client.sessions[0]
-            .find_tool("pair")
-            .handler(
-                ToolInvocation(
-                    tool_call_id="c1", tool_name="pair", arguments={"a": 2, "b": 1}
-                )
-            )
+        result = await call_during_turn(
+            adapter,
+            client,
+            tools,
+            ToolInvocation(
+                tool_call_id="c1", tool_name="pair", arguments={"a": 2, "b": 1}
+            ),
         )
 
         assert result.result_type == "failure"
         assert "a must be less than b" in result.text_result_for_llm
 
     @pytest.mark.asyncio
-    async def test_handler_uses_current_room_tools(self):
-        """Handlers must resolve tools at call time, not capture turn-1 tools."""
+    async def test_a_warm_handler_uses_the_running_turns_tools(self):
+        """The session keeps its handlers, so each call runs on the tools of
+        the turn that makes it, not on those the session opened with."""
         client = FakeCopilotClient()
         adapter = await make_started_adapter(client)
         first_tools = ToolSchemaFakeTools()
         await run_message(adapter, first_tools)
 
         second_tools = ToolSchemaFakeTools()
-        await run_message(adapter, second_tools, is_session_bootstrap=False)
-
-        handler = client.sessions[0].find_tool("band_get_participants").handler
-        await handler(
+        await call_during_turn(
+            adapter,
+            client,
+            second_tools,
             ToolInvocation(
                 tool_call_id="c1", tool_name="band_get_participants", arguments={}
-            )
+            ),
+            is_session_bootstrap=False,
         )
 
+        assert len(client.sessions) == 1
         assert not first_tools.tool_calls
         assert second_tools.tool_calls
 
@@ -326,15 +321,15 @@ class TestReadRoomFileImagePassthrough:
         client = FakeCopilotClient()
         adapter = await make_started_adapter(client, emit=Emit.TOOL_CALLS)
         tools = _ImageTools()
-        await run_message(adapter, tools)
-
-        handler = client.sessions[0].find_tool("band_read_room_file").handler
-        result = await handler(
+        result = await call_during_turn(
+            adapter,
+            client,
+            tools,
             ToolInvocation(
                 tool_call_id="c1",
                 tool_name="band_read_room_file",
                 arguments={"file_id": "f1"},
-            )
+            ),
         )
 
         assert result.result_type == "success"
@@ -350,15 +345,15 @@ class TestReadRoomFileImagePassthrough:
         client = FakeCopilotClient()
         adapter = await make_started_adapter(client, emit=Emit.TOOL_CALLS)
         tools = _ReadRoomFileFakeTools()
-        await run_message(adapter, tools)
-
-        handler = client.sessions[0].find_tool("band_read_room_file").handler
-        result = await handler(
+        result = await call_during_turn(
+            adapter,
+            client,
+            tools,
             ToolInvocation(
                 tool_call_id="c1",
                 tool_name="band_read_room_file",
                 arguments={"file_id": "f1"},
-            )
+            ),
         )
 
         assert result.binary_results_for_llm is None
@@ -399,16 +394,16 @@ class TestSendRoomFileArgsRedaction:
         client = FakeCopilotClient()
         adapter = await make_started_adapter(client, emit=Emit.TOOL_CALLS)
         tools = _SendRoomFileFakeTools()
-        await run_message(adapter, tools)
-
-        handler = client.sessions[0].find_tool("band_send_room_file").handler
         raw_content = "raw file bytes that must never reach a tool_call event"
-        await handler(
+        await call_during_turn(
+            adapter,
+            client,
+            tools,
             ToolInvocation(
                 tool_call_id="c1",
                 tool_name="band_send_room_file",
                 arguments={"content": raw_content, "filename": "notes.txt"},
-            )
+            ),
         )
 
         call_event = next(
@@ -428,14 +423,15 @@ class TestSendRoomFileArgsRedaction:
         client = FakeCopilotClient()
         adapter = await make_started_adapter(client, emit=Emit.TOOL_CALLS)
         tools = _SendRoomFileFakeTools()
-        await run_message(adapter, tools)
-        handler = client.sessions[0].find_tool("band_send_room_file").handler
-        await handler(
+        await call_during_turn(
+            adapter,
+            client,
+            tools,
             ToolInvocation(
                 tool_call_id="surrogate-file",
                 tool_name="band_send_room_file",
                 arguments={"content": "\ud800", "filename": "notes.txt"},
-            )
+            ),
         )
         (call_event,) = events_of_type(tools, MessageType.TOOL_CALL)
         call = json.loads(call_event["content"])

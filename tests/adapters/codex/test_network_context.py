@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 
 from band.integrations.codex.types import CodexApprovalMethod
-from tests.adapters.codex.kit import CodexRoom
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     event_request,
     turn_completed,
 )
+from tests.adapters.codex.kit import CodexRoom
 
 
 class TestNetworkContext:

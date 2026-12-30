@@ -7,8 +7,8 @@ from contextlib import AsyncExitStack
 
 import pytest
 
-from tests.bridge.conftest import FakeForwarder
 from tests.bridge.kit import (
+    FakeForwarder,
     GatedForwarder,
     HangingForwarder,
     Mark,

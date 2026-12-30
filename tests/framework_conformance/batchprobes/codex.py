@@ -10,7 +10,7 @@ from __future__ import annotations
 from band.adapters.codex import CodexAdapter
 from band.core.types import AgentInput
 from band.integrations.codex.types import CodexRequestMethod
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     final_text,
     make_codex_adapter,

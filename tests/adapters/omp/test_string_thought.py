@@ -6,7 +6,7 @@ import pytest
 
 from band.core.protocols import TurnResultAlreadyReported
 from band.core.types import Emit, MessageType
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OMP_ASSISTANT_ROLE,
     OmpEvent,
     OmpEventType,

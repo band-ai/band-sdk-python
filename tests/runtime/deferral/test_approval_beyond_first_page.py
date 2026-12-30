@@ -9,7 +9,6 @@ import pytest
 from band.platform.event import ReconnectedEvent
 from band.platform.link import BandLink
 from band.runtime.sessionconfig import SessionConfig
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.deferral.kit import ApprovalAdapter
 from tests.runtime.helpers import (
     AGENT_ID,
@@ -17,6 +16,7 @@ from tests.runtime.helpers import (
     rest_client_over,
     run_through,
 )
+from tests.runtime.waiting import wait_for_condition
 
 # A due periodic wake scans the room's pages. The live case has no wake: one landing
 # before the approval, or before B is retried, would page needlessly.

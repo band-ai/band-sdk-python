@@ -9,14 +9,14 @@ import pytest
 
 from band.runtime.custom_tools import declares_turn_effect
 from band.runtime.tools import TurnEffect
-from tests.adapters.codex.kit import (
-    StayQuietInput,
-    run_codex_turn,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     final_text,
     tool_call_request,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    StayQuietInput,
+    run_codex_turn,
 )
 from tests.framework_conformance.turnprobes import undeclared
 

@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import pytest
-from acp.helpers import start_tool_call, update_tool_call
+from acp.schema import ToolCallProgress, ToolCallStart
 
 from band.core.types import Capability
 from band.runtime.tools.registry import BAND_MCP_SERVER_NAME, mcp_tool_spelling
@@ -55,7 +55,9 @@ class TestProjectWorkflow:
             return arguments.text
 
         async def edit_project(agent: FakeACPAgent, session_id: str) -> None:
-            await agent.emit(session_id, start_tool_call("native-edit", "shell"))
+            await agent.emit(
+                session_id, ToolCallStart(tool_call_id="native-edit", title="shell")
+            )
             process = await asyncio.create_subprocess_exec(
                 sys.executable,
                 "-c",
@@ -67,7 +69,9 @@ class TestProjectWorkflow:
                 raise RuntimeError("project edit failed")
             await agent.emit(
                 session_id,
-                update_tool_call("native-edit", raw_output="project repaired"),
+                ToolCallProgress(
+                    tool_call_id="native-edit", raw_output="project repaired"
+                ),
             )
 
         agent = (

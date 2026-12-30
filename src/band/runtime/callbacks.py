@@ -11,7 +11,7 @@ if TYPE_CHECKING:
         ParticipantAddedEvent,
         ParticipantRemovedEvent,
     )
-    from band.runtime.contact_tools import ContactTools
+    from band.runtime.contacts.tools import ContactTools
     from band.runtime.messages import PlatformMessage
     from band.runtime.tools.agent import AgentTools
 

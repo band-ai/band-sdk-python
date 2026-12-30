@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, ClassVar
 
 from band_sdk_core import AgentFailure
@@ -22,12 +24,14 @@ from band.core.delivery import (
     finish_automatic_reply,
     reraise_delivery_cause,
 )
+from band.core.exceptions import BandToolError
 from band.core.protocols import (
     FAILURE_CODE_TIMEOUT,
     GENERIC_PROVIDER_FAILURE_MESSAGE,
     AgentToolsProtocol,
     TurnResultAlreadyReported,
 )
+from band.core.retention.cleanup import spawn_owned
 from band.core.simple_adapter import BatchInputAdapter
 from band.core.timestamps import assume_utc
 from band.core.turn_lifecycle import PROVIDER_UNAVAILABLE_MESSAGE, BackendTurns
@@ -51,9 +55,14 @@ from band.integrations.letta.config import (
 from band.integrations.letta.mcp import LettaMCPBridge, bounded_teardown
 from band.integrations.letta.orgscope import resolve_org_scoped_headers
 from band.integrations.letta.prompts import render_tool_enforcement
+from band.integrations.letta.runresponse import (
+    CANCELLED_STOP_REASON,
+    RunResponse,
+    ends_responses_with_the_worker,
+)
+from band.runtime.activity.toolactivity import end_activity, start_memory_activity
 from band.runtime.formatters import format_current_inputs
 from band.runtime.prompts import render_system_prompt
-from band.runtime.toolactivity import end_activity, start_memory_activity
 from band.runtime.tools import (
     CHAT_ID_FIELD_NAME,
     redact_tool_call_args,
@@ -72,28 +81,52 @@ logger = logging.getLogger(__name__)
 
 _PROVIDER = "letta"
 
-# The one typed stop reason that says the run was cancelled, not completed.
-_CANCELLED_STOP_REASON = "cancelled"
+# What Letta's model reads when its turn was stopped while a Band call ran.
+STOPPED_DURING_CALL = (
+    "The turn was stopped while this call ran. The action may have taken "
+    "effect; its result was discarded."
+)
+
+RUN_CANCELLED_MESSAGE = "Letta cancelled the run before it finished."
 
 
 class LettaRunUncertain(Exception):
     """The stream gave no typed, non-cancellation completion of its run.
 
     A provider-reported cancellation, a transport failure and an end of stream
-    without a stop reason each leave the server-side worker's fate unknown. A
-    later status, EOF, ``[DONE]`` or cancel response cannot prove otherwise.
+    without a stop reason each leave the server-side worker's fate unknown to
+    the turn. See ``LettaAdapter._cancel_run`` for what can still settle it.
     """
 
 
-@dataclass(frozen=True)
+@dataclass(eq=False)
 class LettaRun:
-    """What cancelling one room's runs needs: the room's conversation in
-    shared mode, its own agent otherwise."""
+    """One room's run: the tools its MCP calls use, its response, and the
+    calls it has in flight in this process."""
 
     client: Any
     agent_id: str
     conversation_id: str | None
     room_id: str
+    tools: AgentToolsProtocol
+    response: RunResponse
+    calls: int = 0
+    calls_returned: asyncio.Event = field(default_factory=asyncio.Event)
+
+    def __post_init__(self) -> None:
+        self.calls_returned.set()
+
+    @contextmanager
+    def counting_call(self) -> Iterator[None]:
+        """Hold ``calls_returned`` back while one of the run's calls works."""
+        self.calls += 1
+        self.calls_returned.clear()
+        try:
+            yield
+        finally:
+            self.calls -= 1
+            if not self.calls:
+                self.calls_returned.set()
 
 
 @dataclass
@@ -104,8 +137,8 @@ class RoomContext:
     conversation_id: str | None = None
     last_interaction: datetime | None = None
     summary: str | None = None
-    # The room's current platform tools, refreshed each turn; the self-hosted
-    # MCP server resolves tool calls through this.
+    # The tools of the turn that may still deliver here: kept past its run, for
+    # the automatic reply, and cleared when the run is cancelled.
     tools: AgentToolsProtocol | None = None
     # Replay lines from platform history awaiting injection into the next
     # message — set when a fresh Letta agent is created for a room that
@@ -115,6 +148,9 @@ class RoomContext:
     # memory (adapter stop): the next registration carries new tool ids, so
     # the room's agent must re-verify attachment before its next turn.
     stale_tools: bool = False
+    # Set when the room is left: if its stopped run may still work, the
+    # settlement cleans up in place of ``on_cleanup``.
+    left: bool = False
 
 
 class LettaAdapter(BatchInputAdapter[LettaSessionState]):
@@ -195,11 +231,11 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
 
         # Per-room state
         self._rooms: dict[str, RoomContext] = {}
-        # Letta offers no independent evidence that a stopped run's worker has
-        # ended, so a stopped room is never confirmed: see ``_cancel_runs``.
         self._backend_turns = BackendTurns[LettaRun](
-            self._cancel_runs, provider=_PROVIDER, requires_confirmation=True
+            self._cancel_run, provider=_PROVIDER, requires_confirmation=True
         )
+        # One task per stopped run whose room waits for its worker to end.
+        self._settling: set[asyncio.Task[None]] = set()
 
         # Shared mode: single agent ID used across all rooms
         self._shared_agent_id: str | None = None
@@ -219,6 +255,7 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
             self.config.mcp,
             tool_definitions=selected_tool_definitions(self.features),
             get_tools=self._get_room_tools,
+            call_scope=self._room_call,
             teardown_timeout_s=self.config.teardown_timeout_s,
         )
 
@@ -228,9 +265,28 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
         self._mcp = self._build_mcp_bridge()
 
     def _get_room_tools(self, room_id: str) -> AgentToolsProtocol | None:
-        """Resolve room-scoped tools for the self-hosted MCP server."""
-        room_ctx = self._rooms.get(room_id)
-        return room_ctx.tools if room_ctx else None
+        """The running run's tools, for the self-hosted MCP server.
+
+        A call names only its room, so once the run ends or its cancel is asked
+        for, calls are refused even while the turn still delivers its reply.
+        """
+        run = self.backend_turns.active_handle(room_id)
+        return None if run is None else run.tools
+
+    @contextmanager
+    def _room_call(self, room_id: str) -> Iterator[None]:
+        """Tie a Band tool call to the run it was made for.
+
+        The result of a call that outlives its run's stop is withheld, or the
+        room's Letta agent would remember it in the next turn.
+        """
+        run = self.backend_turns.active_handle(room_id)
+        if run is None:
+            raise BandToolError(STOPPED_DURING_CALL)
+        with run.counting_call():
+            yield
+        if not self.backend_turns.is_active(room_id, run):
+            raise BandToolError(STOPPED_DURING_CALL)
 
     async def on_started(self, agent_name: str, agent_description: str) -> None:
         """Build system prompt, create Letta SDK client, wire the MCP tool path."""
@@ -525,8 +581,18 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
         # Emitted on every exit via the finally.
         turn_usage = TurnUsage()
 
+        conversation_id = self._shared_conversation(room_ctx)
         run = LettaRun(
-            self._client, agent_id, self._shared_conversation(room_ctx), room_id
+            self._client,
+            agent_id,
+            conversation_id,
+            room_id,
+            tools,
+            RunResponse(
+                partial(
+                    self._open_stream, self._client, agent_id, conversation_id, messages
+                )
+            ),
         )
         try:
             try:
@@ -534,15 +600,13 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
                 # processing (including deliver_reply, below) runs unbounded so a
                 # slow Band-side delivery is never mislabeled as a Letta timeout.
                 async with self.backend_turns.running(room_id, run):
-                    # Point the MCP resolver at this turn's tools only once the
-                    # previous run's cancel has settled, so a late call from
-                    # that run cannot reach them.
                     room_ctx.tools = tools
+                    run.response.start()
                     try:
-                        response_messages, turn_usage = await asyncio.wait_for(
-                            self._call_provider(run, messages, tools),
-                            timeout=self.config.turn_timeout_s,
-                        )
+                        async with asyncio.timeout(self.config.turn_timeout_s):
+                            response_messages, turn_usage = await self._call_provider(
+                                run
+                            )
                     except (TimeoutError, LettaRunUncertain):
                         await self.backend_turns.stop(room_id)
                         raise
@@ -550,17 +614,21 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
                 room_ctx.last_interaction = datetime.now(UTC)
             except LettaRunUncertain as uncertain:
                 logger.error(
-                    "Room %s: Letta run left unconfirmed: %s",
+                    "Room %s: Letta run did not complete: %s",
                     room_id,
                     uncertain,
                     exc_info=uncertain,
                 )
                 await tools.send_failure(
-                    AgentFailure(_PROVIDER, PROVIDER_UNAVAILABLE_MESSAGE)
+                    AgentFailure(
+                        _PROVIDER,
+                        RUN_CANCELLED_MESSAGE
+                        if run.response.cancelled
+                        and not self.backend_turns.unavailable(room_id)
+                        else PROVIDER_UNAVAILABLE_MESSAGE,
+                    )
                 )
-                raise TurnResultAlreadyReported(
-                    "Letta run outcome is unconfirmed"
-                ) from None
+                raise TurnResultAlreadyReported("Letta run did not complete") from None
             except TimeoutError:
                 # Caught and reported here, at the exact call this timeout
                 # bounds -- a TimeoutError surfacing from anywhere else in
@@ -591,6 +659,8 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
                 reply_to_sender_ids,
             )
         finally:
+            if self.backend_turns.unconfirmed_handle(room_id) is not run:
+                run.response.close()
             # No-op unless Emit.USAGE is on; best-effort, never raises.
             await self.emit_usage(tools, turn_usage)
 
@@ -598,16 +668,13 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
         """The room's conversation when turns go through the Conversations API."""
         return room_ctx.conversation_id if self.config.mode == "shared" else None
 
-    async def _call_provider(
-        self, run: LettaRun, messages: list[dict[str, str]], tools: AgentToolsProtocol
-    ) -> tuple[list[Any], TurnUsage]:
+    async def _call_provider(self, run: LettaRun) -> tuple[list[Any], TurnUsage]:
         """Consume live provider phases; buffer durable output outside its timeout."""
-        stream = await self._open_stream(run, messages)
         response_messages: list[Any] = []
         usage = TurnUsage()
         compaction: tuple[object, object, object] | None = None
         completed = False
-        incoming = aiter(stream)
+        incoming = run.response.messages()
         try:
             while True:
                 try:
@@ -615,6 +682,8 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
                 except StopAsyncIteration:
                     break
                 except Exception as error:
+                    if not run.response.opened:
+                        raise
                     if completed:
                         # A typed completion already settled the run; trailing
                         # transport noise must not latch the room unavailable.
@@ -642,16 +711,16 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
                         if compaction is None:
                             token = object()
                             compaction = (*identity, token)
-                            await start_memory_activity(tools, token)
+                            await start_memory_activity(run.tools, token)
                     case "summary_message":
                         if compaction is not None and compaction[:2] == identity:
-                            await end_activity(tools, compaction[2])
+                            await end_activity(run.tools, compaction[2])
                             compaction = None
                     case "usage_statistics":
                         if not run.conversation_id:
                             usage = self._usage_from_statistics(message)
                     case "stop_reason":
-                        if message.stop_reason == _CANCELLED_STOP_REASON:
+                        if message.stop_reason == CANCELLED_STOP_REASON:
                             raise LettaRunUncertain("provider reported cancellation")
                         completed = True
                         response_messages.append(message)
@@ -661,43 +730,102 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
                 raise LettaRunUncertain("stream ended without a stop reason")
             return response_messages, usage
         finally:
-            try:
-                await stream.close()
-            finally:
-                if compaction is not None:
-                    await end_activity(tools, compaction[2])
+            if compaction is not None:
+                await end_activity(run.tools, compaction[2])
 
     @staticmethod
-    async def _open_stream(run: LettaRun, messages: list[dict[str, str]]) -> Any:
+    async def _open_stream(
+        client: Any,
+        agent_id: str,
+        conversation_id: str | None,
+        messages: list[dict[str, str]],
+    ) -> Any:
         options = {
             "messages": messages,
             "streaming": True,
             "stream_tokens": False,
             "include_compaction_messages": True,
         }
-        if run.conversation_id:
-            return await run.client.conversations.messages.create(
-                conversation_id=run.conversation_id, **options
+        if conversation_id:
+            return await client.conversations.messages.create(
+                conversation_id=conversation_id, **options
             )
-        return await run.client.agents.messages.create(agent_id=run.agent_id, **options)
+        return await client.agents.messages.create(agent_id=agent_id, **options)
 
-    async def _cancel_runs(self, run: LettaRun) -> None:
+    async def _cancel_run(self, run: LettaRun) -> None:
         """Abandon the room's run: revoke its origin, then ask Letta to cancel.
 
-        Letta's cancel needs Redis, and neither its answer nor any later status,
-        EOF or ``[DONE]`` shows the worker stopped, so the stop is never
-        confirmed. With no recovery route here, the room becomes unavailable
-        at once: queued and new input fails terminally, and only a
-        deployment-owner action outside this adapter can reopen it.
+        The cancel only shortens the wait. Letta answers it, and marks the run
+        cancelled, while the worker may still be inside a tool, so the room
+        reopens on the run's own end instead: see ``_settle``.
         """
         if (room_ctx := self._rooms.get(run.room_id)) is not None:
-            # A late tool call from the abandoned run finds no room tools.
+            # The abandoned turn may not deliver its reply either.
             room_ctx.tools = None
-        self.backend_turns.mark_unavailable(run.room_id)
-        if run.conversation_id:
-            await run.client.conversations.cancel(run.conversation_id)
-        else:
-            await run.client.agents.messages.cancel(run.agent_id)
+        settling = spawn_owned(
+            self._settle(run), label=f"Letta run settlement for room {run.room_id}"
+        )
+        self._settling.add(settling)
+        settling.add_done_callback(self._settling.discard)
+        # Shielded: the stop's budget bounds this wait, never the settlement.
+        await asyncio.shield(settling)
+
+    async def _request_cancel(self, run: LettaRun) -> None:
+        """Ask Letta to cancel exactly this run.
+
+        Without the id it cancels whatever the agent runs when the request
+        lands, which may be the room's next turn.
+        """
+        if (run_id := await run.response.run_id()) is None:
+            return
+        try:
+            await run.client.agents.messages.cancel(run.agent_id, run_ids=[run_id])
+        except Exception as error:  # noqa: BLE001 -- the run's own end decides, not this answer
+            logger.warning(
+                "Room %s: Letta did not accept the run cancel: %r", run.room_id, error
+            )
+
+    async def _settle(self, run: LettaRun) -> None:
+        """Reopen the room once its stopped run provably ended, else close it."""
+        cancelling = asyncio.create_task(self._request_cancel(run))
+        ended = False
+        try:
+            unproven = await self._why_unproven(run)
+            if ended := unproven is None:
+                # Before reopening: a rejoined room must not share the agent
+                # with its own cleanup.
+                await self._forget_if_left(run.room_id)
+            else:
+                logger.warning(
+                    "Room %s: cannot prove that the stopped Letta run ended: %s",
+                    run.room_id,
+                    unproven,
+                )
+                self.backend_turns.mark_unavailable(run.room_id)
+                # The response stays open until it names the run to cancel.
+                await cancelling
+        finally:
+            cancelling.cancel()
+            run.response.close()
+            if ended:
+                self.backend_turns.confirm_stopped(run.room_id, run)
+            else:
+                self.backend_turns.mark_unavailable(run.room_id)
+
+    async def _why_unproven(self, run: LettaRun) -> str | None:
+        """Wait for the run's end; why nothing here can prove it, if so.
+
+        An external Band MCP server's calls are invisible here, so nothing
+        shows that the last one returned.
+        """
+        if self.config.mcp.is_external:
+            return "an external MCP server runs its Band calls"
+        if not await ends_responses_with_the_worker(run.client, self.config.base_url):
+            return "the Letta server is not a verified one"
+        if (unproven := await run.response.why_unproven()) is not None:
+            return unproven
+        await run.calls_returned.wait()
+        return None
 
     async def _process_response_messages(
         self,
@@ -782,7 +910,8 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
             has_visible_content(reply or "") or not tools.turn.complete
         ):
             mentions = await automatic_mentions(tools, reply_to_sender_ids)
-            if self._get_room_tools(room_id) is not tools:
+            room_ctx = self._rooms.get(room_id)
+            if room_ctx is None or room_ctx.tools is not tools:
                 raise asyncio.CancelledError
             await finish_automatic_reply(tools, reply, mentions)
 
@@ -796,7 +925,7 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
         A self-hosted call runs on this room's own tools, which record it
         themselves; an external server's call is visible only in the stream.
         """
-        if self.config.mcp.mode == "external" and result.status == "success":
+        if self.config.mcp.is_external and result.status == "success":
             tools.turn.record(turn_effect(tool_name))
 
     async def _report_tool_call(self, tools: AgentToolsProtocol, call: Any) -> None:
@@ -1276,9 +1405,18 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
         the state mutation holds the lock — the consolidation LLM turn must
         not block other rooms' setup.
         """
-        if not await self.backend_turns.ready_to_forget(room_id):
-            # Leaving cannot settle remote work or authorize another inference.
-            return
+        if (room_ctx := self._rooms.get(room_id)) is not None:
+            room_ctx.left = True
+        # Leaving cannot settle remote work or authorize another inference.
+        if await self.backend_turns.ready_to_forget(room_id):
+            await self._forget_room(room_id)
+
+    async def _forget_if_left(self, room_id: str) -> None:
+        room_ctx = self._rooms.get(room_id)
+        if room_ctx is not None and room_ctx.left:
+            await self._forget_room(room_id)
+
+    async def _forget_room(self, room_id: str) -> None:
         async with self._rpc_lock:
             room_ctx = self._rooms.pop(room_id, None)
 
@@ -1305,6 +1443,9 @@ class LettaAdapter(BatchInputAdapter[LettaSessionState]):
         404 is what marks rooms stale; see ``_reregister_and_mark_stale``.)
         """
         await self.backend_turns.drain()
+        for settling in self._settling:
+            settling.cancel()
+        await asyncio.gather(*self._settling, return_exceptions=True)
         await self._mcp.release(self._client)
 
     async def _delete_agent(self, agent_id: str, room_id: str) -> None:

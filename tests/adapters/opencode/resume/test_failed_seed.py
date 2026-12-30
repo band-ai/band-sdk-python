@@ -17,6 +17,7 @@ from tests.adapters.opencode.helpers import (
     FakeOpencodeClient,
     event_session_error,
     event_session_idle,
+    reopened_by_idle,
 )
 from tests.adapters.opencode.resume.kit import (
     ROOM_ID,
@@ -68,6 +69,7 @@ class TestFailedSeed:
             await adapter.on_event(
                 room_input(rejected, history=TRANSCRIPT, bootstrap=True)
             )
+        await reopened_by_idle(adapter, client, room_id=ROOM_ID)
         await adapter.on_event(room_input(retried, history=[], bootstrap=False))
 
         assert prompts(client) == [("sess-1", True), ("sess-2", True)]

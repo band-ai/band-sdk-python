@@ -8,7 +8,7 @@ from band.core.simple_adapter import SimpleAdapter
 from band.runtime.execution import ExecutionContext
 from band.runtime.sessionconfig import SessionConfig
 from band.testing.platform import platform_connection_stub
-from tests.conftest import make_message_event
+from tests.support.events import make_message_event
 
 
 class TrackingAdapter(SimpleAdapter):

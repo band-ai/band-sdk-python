@@ -174,6 +174,8 @@ class Gate:
         self.committed = False
         self.cancelled = False
         self.cancellation_started = asyncio.Event()
+        # The call the scripted model left running, for a test to settle.
+        self.pending: asyncio.Task[Any] | None = None
 
     async def handler(self) -> str:
         self.entered.set()
@@ -189,7 +191,7 @@ class Gate:
     def room_agent(self) -> type[NooaRoomAgent]:
         """A room agent that starts the gated tool, waits until it runs, then declines."""
         llm = scripted_llm(
-            f"pending = asyncio.create_task(self.room.slow(arguments={{}}))\n"
+            f"self.gate.pending = asyncio.create_task(self.room.slow(arguments={{}}))\n"
             "await self.gate.entered.wait()\n"
             f"{room_call(BandTool.NO_REPLY)}"
         )

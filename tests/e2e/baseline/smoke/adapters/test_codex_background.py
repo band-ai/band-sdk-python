@@ -24,7 +24,7 @@ from tests.e2e.baseline.smoke.samples.nativecommand import shell_command
 from tests.e2e.baseline.toolkit.builders import codex_config_kwargs
 
 if TYPE_CHECKING:
-    from tests.integrations.omprpc.gate import ProcessGate
+    from tests.integrations.omp.rpc.gate import ProcessGate
 
 
 class TestCodexBackground:
@@ -41,8 +41,8 @@ class TestCodexBackground:
         native_process_gate: ProcessGate,
         experimental_api: bool,
     ) -> None:
-        from band.integrations.omprpc.custody import process_is_alive  # noqa: PLC0415 -- psutil belongs to the backend extra
-        from tests.integrations.ompgate import GATE_COMMAND, GateRole  # noqa: PLC0415
+        from band.integrations.omp.rpc.custody import process_is_alive  # noqa: PLC0415 -- psutil belongs to the backend extra
+        from tests.integrations.omp.gate import GATE_COMMAND, GateRole  # noqa: PLC0415
 
         config = CodexAdapterConfig.model_validate(
             {

@@ -28,7 +28,7 @@ class TestACPServerCleanup:
         resource_manager: ResourceManager,
         tmp_path: Path,
     ) -> None:
-        from acp import text_block  # noqa: PLC0415 -- ACP is absent from isolated framework lanes
+        from acp.schema import TextContentBlock  # noqa: PLC0415 -- ACP is absent from isolated framework lanes
 
         from band.integrations.acp.server_adapter import (  # noqa: PLC0415 -- imports the optional ACP protocol
             BandACPServerAdapter,
@@ -73,7 +73,9 @@ class TestACPServerCleanup:
                         async with asyncio.timeout(BUDGET.deadline_s):
                             result = await connection.prompt(
                                 session_id=session.session_id,
-                                prompt=[text_block(f"Reply with exactly {token}")],
+                                prompt=[
+                                    TextContentBlock(text=f"Reply with exactly {token}")
+                                ],
                             )
                         assert result.stop_reason == "end_turn"
                         assert any(

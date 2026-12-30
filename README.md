@@ -80,7 +80,7 @@ proxy-managed deployment must support both credential locations; otherwise it
 must use a genuine Band API key. The sentinel is a non-secret placeholder, not
 a credential, and authenticates nothing on its own.
 
-See the kit's [credential custody](docker/band_python_kit/README.md#credential-custody-v01)
+See the kit's [credential custody](docker/band_python_kit/README.md#workspace-and-launch-contract)
 for how credentials are supplied today.
 
 ---
@@ -241,9 +241,12 @@ If automatic recovery cannot establish settlement, the deployment owner must:
 
 For Copilot and shared Parlant runtimes this is a coordinated host operation,
 not a per-room reset. For OpenCode and A2A, the remote service owner must confirm
-the executing worker stopped. Letta's cancellation status, stream EOF and DONE
-do not prove worker settlement; its owner must stop and verify the executing
-worker before reconnecting. If a managed deployment provides neither an
+the executing worker stopped. A stopped Letta room reopens by itself once the
+run's own response ends with a stop reason and its Band calls have returned,
+when Letta is self-hosted at version 0.16.8 and the adapter hosts the Band
+tools. On Letta Cloud, another version or an external `band-mcp`, and after a
+dropped connection, a request the client had to re-send or an adapter shutdown,
+its owner must stop and verify the executing worker before reconnecting. If a managed deployment provides neither an
 authoritative settlement receipt nor verified worker termination, recovery after
 uncertain cancellation is unsupported. The SDK offers no force-reset bypass.
 
@@ -487,6 +490,7 @@ For the full picture, rooms, contacts, platform tools, and how messages flow - s
 | LangGraph          | `langgraph`   | `LangGraphAdapter`                    | [examples](examples/langgraph/)       |
 | Pydantic AI        | `pydantic-ai` | `PydanticAIAdapter`                   | [examples](examples/pydantic_ai/)     |
 | Anthropic SDK      | `anthropic`   | `AnthropicAdapter`                    | [examples](examples/anthropic/)       |
+| Devin CLI and Desktop | `acp` | `BandACPServerAdapter` | [Review and fix an upload handler](examples/devin/) |
 | Claude Desktop     | `desktop`     | `band-room-view` + `band-mcp`         | [MCP examples](examples/band_mcp/)    |
 | Claude Agent SDK   | `claude_sdk`  | `ClaudeSDKAdapter`                    | [examples](examples/claude_sdk/)      |
 | GitHub Copilot SDK | `copilot_sdk` | `CopilotSDKAdapter`                   | [examples](examples/copilot_sdk/)     |
@@ -521,7 +525,7 @@ after any `--config` in your `command`, disables OMP's interactive `ask` tool
 for Band sessions. The agent asks questions in ordinary replies and receives
 answers in later room messages.
 
-> **Other languages:** The Band SDK is also available for [TypeScript](https://github.com/thenvoi/thenvoi-sdk-typescript).
+> **Other languages:** The Band SDK is also available for [TypeScript](https://github.com/band-ai/band-sdk-typescript).
 
 Additional bridge extras exist for specialized deployments: `a2a_gateway_demo` supports the A2A gateway demo orchestrator, and `bridge`, `bridge_agentcore`, and `agentcore_runtime` support the standalone bridge service under `band-bridge/` and `examples/agentcore/`.
 
@@ -1095,9 +1099,9 @@ For a multi-framework collaboration demo that puts CrewAI agents and A2A-bridged
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup. Quick start:
 
 ```bash
-uv sync --extra dev
-uv run pytest tests/ --ignore=tests/e2e/ -v
-uv run ruff check . && uv run ruff format src tests examples
+uv sync --all-packages --locked --extra dev
+uv run --all-packages pytest tests/ --ignore=tests/e2e/ -v
+uv run --all-packages ruff check . && uv run --all-packages ruff format --check .
 ```
 
 ---

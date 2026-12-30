@@ -10,7 +10,7 @@ import pytest
 
 from band.adapters.omp import OmpAdapter, OmpAdapterConfig
 from band.core.exceptions import BandError
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OmpCommandName,
     OmpContent,
     OmpContentKind,
@@ -22,7 +22,7 @@ from band.testing import FakeAgentTools, failure_reports
 from tests.adapters.omp.schemas import EchoDetail, EchoInput, EchoResult
 from tests.adapters.omp.turns import NativeTurnFactory, reply_call
 from tests.hostcontrol import host_control_errors
-from tests.integrations.omprpc.wirelog import checkpoint_frames
+from tests.integrations.omp.rpc.wirelog import checkpoint_frames
 
 ECHO_DOWN = "echo service down"
 FAILURE_REASON = "no echo for that text"

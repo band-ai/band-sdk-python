@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from acp.helpers import start_tool_call, update_tool_call
 from acp.schema import ToolCallProgress, ToolCallStart
 
 from band.core.types import Emit
@@ -33,9 +32,9 @@ class TestActivityTransitions:
                 [
                     band_activity_call("a", FIRST, ToolStatus.IN_PROGRESS),
                     band_activity_call("b", SECOND, ToolStatus.PENDING),
-                    update_tool_call("a", status=ToolStatus.COMPLETED),
-                    update_tool_call("b", status=ToolStatus.IN_PROGRESS),
-                    update_tool_call("b", status=ToolStatus.COMPLETED),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.COMPLETED),
+                    ToolCallProgress(tool_call_id="b", status=ToolStatus.IN_PROGRESS),
+                    ToolCallProgress(tool_call_id="b", status=ToolStatus.COMPLETED),
                 ],
                 [
                     shown_tool(FIRST),
@@ -47,16 +46,16 @@ class TestActivityTransitions:
             (
                 [
                     band_activity_call("a", FIRST, None),
-                    update_tool_call("a", status=ToolStatus.IN_PROGRESS),
-                    update_tool_call("a", title="another private title"),
-                    update_tool_call("a", status=ToolStatus.COMPLETED),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.IN_PROGRESS),
+                    ToolCallProgress(tool_call_id="a", title="another private title"),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.COMPLETED),
                 ],
                 [shown_tool(FIRST), SHOWN_REASONING],
             ),
             (
                 [
                     band_activity_call("a", FIRST, ToolStatus.COMPLETED),
-                    update_tool_call("a", status=ToolStatus.IN_PROGRESS),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.IN_PROGRESS),
                 ],
                 [],
             ),
@@ -64,10 +63,10 @@ class TestActivityTransitions:
                 [
                     band_activity_call("a", FIRST, ToolStatus.IN_PROGRESS),
                     band_activity_call("b", SECOND, ToolStatus.IN_PROGRESS),
-                    update_tool_call("a", status=ToolStatus.PENDING),
-                    update_tool_call("a", status=ToolStatus.IN_PROGRESS),
-                    update_tool_call("a", status=ToolStatus.COMPLETED),
-                    update_tool_call("b", status=ToolStatus.FAILED),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.PENDING),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.IN_PROGRESS),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.COMPLETED),
+                    ToolCallProgress(tool_call_id="b", status=ToolStatus.FAILED),
                 ],
                 [
                     shown_tool(FIRST),
@@ -78,18 +77,20 @@ class TestActivityTransitions:
             ),
             (
                 [
-                    update_tool_call("a", status=ToolStatus.IN_PROGRESS),
-                    update_tool_call("a", status=ToolStatus.COMPLETED),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.IN_PROGRESS),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.COMPLETED),
                 ],
                 [shown_tool(UNKNOWN_ACTIVITY_TOOL_NAME), SHOWN_REASONING],
             ),
             (
                 [
-                    start_tool_call("a", "private", status=ToolStatus.IN_PROGRESS),
+                    ToolCallStart(
+                        tool_call_id="a", title="private", status=ToolStatus.IN_PROGRESS
+                    ),
                     band_activity_call("b", SECOND, ToolStatus.IN_PROGRESS),
                     cursor_mcp_naming("a", "band", FIRST, {}),
-                    update_tool_call("b", status=ToolStatus.COMPLETED),
-                    update_tool_call("a", status=ToolStatus.COMPLETED),
+                    ToolCallProgress(tool_call_id="b", status=ToolStatus.COMPLETED),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.COMPLETED),
                 ],
                 [
                     shown_tool(UNKNOWN_ACTIVITY_TOOL_NAME),
@@ -99,11 +100,13 @@ class TestActivityTransitions:
             ),
             (
                 [
-                    start_tool_call("a", "private", status=ToolStatus.IN_PROGRESS),
-                    update_tool_call("a").model_copy(
+                    ToolCallStart(
+                        tool_call_id="a", title="private", status=ToolStatus.IN_PROGRESS
+                    ),
+                    ToolCallProgress(tool_call_id="a").model_copy(
                         update={"field_meta": band_activity_metadata(FIRST)},
                     ),
-                    update_tool_call("a", status=ToolStatus.COMPLETED),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.COMPLETED),
                 ],
                 [
                     shown_tool(UNKNOWN_ACTIVITY_TOOL_NAME),
@@ -114,13 +117,13 @@ class TestActivityTransitions:
             (
                 [
                     band_activity_call("a", FIRST, ToolStatus.IN_PROGRESS),
-                    update_tool_call("a").model_copy(
+                    ToolCallProgress(tool_call_id="a").model_copy(
                         update={"field_meta": {"mcp": None}}
                     ),
-                    update_tool_call("a").model_copy(
+                    ToolCallProgress(tool_call_id="a").model_copy(
                         update={"field_meta": band_activity_metadata(FIRST)},
                     ),
-                    update_tool_call("a", status=ToolStatus.COMPLETED),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.COMPLETED),
                 ],
                 [
                     shown_tool(FIRST),
@@ -131,13 +134,15 @@ class TestActivityTransitions:
             ),
             (
                 [
-                    start_tool_call("a", "private", status=ToolStatus.IN_PROGRESS),
+                    ToolCallStart(
+                        tool_call_id="a", title="private", status=ToolStatus.IN_PROGRESS
+                    ),
                     band_activity_call("b", SECOND, ToolStatus.IN_PROGRESS),
-                    update_tool_call("a").model_copy(
+                    ToolCallProgress(tool_call_id="a").model_copy(
                         update={"field_meta": band_activity_metadata(FIRST)},
                     ),
-                    update_tool_call("b", status=ToolStatus.COMPLETED),
-                    update_tool_call("a", status=ToolStatus.COMPLETED),
+                    ToolCallProgress(tool_call_id="b", status=ToolStatus.COMPLETED),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.COMPLETED),
                 ],
                 [
                     shown_tool(UNKNOWN_ACTIVITY_TOOL_NAME),
@@ -148,10 +153,10 @@ class TestActivityTransitions:
             (
                 [
                     band_activity_call("a", FIRST, ToolStatus.IN_PROGRESS),
-                    update_tool_call("a").model_copy(
+                    ToolCallProgress(tool_call_id="a").model_copy(
                         update={"field_meta": {"other": "metadata"}}
                     ),
-                    update_tool_call("a", status=ToolStatus.COMPLETED),
+                    ToolCallProgress(tool_call_id="a", status=ToolStatus.COMPLETED),
                 ],
                 [shown_tool(FIRST), SHOWN_REASONING],
             ),

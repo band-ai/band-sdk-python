@@ -8,20 +8,20 @@ from pathlib import Path
 import pytest
 
 from band.adapters.omp import OmpAdapter, OmpAdapterConfig
-from band.integrations.omprpc import OmpCompletionTimeout, OmpProcessError
-from band.integrations.omprpc.custody import process_is_alive
+from band.integrations.omp.rpc import OmpCompletionTimeout, OmpProcessError
+from band.integrations.omp.rpc.custody import process_is_alive
 from band.testing import FakeAgentTools, reported_failures
 from tests.adapters.omp.completion import RefreshClients
 from tests.adapters.omp.turns import run_turn
 from tests.baseline.tools import BaselineTools
-from tests.integrations.omppeers.base import COMPLETE
-from tests.integrations.omprpc.completion import (
+from tests.integrations.omp.peers.base import COMPLETE
+from tests.integrations.omp.rpc.completion import (
     COMPLETION_BUDGET_S,
     state_requests_observed,
 )
-from tests.integrations.omprpc.processes import peer_process
-from tests.integrations.omprpc.spawn import OMP_PEER_COMMAND
-from tests.integrations.ompscenarios import PeerScenario
+from tests.integrations.omp.rpc.processes import peer_process
+from tests.integrations.omp.rpc.spawn import OMP_PEER_COMMAND
+from tests.integrations.omp.scenarios import PeerScenario
 from tests.toolkit.clock import binary_clock_resolution
 from tests.toolkit.timecontrol import controlled_clock
 

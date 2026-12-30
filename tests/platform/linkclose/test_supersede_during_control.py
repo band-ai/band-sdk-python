@@ -11,7 +11,6 @@ from websockets.frames import CloseCode
 from band.client.streaming.client import AgentControlPayload, ControlMode, WireEvent
 from band.platform.event import WebSocketDisconnectedEvent
 from band.testing import fake_phoenix_server
-from tests.conftest import SUPERSEDED, TERMINAL_SUPERSEDE
 from tests.platform.linkclose.kit import (
     AGENT_ID,
     CONTROL_TOPIC,
@@ -20,6 +19,7 @@ from tests.platform.linkclose.kit import (
     make_link,
     running,
 )
+from tests.support.disconnects import SUPERSEDED, TERMINAL_SUPERSEDE
 
 STOP_CONTROL = {
     "mode": ControlMode.STOP,

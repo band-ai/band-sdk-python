@@ -11,7 +11,6 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-import pytest_asyncio
 from pydantic import BaseModel
 
 from band.adapters.codex import CodexAdapter, CodexAdapterConfig, CodexCommand
@@ -43,7 +42,7 @@ from band.integrations.codex.types import (
 from band.runtime.decisions import DecisionRegistry
 from band.runtime.tools import BandTool
 from band.testing import FakeAgentTools
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FIRST_THREAD_ID,
     FakeCodexClient,
     await_released_turn,
@@ -871,10 +870,11 @@ async def refused(attempt: Awaitable[None]) -> bool:
     return False
 
 
-# Adapters run their turns on the loop that started them, so setup, the test
-# and teardown share the test's own loop.
-@pytest_asyncio.fixture(loop_scope="function")
-async def codex_room() -> AsyncIterator[Callable[..., Awaitable[CodexRoom]]]:
+OpenCodexRoom = Callable[..., Awaitable[CodexRoom]]
+
+
+@asynccontextmanager
+async def codex_rooms() -> AsyncIterator[OpenCodexRoom]:
     """Open a room on a started manual-approval Codex adapter whose server
     plays ``events``; every room is cleaned up at the end."""
     rooms: list[CodexRoom] = []
@@ -890,9 +890,11 @@ async def codex_room() -> AsyncIterator[Callable[..., Awaitable[CodexRoom]]]:
         rooms.append(room := CodexRoom(adapter, client))
         return room
 
-    yield open_room
-    for room in rooms:
-        await room.adapter.on_cleanup(ROOM_ID)
+    try:
+        yield open_room
+    finally:
+        for room in rooms:
+            await room.adapter.on_cleanup(ROOM_ID)
 
 
 async def disposed(residency: RetainedRoom) -> None:

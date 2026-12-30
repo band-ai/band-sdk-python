@@ -4,7 +4,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from tests.conftest import make_message_event
 from tests.runtime.helpers import (
     ROOM_ID,
     run_through,
@@ -15,6 +14,7 @@ from tests.runtime.verdict.kit import (
     ScriptedAdapter,
     assert_runtime_outcome,
 )
+from tests.support.events import make_message_event
 
 
 class TestEachTurnOutcomeIsReportedHonestly:

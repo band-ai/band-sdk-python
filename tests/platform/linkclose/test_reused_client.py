@@ -17,13 +17,13 @@ from band.client.streaming import (
 )
 from band.client.streaming.client import WireEvent
 from band.testing import fake_phoenix_server
-from tests.conftest import SUPERSEDED, TERMINAL_SUPERSEDE
 from tests.platform.linkclose.kit import (
     AGENT_ID,
     CONTROL_TOPIC,
     HANG_GUARD_S,
     control_wire_payload,
 )
+from tests.support.disconnects import SUPERSEDED, TERMINAL_SUPERSEDE
 from tests.toolkit.tasks import background
 
 

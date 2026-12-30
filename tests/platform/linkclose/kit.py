@@ -19,9 +19,9 @@ from band.client.streaming import (
 )
 from band.platform.event import PlatformEvent
 from band.platform.link import BandLink
-from tests.conftest import TERMINAL_SUPERSEDE
 from tests.identifiers import AGENT_ID
 from tests.sessionpolicies import millisecond_backoff
+from tests.support.disconnects import TERMINAL_SUPERSEDE
 
 CONTROL_TOPIC = AgentTopicKind.Control.topic(AGENT_ID)
 ROOMS_TOPIC = AgentTopicKind.Rooms.topic(AGENT_ID)

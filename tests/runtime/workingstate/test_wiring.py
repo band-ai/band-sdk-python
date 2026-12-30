@@ -7,7 +7,6 @@ import pytest
 from band.platform.event import ReconnectedEvent
 from band.runtime.execution import ExecutionContext
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import make_message_event, make_participant_added_event
 from tests.runtime.scheduler.driver import attempt_delivery
 from tests.runtime.workingstate.kit import (
     _FAST,
@@ -15,6 +14,7 @@ from tests.runtime.workingstate.kit import (
     _independent_link,
     _working_values,
 )
+from tests.support.events import make_message_event, make_participant_added_event
 
 
 class TestWiring:

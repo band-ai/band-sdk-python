@@ -8,8 +8,7 @@ from collections.abc import Awaitable, Callable
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from acp.helpers import start_tool_call
-from acp.schema import DeclineElicitationResponse
+from acp.schema import DeclineElicitationResponse, ToolCallStart
 
 from band.integrations.acp.client_runtime import ACPCollectingClient
 from band.integrations.acp.types import CollectedChunk, ToolStatus
@@ -47,8 +46,10 @@ class TestACPCollectingClientSerialization:
                 asyncio.create_task(
                     client.session_update(
                         "s1",
-                        start_tool_call(
-                            f"tc-{i}", f"tool-{i}", status=ToolStatus.IN_PROGRESS.value
+                        ToolCallStart(
+                            tool_call_id=f"tc-{i}",
+                            title=f"tool-{i}",
+                            status=ToolStatus.IN_PROGRESS.value,
                         ),
                     )
                 )
@@ -92,7 +93,11 @@ class TestACPCollectingClientSerialization:
         await asyncio.gather(
             client.session_update(
                 "s1",
-                start_tool_call("tc-0", "tool-0", status=ToolStatus.IN_PROGRESS.value),
+                ToolCallStart(
+                    tool_call_id="tc-0",
+                    title="tool-0",
+                    status=ToolStatus.IN_PROGRESS.value,
+                ),
             ),
             client.request_permission(
                 options=[], session_id="s1", tool_call=MagicMock()
@@ -133,7 +138,11 @@ class TestACPCollectingClientSerialization:
         await asyncio.gather(
             client.session_update(
                 "s1",
-                start_tool_call("tc-0", "tool-0", status=ToolStatus.IN_PROGRESS.value),
+                ToolCallStart(
+                    tool_call_id="tc-0",
+                    title="tool-0",
+                    status=ToolStatus.IN_PROGRESS.value,
+                ),
             ),
             client.create_elicitation("Approve?", mode=MagicMock(session_id="s1")),
         )
@@ -185,7 +194,11 @@ class TestACPCollectingClientSerialization:
             await decision_started.wait()
             await client.session_update(
                 "s1",
-                start_tool_call("tc-0", "tool-0", status=ToolStatus.IN_PROGRESS.value),
+                ToolCallStart(
+                    tool_call_id="tc-0",
+                    title="tool-0",
+                    status=ToolStatus.IN_PROGRESS.value,
+                ),
             )
             assert posted == ["tool-0"]
         finally:
@@ -210,7 +223,11 @@ class TestACPCollectingClientSerialization:
         with caplog.at_level(logging.ERROR):
             await client.session_update(
                 "s1",
-                start_tool_call("tc-0", "tool-0", status=ToolStatus.IN_PROGRESS.value),
+                ToolCallStart(
+                    tool_call_id="tc-0",
+                    title="tool-0",
+                    status=ToolStatus.IN_PROGRESS.value,
+                ),
             )
 
         chunks = client.get_collected_chunks("s1")

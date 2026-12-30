@@ -16,7 +16,7 @@ from band.runtime.oneshot import (
     OneShotInvoker,
 )
 from tests.catalogs import CatalogAdapter
-from tests.runtime.conftest import make_link_mock
+from tests.runtime.linkkit import make_link_mock
 from tests.runtime.oneshot.kit import (
     FilesAdapter,
     make_adapter_mock,

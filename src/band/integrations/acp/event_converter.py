@@ -5,26 +5,29 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from acp import (
-    plan_entry,
-    start_tool_call,
-    text_block,
-    tool_content,
-    update_agent_message_text,
-    update_agent_thought_text,
-    update_plan,
-    update_tool_call,
+from acp.schema import (
+    AgentMessageChunk,
+    AgentPlanUpdate,
+    AgentThoughtChunk,
+    ContentToolCallContent,
+    PlanEntry,
+    TextContentBlock,
+    ToolCallProgress,
+    ToolCallStart,
 )
-from acp.schema import AgentMessageChunk
 from band_sdk_core import AgentFailure
 
 from band.converters.parsing import parse_tool_call, parse_tool_result
 from band.core.redaction import redact_credentials
 from band.core.types import MessageType, PlatformMessage, is_usage_event
 from band.integrations.acp.failure import decode_failure
-from band.integrations.acp.types import ACPServerUpdate
 
 logger = logging.getLogger(__name__)
+
+
+def message_chunk(text: str) -> AgentMessageChunk:
+    """Build a plain editor-facing message."""
+    return AgentMessageChunk(content=TextContentBlock(text=text))
 
 
 class EventConverter:
@@ -49,9 +52,9 @@ class EventConverter:
         """
         match msg.message_type:
             case MessageType.TEXT:
-                return update_agent_message_text(msg.content)
+                return message_chunk(msg.content)
             case MessageType.THOUGHT:
-                return update_agent_thought_text(msg.content)
+                return AgentThoughtChunk(content=TextContentBlock(text=msg.content))
             case MessageType.TOOL_CALL:
                 return EventConverter._convert_tool_call(msg)
             case MessageType.TOOL_RESULT:
@@ -59,8 +62,9 @@ class EventConverter:
             case MessageType.ERROR:
                 failure = failure or decode_failure(msg)
                 return AgentMessageChunk(
-                    sessionUpdate=ACPServerUpdate.AGENT_MESSAGE_CHUNK,  # type: ignore[bad-argument-type]  # ACP schema types the discriminator as a Literal.
-                    content=text_block(f"[Error] {redact_credentials(msg.content)}"),
+                    content=TextContentBlock(
+                        text=f"[Error] {redact_credentials(msg.content)}"
+                    ),
                     field_meta=failure.to_extension_data(),
                 )
             case MessageType.TASK:
@@ -69,7 +73,13 @@ class EventConverter:
                 # entry in the editor. No ACP cost widget yet, so skip them.
                 if is_usage_event(msg.metadata):
                     return None
-                return update_plan([plan_entry(msg.content, status="in_progress")])
+                return AgentPlanUpdate(
+                    entries=[
+                        PlanEntry(
+                            content=msg.content, priority="medium", status="in_progress"
+                        )
+                    ]
+                )
             case _:
                 logger.debug("Unmapped message type %s, skipping", msg.message_type)
                 return None
@@ -86,9 +96,9 @@ class EventConverter:
                 "Malformed tool_call, falling back to text: %s",
                 msg.content[:100],
             )
-            return update_agent_message_text(msg.content)
+            return message_chunk(msg.content)
 
-        return start_tool_call(
+        return ToolCallStart(
             tool_call_id=parsed.tool_call_id,
             title=parsed.name,
             kind="other",
@@ -108,12 +118,14 @@ class EventConverter:
                 "Malformed tool_result, falling back to text: %s",
                 msg.content[:100],
             )
-            return update_agent_message_text(msg.content)
+            return message_chunk(msg.content)
 
         status = "failed" if parsed.is_error else "completed"
-        return update_tool_call(
+        return ToolCallProgress(
             tool_call_id=parsed.tool_call_id,
             status=status,
             raw_output=parsed.output,
-            content=[tool_content(text_block(parsed.output))],
+            content=[
+                ContentToolCallContent(content=TextContentBlock(text=parsed.output))
+            ],
         )

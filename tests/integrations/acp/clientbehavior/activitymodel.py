@@ -6,8 +6,7 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 from typing import cast
 
-from acp.helpers import update_tool_call
-from acp.schema import ToolCallStatus
+from acp.schema import ToolCallProgress, ToolCallStatus
 from band_rest.types.agent_activity_detail import AgentActivityDetail
 
 from band.core.protocols import AgentToolsProtocol
@@ -136,15 +135,16 @@ async def play_steps(steps: list[tuple[Step, int, int, ToolStatus | None]]) -> N
                 case Step.START:
                     update = band_activity_call(str(slot), TOOLS[slot], status)
                 case Step.UPDATE:
-                    update = update_tool_call(
-                        str(slot), status=cast(ToolCallStatus | None, status)
+                    update = ToolCallProgress(
+                        tool_call_id=str(slot),
+                        status=cast(ToolCallStatus | None, status),
                     )
                 case Step.IDENTITY:
-                    update = update_tool_call(str(slot)).model_copy(
+                    update = ToolCallProgress(tool_call_id=str(slot)).model_copy(
                         update={"field_meta": band_activity_metadata(TOOLS[slot])}
                     )
                 case Step.REJECT_IDENTITY:
-                    update = update_tool_call(str(slot)).model_copy(
+                    update = ToolCallProgress(tool_call_id=str(slot)).model_copy(
                         update={"field_meta": {"mcp": None}}
                     )
             await client.session_update(str(room), update)

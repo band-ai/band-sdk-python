@@ -6,8 +6,8 @@ import httpx
 import pytest
 
 from band.platform.event import PlatformEvent
+from band.runtime.activity.toolactivity import start_tool_activity
 from band.runtime.execution import ExecutionContext
-from band.runtime.toolactivity import start_tool_activity
 from band.runtime.tools.agent import AgentTools
 from tests.activitysupport import (
     BOOLEAN_BODY,
@@ -16,8 +16,8 @@ from tests.activitysupport import (
     install_activity_support,
     tool_body,
 )
-from tests.conftest import make_message_event
 from tests.runtime.activityownership.kit import ActivityPlatform, deliver_event
+from tests.support.events import make_message_event
 
 
 @pytest.mark.looptime

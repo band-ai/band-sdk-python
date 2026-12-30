@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from band.runtime.execution import ExecutionContext
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.helpers import LifecyclePlatform, ResponseGate
 from tests.runtime.turnadmission.kit import (
     TurnRecorder,
@@ -16,6 +15,7 @@ from tests.runtime.turnadmission.kit import (
     stop_room,
     turn_settled,
 )
+from tests.runtime.waiting import wait_for_condition
 
 
 @pytest.mark.timeout(10)

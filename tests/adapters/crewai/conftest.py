@@ -3,13 +3,11 @@ from __future__ import annotations
 import contextlib
 import importlib
 import sys
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from band.core.types import PlatformMessage
 from tests.crewaicontract import ToolFailure
 
 if TYPE_CHECKING:
@@ -52,21 +50,6 @@ def CrewAIAdapter(crewai_mocks) -> type[CrewAIAdapterType]:
 
     module = importlib.import_module("band.adapters.crewai")
     return module.CrewAIAdapter
-
-
-@pytest.fixture
-def sample_message():
-    return PlatformMessage(
-        id="msg-123",
-        room_id="room-123",
-        content="Hello, agent!",
-        sender_id="user-456",
-        sender_type="User",
-        sender_name="Alice",
-        message_type="text",
-        metadata={},
-        created_at=datetime.now(UTC),
-    )
 
 
 @pytest.fixture
@@ -173,3 +156,16 @@ def room_context(crewai_mocks, mock_tools):
             module._current_room_context.set(None)
 
     return _room_context
+
+
+@pytest.fixture
+def fake_crewai_flow(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stand in for CrewAI, with only the ``Flow`` class the adapter loads."""
+    fake = MagicMock()
+    fake_flow_module = MagicMock()
+    fake_flow_module.Flow = type("Flow", (), {})
+    fake.flow = MagicMock()
+    fake.flow.flow = fake_flow_module
+    monkeypatch.setitem(sys.modules, "crewai", fake)
+    monkeypatch.setitem(sys.modules, "crewai.flow", fake.flow)
+    monkeypatch.setitem(sys.modules, "crewai.flow.flow", fake_flow_module)

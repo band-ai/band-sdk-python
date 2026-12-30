@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from abc import ABC, abstractmethod
+from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
@@ -21,7 +22,7 @@ from band.core.model_catalog import ModelSelection
 from band.core.protocols import AgentToolsProtocol
 from band.core.retention import RoomRetention
 from band.core.types import AdapterFeatures, Capability
-from band.integrations.ompwire import (
+from band.integrations.omp.wire import (
     OmpEvent,
     OmpHostToolCall,
     OmpToolResult,
@@ -30,6 +31,7 @@ from band.integrations.ompwire import (
 )
 from band.runtime.custom_tools import CustomToolDef
 from band.runtime.mailbox import RoomMailbox
+from band.runtime.sessionresume import OwedUpdates
 from band.workspaces import RoomWorkspaces
 
 T = TypeVar("T")
@@ -49,6 +51,7 @@ class OmpAdapterContract(ABC):
     _locks: dict[str, asyncio.Lock]
     _mailbox: RoomMailbox
     _room_selections: dict[str, ModelSelection]
+    _updates: defaultdict[str, OwedUpdates]
     _retention: RoomRetention
 
     @property
@@ -142,6 +145,9 @@ class OmpAdapterContract(ABC):
 
     @abstractmethod
     async def on_cleanup(self, room_id: str) -> None: ...
+
+    @abstractmethod
+    async def _close_room(self, room_id: str) -> None: ...
 
     @abstractmethod
     async def cleanup_all(self) -> None: ...

@@ -13,7 +13,7 @@ from band_sdk_core import chat_room_topic, room_participants_topic
 
 from band.client.streaming import WebSocketClient
 from band.platform.subscriptions import SubscriptionManager
-from tests.platform.conftest import cancelled_mid_await
+from tests.platform.kit import cancelled_mid_await
 from tests.toolkit.tasks import background
 
 

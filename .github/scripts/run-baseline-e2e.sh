@@ -18,6 +18,14 @@ if [ -n "${BAND_E2E_TEST_SELECTOR:-}" ]; then
   pytest_args+=(-k "$BAND_E2E_TEST_SELECTOR")
 fi
 
+if [[ "${RUNNER_OS:-}" == Windows && "${BAND_E2E_LANE:-}" == opencode && -n "${OPENCODE_BASE_URL:-}" ]]; then
+  if ! curl -fsS --max-time 5 "${OPENCODE_BASE_URL%/}/global/health" >/dev/null; then
+    echo "::error::OpenCode server unreachable before baseline tests" >&2
+    tail -50 "${OPENCODE_SERVE_LOG:-}" >&2 || true
+    exit 1
+  fi
+fi
+
 BAND_E2E_SCORECARD_JSON="$FINAL" uv run pytest tests/e2e/baseline/ -v -s --no-cov "${pytest_args[@]}"
 code=$?
 if [ ! -f "$FINAL" ]; then

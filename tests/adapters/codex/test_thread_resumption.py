@@ -15,6 +15,11 @@ from band.core.protocols import TurnResultAlreadyReported
 from band.integrations.codex import CodexJsonRpcError, CodexRequestMethod
 from band.integrations.codex.types import CodexTurnStatus
 from band.runtime.formatters import build_participants_message
+from tests.adapters.codex.codexturns import (
+    FIRST_THREAD_ID,
+    FakeCodexClient,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     PROCESS_EXITED,
     REPLAYED,
@@ -27,11 +32,6 @@ from tests.adapters.codex.kit import (
     replayed_history,
     resume_records,
     stored,
-)
-from tests.adapters.codexturns import (
-    FIRST_THREAD_ID,
-    FakeCodexClient,
-    turn_completed,
 )
 
 

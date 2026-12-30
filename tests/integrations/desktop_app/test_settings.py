@@ -15,7 +15,7 @@ from band.integrations.desktop_app.settings import (
     RoomViewTuning,
     websocket_url,
 )
-from tests.integrations.desktop_app.conftest import message
+from tests.integrations.desktop_app.kit import message
 
 PLATFORM = "https://platform.example"
 STANDARD_WS = "wss://platform.example/api/v1/socket/websocket"

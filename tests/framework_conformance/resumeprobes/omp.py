@@ -6,12 +6,12 @@ from band.testing.fake_tools import FakeAgentTools
 from tests.framework_conformance.ompadapter import started_omp_adapter
 from tests.framework_conformance.resumeprobes.probe import SeedOutcome
 from tests.framework_conformance.turnprobes import turn_input
-from tests.integrations.omppeers.base import PEER_SESSION_FILE
+from tests.integrations.omp.peers.base import PEER_SESSION_FILE
 
 
 def seed_failure() -> type[BaseException]:
     """The error a failed seeding prompt raises out of the turn."""
-    from band.integrations.omprpc import (  # noqa: PLC0415 -- requires the optional omp extra
+    from band.integrations.omp.rpc import (  # noqa: PLC0415 -- requires the optional omp extra
         OmpPromptError,
     )
 

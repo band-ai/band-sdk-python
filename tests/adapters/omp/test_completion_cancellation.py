@@ -6,11 +6,11 @@ import asyncio
 
 import pytest
 
-from band.integrations.omprpc import OmpProcessError
+from band.integrations.omp.rpc import OmpProcessError
 from tests.adapters.omp.completion import SurvivingToolContext
 from tests.adapters.omp.turns import run_turn
 from tests.baseline.tools import BaselineTools
-from tests.integrations.omppeers.base import COMPLETE
+from tests.integrations.omp.peers.base import COMPLETE
 
 
 class TestCompletionCancellation:

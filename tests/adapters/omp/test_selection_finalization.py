@@ -9,7 +9,7 @@ import pytest
 
 from band.adapters.omp import OmpAdapter, OmpAdapterConfig
 from band.core.model_catalog import ModelSelection
-from band.integrations.ompprocess import OmpMcpServer
+from band.integrations.omp.process import OmpMcpServer
 from band.testing import FakeAgentTools
 from tests.adapters.omp.custody import retained_selection
 from tests.adapters.omp.lifecyclekit import HeldCloseRuntime, Launches, ObservedMailbox

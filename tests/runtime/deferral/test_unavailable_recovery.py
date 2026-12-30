@@ -11,7 +11,6 @@ from band.core.turn_lifecycle import BackendTurns
 from band.platform.link import BandLink
 from band.runtime.runtime import AgentRuntime
 from tests.core.recordingcancel import RecordingCancel
-from tests.runtime.conftest import Waiting
 from tests.runtime.deferral.kit import FailureReportGate, RecoveringAdapter
 from tests.runtime.delivery.kit import RestPeer
 from tests.runtime.helpers import (
@@ -23,6 +22,7 @@ from tests.runtime.helpers import (
     run_through,
     running_execution,
 )
+from tests.runtime.waiting import Waiting
 
 
 @pytest.mark.looptime

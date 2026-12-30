@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import TypeVar
 
 import pytest
 from claude_agent_sdk import ClaudeAgentOptions
@@ -13,6 +13,9 @@ from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITra
 from band.integrations.claude_sdk import transport
 from tests.adapters.roompeer import CLEANUP_FAILURE, MCP_CONFIG_ARG
 from tests.paths import ROOM_PEER
+
+# The SDK's own switch; these children are not Claude and report no version.
+SKIP_VERSION_CHECK_ENV = "CLAUDE_AGENT_SDK_SKIP_VERSION_CHECK"
 
 PROBE = """
 import json
@@ -38,9 +41,6 @@ class WorkspaceProcess(SubprocessCLITransport):
             self.refused_closes = max(self.refused_closes - 1, 0)
             raise RuntimeError(CLEANUP_FAILURE)
         await super().close()
-
-    def _check_claude_version(self, data: dict[str, Any]) -> None:
-        pass
 
     def _build_command(self) -> list[str]:
         return [sys.executable, "-u", "-c", PROBE, self._options.env["PROBE_MARKER"]]
@@ -101,5 +101,6 @@ def launch_children(
         children.append(child)
         return child
 
+    monkeypatch.setenv(SKIP_VERSION_CHECK_ENV, "1")
     monkeypatch.setattr(transport, "SubprocessCLITransport", launch)
     return children

@@ -10,7 +10,6 @@ from band.platform.link import BandLink
 from tests.adapters.hold import Hold
 from tests.core.recordingcancel import RecordingCancel
 from tests.core.retention.kit import IMPATIENT_TRANSITION_S, ResidenceHost
-from tests.runtime.conftest import Waiting
 from tests.runtime.deferral.kit import RecoveringAdapter
 from tests.runtime.delivery.kit import RestPeer
 from tests.runtime.helpers import (
@@ -21,6 +20,7 @@ from tests.runtime.helpers import (
     run_through,
     running_execution,
 )
+from tests.runtime.waiting import Waiting
 
 
 @pytest.mark.looptime

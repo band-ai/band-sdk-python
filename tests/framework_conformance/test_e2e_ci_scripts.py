@@ -323,7 +323,7 @@ def test_environment_record_reports_each_cli_version_probe(tmp_path: Path) -> No
     [
         ("fake-cursor acp", "--version"),
         # Windows CI launches Cursor's bundled node and entrypoint directly.
-        ("fake-node index.js acp", "index.js --version"),
+        ("fake-node index.js --trust acp", "index.js --trust --version"),
     ],
     ids=["launcher", "direct-runtime"],
 )

@@ -13,7 +13,7 @@ from tests.framework_conformance.turnprobes.turnloop import TurnLoop
 
 
 async def run_letta_turn(script: TurnScript, tools: FakeAgentTools) -> None:
-    from tests.adapters.lettakit import (  # noqa: PLC0415 -- letta extra, absent from some lane venvs
+    from tests.adapters.letta.lettakit import (  # noqa: PLC0415 -- letta extra, absent from some lane venvs
         ready_letta_adapter,
         scripted_letta_turn,
     )

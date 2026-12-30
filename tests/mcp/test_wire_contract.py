@@ -52,7 +52,7 @@ from band.runtime.tools import (
     ListSentContactRequestsInput,
     RespondContactRequestInput,
 )
-from tests.mcp.conftest import advertised_schemas
+from tests.mcp.wireschemas import advertised_schemas
 
 # The JSON Schema keys that decide whether a real call is accepted or
 # rejected. Everything else (title, description, ...) is prose: free to

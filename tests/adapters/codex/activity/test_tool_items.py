@@ -16,13 +16,13 @@ from tests.adapters.codex.activity.kit import (
     item_completed,
     item_started,
 )
-from tests.adapters.codex.kit import ToolSchemaFakeTools, run_codex_turn, send_bootstrap
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     final_text,
     make_codex_adapter,
     turn_completed,
 )
+from tests.adapters.codex.kit import ToolSchemaFakeTools, run_codex_turn, send_bootstrap
 
 NARRATION = pytest.mark.parametrize(
     "emit", [(Emit.TOOL_CALLS,), ()], ids=["narration-on", "narration-off"]

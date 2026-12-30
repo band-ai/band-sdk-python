@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from tests.integrations.desktop_app.conftest import message
+from tests.integrations.desktop_app.kit import message
 
 
 class TestMentionRendering:

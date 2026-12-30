@@ -243,7 +243,7 @@ jobs:
 
     - name: Set up Node (codex, opencode)
       if: matrix.lane == 'backends' || matrix.lane == 'opencode'
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       with:
         node-version: '20'
 
@@ -323,7 +323,7 @@ jobs:
     # failure cannot skip this no-inference launch-policy check.
     - name: Verify native OMP headless capabilities without inference
       if: matrix.lane == 'backends'
-      run: uv run pytest tests/integrations/ompprocess/test_headless.py -v --no-cov
+      run: uv run pytest tests/integrations/omp/process/test_headless.py -v --no-cov
 
     - name: Restore the Antigravity release archive (antigravity_acp)
       id: antigravity-cache

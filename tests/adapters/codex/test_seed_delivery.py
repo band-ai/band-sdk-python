@@ -22,6 +22,7 @@ from band.runtime.execution import ExecutionContext
 from band.runtime.formatters import build_participants_message
 from band.runtime.sessionconfig import SessionConfig
 from band.runtime.tools.agent import AgentTools
+from tests.adapters.codex.codexturns import FIRST_THREAD_ID, FakeCodexClient
 from tests.adapters.codex.kit import (
     ALICE,
     ROOM_ID,
@@ -34,10 +35,9 @@ from tests.adapters.codex.kit import (
 )
 from tests.adapters.codex.seedpeer import INITIALIZE_FAILURE, native_thread_id
 from tests.adapters.codex.seedtransport import PARTICIPANT_FAILURE, SeedTransport
-from tests.adapters.codexturns import FIRST_THREAD_ID, FakeCodexClient
-from tests.conftest import make_message_event
 from tests.roomhistory import stored
 from tests.runtime.runtimecontrol.kit import never_executes
+from tests.support.events import make_message_event
 
 
 class TestSeedDelivery:

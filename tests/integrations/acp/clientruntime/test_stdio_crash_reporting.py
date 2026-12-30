@@ -32,6 +32,15 @@ class TestStdioCrashReporting:
     """A crashed stdio ACP agent is reported with its exit code and stderr
     tail; a deliberate stop or a cancelled start is not."""
 
+    async def test_invalid_frame_does_not_end_the_prompt(
+        self, stdio_runtime: StdioRuntimeFactory, tmp_path: Path
+    ) -> None:
+        async with stdio_runtime(ExitStage.INVALID_FRAME, []) as runtime:
+            await runtime.start()
+            session_id = await runtime.create_session(cwd=str(tmp_path), mcp_servers=[])
+            chunks = await runtime.prompt(session_id=session_id, prompt_text="continue")
+            assert [chunk.content for chunk in chunks] == [RECOVERED_REPLY]
+
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "stage",

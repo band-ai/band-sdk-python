@@ -6,7 +6,7 @@ from functools import partial
 from typing import Any
 
 import pytest
-from acp.helpers import start_tool_call
+from acp.schema import ToolCallStart
 
 from band.integrations.acp.types import ACPToolCall
 from band.runtime.tools import BandTool, canonicalize_mcp_tool_name
@@ -18,9 +18,9 @@ CANONICALIZE = partial(canonicalize_mcp_tool_name, own_names={BandTool.SEND_MESS
 
 def tool_call(meta: Any, raw_input: Any) -> ACPToolCall:
     """The normalized call for one ``tool_call`` frame carrying ``meta``."""
-    frame = start_tool_call("tc-1", TITLE, raw_input=raw_input).model_copy(
-        update={"field_meta": meta}
-    )
+    frame = ToolCallStart(
+        tool_call_id="tc-1", title=TITLE, raw_input=raw_input
+    ).model_copy(update={"field_meta": meta})
     return ACPToolCall.from_acp(frame, canonicalize=CANONICALIZE)
 
 

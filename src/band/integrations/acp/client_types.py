@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
+from uuid import uuid4
 
 from acp.exceptions import RequestError
 
@@ -12,7 +13,7 @@ from band.core.retention import RetainedRoom
 from band.integrations.acp.client_runtime import ACPRuntime
 from band.integrations.acp.collecting import ACPCollectingClient
 from band.integrations.acp.sessioninit import SessionSetupObserver
-from band.runtime.sessionresume import SessionSeed
+from band.runtime.sessionresume import OwedUpdates, SessionSeed
 
 # An agent's refusal of a prompt while its session runs another one.
 SESSION_BUSY_CODE = -32003
@@ -47,10 +48,45 @@ class ACPClientSessionState:
     replay_messages: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class ToolOrigin:
+    """Which prompt a Band tool call is served for, captured once as it starts.
+
+    ``prompt_id`` is local and opaque. It names the prompt the call's route is
+    bound to; it does not prove which prompt the agent sent the call from.
+    """
+
+    room_id: str
+    generation: int
+    session_id: str
+    prompt_id: str
+
+
+@dataclass(frozen=True)
+class PromptBinding:
+    """The prompt a route serves, with the tools its calls run on."""
+
+    origin: ToolOrigin
+    turn: ACPTurn
+    tools: AgentToolsProtocol
+
+
+@dataclass(eq=False)
+class ToolRoute:
+    """One session setup's opaque Band MCP endpoint.
+
+    A route lists tools from the start, but serves calls only while a prompt
+    is bound to it.
+    """
+
+    key: str = field(default_factory=lambda: uuid4().hex, repr=False)
+    binding: PromptBinding | None = field(default=None, repr=False)
+
+
 @dataclass
 class RoomSession:
-    """A room's ACP session and the Band MCP URL it dials, ``None`` when it
-    dials none.
+    """A room's ACP session and the Band MCP route and URL it dials, ``None``
+    when it dials none.
 
     ``live`` is whether the session is loaded on the room's current process;
     the identity outlives that process until the room is disposed.
@@ -58,6 +94,7 @@ class RoomSession:
 
     session_id: str
     band_url: str | None
+    route: ToolRoute | None = None
     seed: SessionSeed = field(default_factory=SessionSeed)
     live: bool = True
 
@@ -69,10 +106,10 @@ class ACPRoom:
 
     ``runtime`` is the room's process and connection, held until their closure
     is confirmed. ``session`` is the native identity, held across a physical
-    release until final disposal. ``reservation`` serializes the room's prompts
-    from session setup through their actual end. ``session_closes`` are
-    best-effort closes of retired sessions, which finish before the process
-    is released.
+    release until final disposal, as are ``updates``. ``reservation`` serializes
+    the room's prompts from session setup through their actual end.
+    ``session_closes`` are best-effort closes of retired sessions, which finish
+    before the process is released.
     ``session_setup`` is the shared, room-owned initializer; its lease keeps
     cancellation settlement ahead of process closure. ``new_session_request``
     identifies the task while it awaits the native creation response.
@@ -80,7 +117,9 @@ class ACPRoom:
     the initializer its last waiter left: a callback can clear its task's
     cancellation with ``uncancel()``, so abandonment is recorded here, not
     read back from the task. ``session_waiters`` counts prompts running or
-    queued on the room's reservation.
+    queued on the room's reservation. ``retired_sessions`` are ids the room
+    must not restore, even from a history that still names them;
+    ``unrecorded_retirement`` is the one the room's history may still name.
     """
 
     room_id: str
@@ -88,7 +127,9 @@ class ACPRoom:
     retained: RetainedRoom = field(init=False)
     runtime: ACPRuntime | None = None
     session: RoomSession | None = None
-    tools: AgentToolsProtocol | None = None
+    updates: OwedUpdates = field(default_factory=OwedUpdates)
+    retired_sessions: set[str] = field(default_factory=set)
+    unrecorded_retirement: str | None = None
     reservation: asyncio.Lock = field(default_factory=asyncio.Lock)
     session_closes: set[asyncio.Task[None]] = field(default_factory=set)
     session_setup: asyncio.Task[str] | None = None
@@ -127,6 +168,28 @@ class ACPRoom:
             and self.session is None
             and (setup is None or setup.done())
         )
+
+
+@dataclass(eq=False)
+class ACPTurn:
+    """One room's in-flight prompt, and what its stop needs.
+
+    ``generation`` is the residency the prompt started on, captured before any
+    await so a stop bound to this turn never reaches a successor's process.
+    Whether an answered prompt confirms the stop is adapter-specific
+    (``PROMPT_ANSWER_CONFIRMS_STOP``); ``session/cancel`` alone is only a
+    notification. ``cancelled`` is set by either side's cancellation.
+    """
+
+    runtime: ACPRuntime
+    session_id: str
+    room: ACPRoom
+    generation: int
+    cancelled: bool = False
+    cancel_attempted: bool = False
+    prompt_ended: bool = False
+    prompt_answered: bool = False
+    stop_resolved: bool = False
 
 
 class BandACPClient(ACPCollectingClient):

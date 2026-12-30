@@ -10,14 +10,14 @@ from band.core.retention import RoomRetentionConfig
 from band.integrations.codex.types import CodexRequestMethod
 from band.runtime.tools import BandTool
 from band.testing import reported_failures
-from tests.adapters.codex.kit import (
-    CodexRoom,
-    HeldStartClient,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     make_codex_adapter,
     tool_call_request,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    CodexRoom,
+    HeldStartClient,
 )
 
 

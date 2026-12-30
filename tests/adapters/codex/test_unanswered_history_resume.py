@@ -15,6 +15,7 @@ from band.converters.codex import CodexHistoryConverter
 from band.integrations.codex import CodexJsonRpcError
 from band.integrations.codex.types import CodexRequestMethod, CodexSessionState
 from band.testing import FakeAgentTools, reported_failures
+from tests.adapters.codex.codexturns import FIRST_THREAD_ID, FakeCodexClient
 from tests.adapters.codex.kit import (
     REPLAYED,
     ROOM_ID,
@@ -27,7 +28,6 @@ from tests.adapters.codex.kit import (
     replayed_history,
     send_bootstrap,
 )
-from tests.adapters.codexturns import FIRST_THREAD_ID, FakeCodexClient
 from tests.adapters.dispatch import deliver_event
 from tests.toolkit.tasks import background
 

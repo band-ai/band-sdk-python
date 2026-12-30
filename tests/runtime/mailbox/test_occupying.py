@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 
 from band.runtime.mailbox import RoomMailbox
-from tests.conftest import eager_tasks, requires_eager_tasks
 from tests.runtime.mailbox.kit import JobHold
+from tests.support.eagertasks import eager_tasks, requires_eager_tasks
 
 
 class TestOccupying:

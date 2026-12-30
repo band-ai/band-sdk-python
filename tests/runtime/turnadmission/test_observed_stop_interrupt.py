@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from band.runtime.execution import ExecutionContext
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.helpers import LifecyclePlatform, synthetic_message
 from tests.runtime.turnadmission.kit import (
     TurnRecorder,
@@ -13,6 +12,7 @@ from tests.runtime.turnadmission.kit import (
     reconcile_once,
     started,
 )
+from tests.runtime.waiting import wait_for_condition
 
 
 @pytest.mark.timeout(10)

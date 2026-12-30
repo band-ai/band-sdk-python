@@ -6,8 +6,8 @@ import asyncio
 import contextlib
 from unittest.mock import AsyncMock, MagicMock
 
-from tests.bridge.conftest import FakeForwarder
 from tests.bridge.kit import (
+    FakeForwarder,
     build_runner,
     control_signal,
     drain_control_tasks,

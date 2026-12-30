@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import make_participant_added_event
 from tests.runtime.batching.kit import FakeRoom, started_room
 from tests.runtime.helpers import AGENT_ID, ROOM_ID
+from tests.support.events import make_participant_added_event
 
 pytestmark = pytest.mark.looptime
 

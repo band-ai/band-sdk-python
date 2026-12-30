@@ -7,15 +7,15 @@ import pytest
 from band.adapters.codex import CodexAdapterConfig
 from band.core.protocols import TurnResultAlreadyReported
 from band.testing import events_of_type
-from tests.adapters.codex.kit import (
-    ToolSchemaFakeTools,
-    send_bootstrap,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     event_notification,
     make_codex_adapter,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    ToolSchemaFakeTools,
+    send_bootstrap,
 )
 
 

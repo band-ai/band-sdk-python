@@ -5,16 +5,16 @@ from __future__ import annotations
 import pytest
 
 from band.adapters.codex import CodexAdapter, CodexAdapterConfig
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    make_codex_adapter,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     ROOM_ID,
     ToolSchemaFakeTools,
     patch_codex_clients_by_room,
     send_bootstrap,
-)
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    make_codex_adapter,
-    turn_completed,
 )
 
 

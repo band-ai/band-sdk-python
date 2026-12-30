@@ -10,7 +10,7 @@ import pytest
 
 from band.core.types import Emit
 from band.integrations.omp import OMP_FORM_APPROVE, OMP_FORM_DENY
-from band.integrations.ompwire import OmpHostToolCall
+from band.integrations.omp.wire import OmpHostToolCall
 from band.runtime.activity import PERMISSION, REASONING, tool_call_activity
 from band.runtime.tools.types import BandTool
 from band.testing.activity import SHOWN_REASONING, shown_tool

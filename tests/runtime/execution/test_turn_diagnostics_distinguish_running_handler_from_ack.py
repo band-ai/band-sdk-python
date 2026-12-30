@@ -11,11 +11,9 @@ from band.runtime.execution import (
     ExecutionContext,
 )
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import (
-    make_message_event,
-)
 from tests.runtime.helpers import LifecyclePlatform, rest_client_over
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 
 class TestTurnDiagnosticsDistinguishRunningHandlerFromAck:
@@ -31,7 +29,7 @@ class TestTurnDiagnosticsDistinguishRunningHandlerFromAck:
             entered.set()
             await release.wait()
 
-        caplog.set_level(logging.DEBUG, logger="band.runtime.delivery")
+        caplog.set_level(logging.DEBUG, logger="band.runtime.execution.delivery")
         async with rest_client_over(peer.answer) as rest:
             link = BandLink(agent_id="agent-123", api_key="test")
             link.rest = rest

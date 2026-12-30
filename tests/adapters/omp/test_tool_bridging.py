@@ -8,7 +8,7 @@ import pytest
 
 from band.adapters.omp import OmpAdapterConfig
 from band.core.protocols import TurnResultAlreadyReported
-from band.integrations.ompwire import OmpEvent, OmpEventType
+from band.integrations.omp.wire import OmpEvent, OmpEventType
 from band.testing import MISSING_REPLY_FAILURE, failure_reports
 from tests.adapters.omp.activitykit import tool_end
 from tests.adapters.omp.failures import FailedDeliveryTools

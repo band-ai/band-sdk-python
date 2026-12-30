@@ -15,7 +15,6 @@ from websockets.frames import CloseCode
 from band.client.streaming.client import WireEvent
 from band.platform.event import ReconnectedEvent, WebSocketDisconnectedEvent
 from band.testing import fake_phoenix_server
-from tests.conftest import CLOSED_1008, KEPT_DROPPING, SUPERSEDED, TERMINAL_SUPERSEDE
 from tests.platform.linkclose.kit import (
     CONTROL_TOPIC,
     HANG_GUARD_S,
@@ -29,6 +28,12 @@ from tests.sessionpolicies import (
     BEYOND_ANY_RETRY_S,
     LOW_RAPID_THRESHOLD,
     session_policy,
+)
+from tests.support.disconnects import (
+    CLOSED_1008,
+    KEPT_DROPPING,
+    SUPERSEDED,
+    TERMINAL_SUPERSEDE,
 )
 from tests.toolkit.clock import binary_clock_resolution
 from tests.toolkit.tasks import background

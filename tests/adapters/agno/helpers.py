@@ -168,10 +168,11 @@ class CapturingModel(Model):
 
 class ScriptedToolModel(Model):
     """A real Agno model that asks for one scripted tool call per round, then
-    answers ``final_text``. Agno's own loop runs each call and calls back."""
+    answers ``final_text``. Agno's own loop runs each call and calls back. A
+    string among ``calls`` is the final text of one of several turns."""
 
     def __init__(
-        self, calls: list[tuple[str, dict[str, Any]]], final_text: str = ""
+        self, calls: list[tuple[str, dict[str, Any]] | str], final_text: str = ""
     ) -> None:
         super().__init__(id="scripted", provider="fake")
         self._calls = list(calls)
@@ -186,7 +187,10 @@ class ScriptedToolModel(Model):
     async def ainvoke(self, *args: Any, **kwargs: Any) -> ModelResponse:
         if not self._calls:
             return ModelResponse(role="assistant", content=self._final_text)
-        name, arguments = self._calls.pop(0)
+        step = self._calls.pop(0)
+        if isinstance(step, str):
+            return ModelResponse(role="assistant", content=step)
+        name, arguments = step
         return ModelResponse(
             role="assistant",
             tool_calls=[

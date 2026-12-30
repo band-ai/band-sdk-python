@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -30,11 +30,16 @@ from tests.integrations.parlant.custommodels import (
 from tests.integrations.parlant.enginecontext import running_engine
 from tests.integrations.parlant.guardcases import RecordInput, store_upstream_record
 from tests.integrations.parlant.helpers import SESSION_ID, ToolServer
-from tests.integrations.parlant.sessions import (
-    clear_session_tools,  # noqa: F401 -- autouse fixture
-)
+from tests.integrations.parlant.sessions import no_bound_sessions
 
 LOOPBACK = "127.0.0.1"
+
+
+@pytest.fixture(autouse=True)
+def clear_session_tools() -> Iterator[None]:
+    """Each test starts and ends with no Parlant session bound to a room."""
+    with no_bound_sessions():
+        yield
 
 
 @pytest.fixture

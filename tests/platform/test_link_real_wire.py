@@ -26,8 +26,8 @@ from band.core.types import ConflictPolicy
 from band.platform.link import BandLink
 from band.testing import FakePhoenixServer, JoinOutcome, fake_phoenix_server
 from band.testing.phoenix_server import CONNECTION_CONFLICT_MESSAGE
-from tests.conftest import spy_on_reconciliation_drain
 from tests.platform.linkclose.kit import drain_events
+from tests.support.links import spy_on_reconciliation_drain
 
 
 def make_link(

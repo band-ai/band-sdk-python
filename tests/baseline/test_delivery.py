@@ -7,8 +7,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from band.runtime.execution import ExecutionContext
-from tests.conftest import make_message_event, mirror_settlement_results
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
+from tests.support.links import mirror_settlement_results
 
 
 def delivery_link() -> MagicMock:

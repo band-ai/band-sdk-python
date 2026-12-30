@@ -42,7 +42,7 @@ ALLOWED_REPLY_CALLS: dict[str, tuple[Counter[str], str]] = {
         Counter(relay_reply=1, finish_automatic_reply=1),
         "the engine's preamble and final message",
     ),
-    "adapters/claude_sdk.py": (
+    "adapters/claude_sdk/adapter.py": (
         Counter(finish_automatic_reply=1),
         "silent completion only; no text is supplied",
     ),
@@ -67,8 +67,12 @@ ALLOWED_REPLY_CALLS: dict[str, tuple[Counter[str], str]] = {
         Counter(send_message=1, deliver_reply=3),
         "the remote agent's answer; send_message is the A2A client's method",
     ),
-    "adapters/crewai_flow.py": (
-        Counter(send_message=3),
+    "adapters/crewai_flow/sideeffects.py": (
+        Counter(send_message=2),
+        "exempt from the verdict: the flow posts its own outcomes",
+    ),
+    "adapters/crewai_flow/subcrew.py": (
+        Counter(send_message=1),
         "exempt from the verdict: the flow posts its own outcomes",
     ),
 }

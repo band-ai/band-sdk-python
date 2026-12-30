@@ -6,8 +6,8 @@ import asyncio
 from unittest.mock import MagicMock
 
 import pytest
-from acp import text_block
 from acp.exceptions import RequestError
+from acp.schema import TextContentBlock
 
 from band.integrations.acp.server_adapter import BandACPServerAdapter
 from tests.integrations.acp.protocolkit import protocol_pair
@@ -25,7 +25,8 @@ class TestSendSettlement:
                 mock_rest_client.agent_api_messages.create_agent_chat_message.side_effect = send.run
                 prompt = asyncio.create_task(
                     connection.prompt(
-                        session_id=session.session_id, prompt=[text_block("Pending")]
+                        session_id=session.session_id,
+                        prompt=[TextContentBlock(text="Pending")],
                     )
                 )
                 await send.entered.wait()
@@ -49,7 +50,8 @@ class TestSendSettlement:
                 mock_rest_client.agent_api_messages.create_agent_chat_message.side_effect = send.run
                 prompt = asyncio.create_task(
                     connection.prompt(
-                        session_id=session.session_id, prompt=[text_block("Pending")]
+                        session_id=session.session_id,
+                        prompt=[TextContentBlock(text="Pending")],
                     )
                 )
                 await send.entered.wait()

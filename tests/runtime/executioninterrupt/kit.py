@@ -17,13 +17,13 @@ import pytest
 
 from band.client.rest import AsyncRestClient
 from band.platform.link import BandLink
-from band.runtime.cycle import TurnScope
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.messages import PlatformMessage
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import make_message_event
 from tests.runtime.helpers import AGENT_ID, ROOM_ID
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 
 async def assert_fresh_cycle_still_propagates_shutdown_cancel(

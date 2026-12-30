@@ -17,12 +17,12 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 from band.adapters.claude_sdk import (
-    _CLAUDE_SDK_AVAILABLE as _HAS_CLAUDE_SDK,
-)
-from band.adapters.claude_sdk import (
     ClaudePermissionMode,
     ClaudeSDKAdapter,
     ClaudeSDKAdapterConfig,
+)
+from band.adapters.claude_sdk.adapter import (
+    _CLAUDE_SDK_AVAILABLE as _HAS_CLAUDE_SDK,
 )
 from band.adapters.codex import CodexAdapter, CodexAdapterConfig
 from band.adapters.copilot_sdk import (
@@ -532,7 +532,7 @@ def _crewai_flow_factory(**kw: Any) -> Any:
     async def _guard(*_a: Any, **_k: Any) -> None:
         raise RuntimeError(
             "CrewAIFlow conformance instance is config-only — "
-            "use tests/adapters/test_crewai_flow_*.py fixtures for runtime tests."
+            "use tests/adapters/crewai/test_crewai_flow_*.py fixtures for runtime tests."
         )
 
     instance.on_message = _guard  # type: ignore[method-assign]

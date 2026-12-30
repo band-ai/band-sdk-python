@@ -8,14 +8,16 @@ import ctypes
 import logging
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import textwrap
 import time
-from collections.abc import AsyncIterator
-from contextlib import suppress
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
+import psutil
 import pytest
 import pytest_asyncio
 
@@ -27,6 +29,7 @@ from band.integrations.codex.winspawn import (
     SpawnFailure,
     _read_status,
     _start_and_wait,
+    await_returncode,
     command_in_job,
     kill_process_tree,
 )
@@ -41,6 +44,10 @@ QUIET_S = 0.5
 # A forced close stays well inside this, yet a leaked process still ends on its own.
 LEAKED_LIFETIME_S = 30
 CLOSE_BOUND_S = 10
+
+unix_session = pytest.mark.skipif(
+    os.name == "nt", reason="session-group teardown is Unix"
+)
 
 WORKER = textwrap.dedent(
     f"""
@@ -83,6 +90,67 @@ EXITED_LAUNCHER = textwrap.dedent(
     subprocess.Popen([sys.executable, "-c", {WORKER!r}])
     """
 )
+# The leader exits and leaves one zombie in its group. The zombie's parent moves
+# to another session and does not reap it until stdin closes.
+ZOMBIE_GROUP = textwrap.dedent(
+    """
+    import os, sys
+    if os.fork():
+        os._exit(0)
+    member = os.fork()
+    if not member:
+        os._exit(0)
+    os.setsid()
+    print(member, flush=True)
+    sys.stdin.read()
+    """
+)
+
+
+@asynccontextmanager
+async def session_leader(code: str) -> AsyncGenerator[asyncio.subprocess.Process]:
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        code,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        start_new_session=True,
+    )
+    assert process.stdin is not None and process.stdout is not None
+    try:
+        yield process
+    finally:
+        process.stdin.close()
+        # EOF confirms that every process holding the pipe has exited.
+        await process.stdout.read()
+        await process.wait()
+
+
+@asynccontextmanager
+async def zombie_group() -> AsyncGenerator[
+    tuple[asyncio.subprocess.Process, psutil.Process]
+]:
+    """Yield an exited leader and the zombie that still holds its group."""
+    async with session_leader(ZOMBIE_GROUP) as leader:
+        assert leader.stdout is not None
+        member = psutil.Process(int(await leader.stdout.readline()))
+        while member.status() != psutil.STATUS_ZOMBIE:
+            await asyncio.sleep(HEARTBEAT_S)
+        assert await await_returncode(leader, CLOSE_BOUND_S)
+        yield leader, member
+
+
+def deny_group_kill(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Deny SIGKILL to a group on every Unix, leaving existence probes real."""
+    probe_group = os.killpg
+
+    def killpg(pgid: int, sig: int) -> None:
+        if sig == signal.SIGKILL:
+            raise PermissionError(pgid)
+        probe_group(pgid, sig)
+
+    monkeypatch.setattr(os, "killpg", killpg)
 
 
 @pytest_asyncio.fixture(loop_scope="function")
@@ -379,7 +447,7 @@ class TestSubprocessCleanup:
         resolved = command_in_job([named, "-c", "pass"], "job", 1)
         assert Path(resolved[resolved.index("--") + 1]).is_absolute()
 
-    @pytest.mark.skipif(os.name == "nt", reason="session-group teardown is Unix")
+    @unix_session
     @pytest.mark.parametrize(
         ("pid_alive", "signals_group"),
         [(False, True), (True, False)],
@@ -409,3 +477,48 @@ class TestSubprocessCleanup:
         monkeypatch.setattr(stdio_client.os, "kill", probe)
         await kill_process_tree(process)
         assert signaled == ([process.pid] if signals_group else [])
+
+    @unix_session
+    @pytest.mark.parametrize("denied", [False, True], ids=["kernel", "denied"])
+    async def test_tree_kill_accepts_a_group_of_unreaped_zombies(
+        self, monkeypatch: pytest.MonkeyPatch, denied: bool
+    ) -> None:
+        """The macOS kernel denies this group itself; other kernels need the double."""
+        async with zombie_group() as (leader, member):
+            if denied:
+                deny_group_kill(monkeypatch)
+
+            await kill_process_tree(leader)
+
+            assert member.status() == psutil.STATUS_ZOMBIE
+
+    @unix_session
+    async def test_tree_kill_accepts_a_group_reaped_after_the_denial(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async with session_leader("pass") as leader:
+            await leader.wait()
+            deny_group_kill(monkeypatch)
+
+            await kill_process_tree(leader)
+
+            with pytest.raises(ProcessLookupError):
+                os.killpg(leader.pid, 0)
+
+    @unix_session
+    @pytest.mark.parametrize("listed", [True, False], ids=["listed", "ps-unavailable"])
+    async def test_tree_kill_reports_a_denial_while_a_member_lives(
+        self, monkeypatch: pytest.MonkeyPatch, listed: bool
+    ) -> None:
+        def refuse_listing(*_args: object, **_kwargs: object) -> None:
+            raise FileNotFoundError("ps")
+
+        async with session_leader("import sys; sys.stdin.read()") as leader:
+            deny_group_kill(monkeypatch)
+            if not listed:
+                monkeypatch.setattr(subprocess, "run", refuse_listing)
+
+            with pytest.raises(PermissionError):
+                await kill_process_tree(leader)
+
+            assert psutil.Process(leader.pid).status() != psutil.STATUS_ZOMBIE

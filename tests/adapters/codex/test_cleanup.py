@@ -9,16 +9,16 @@ import pytest
 
 from band.adapters.codex import CodexAdapterConfig
 from band.adapters.codex.approvals import ApprovalDecision, PendingApproval
-from tests.adapters.codex.kit import (
-    ROOM_ID,
-    send_bootstrap,
-    wire_codex_room,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     event_notification,
     make_codex_adapter,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    ROOM_ID,
+    send_bootstrap,
+    wire_codex_room,
 )
 
 

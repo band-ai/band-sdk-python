@@ -10,7 +10,7 @@ from bridge_core.bridge import AgentRunner
 from bridge_core.config import ReconnectConfig
 from bridge_core.health import HealthServer
 
-from .conftest import FakeForwarder, make_http_agent, make_link_mock
+from tests.bridge.kit import FakeForwarder, make_http_agent, make_link_mock
 
 
 def _make_runner(agent_id: str, *, connected: bool = True) -> AgentRunner:

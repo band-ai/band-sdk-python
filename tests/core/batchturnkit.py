@@ -10,7 +10,7 @@ from band.core.protocols import AgentToolsProtocol
 from band.core.simple_adapter import BatchInputAdapter, SimpleAdapter
 from band.core.types import AgentInput, PlatformMessage
 from tests.framework_conformance.invocationkit import turn_input
-from tests.runtime.conftest import platform_msg
+from tests.runtime.linkkit import platform_msg
 
 Entry = Callable[[BatchInputAdapter[Any], AgentInput], Awaitable[None]]
 

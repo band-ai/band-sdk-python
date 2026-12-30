@@ -17,8 +17,8 @@ from band.client.streaming import WebSocketUpgradeError
 from band.platform.event import RoomAddedEvent
 from band.platform.link import BandLink
 from band.testing import JoinOutcome, fake_phoenix_server, live_connection
-from tests.conftest import spy_on_reconciliation_drain
 from tests.sessionpolicies import millisecond_backoff
+from tests.support.links import spy_on_reconciliation_drain
 from tests.toolkit.tasks import background
 from tests.websocket.client.kit import upgrade_error_body
 

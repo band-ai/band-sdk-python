@@ -21,7 +21,7 @@ from band.platform.event import (
     RoomAddedEvent,
 )
 from band.runtime.presence import RoomPresence
-from tests.runtime.conftest import admit_room
+from tests.runtime.presencekit import admit_room
 
 
 @pytest.fixture
@@ -50,20 +50,6 @@ def sample_contact_request_event():
             from_name="Alice",
             message="Hello!",
             status="pending",
-            inserted_at="2024-01-01T00:00:00Z",
-        )
-    )
-
-
-@pytest.fixture
-def sample_contact_added_event():
-    """Sample ContactAddedEvent."""
-    return ContactAddedEvent(
-        payload=ContactAddedPayload(
-            id="contact-123",
-            handle="@bob",
-            name="Bob",
-            type="User",
             inserted_at="2024-01-01T00:00:00Z",
         )
     )

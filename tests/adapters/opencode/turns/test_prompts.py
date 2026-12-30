@@ -16,6 +16,7 @@ from tests.adapters.opencode.helpers import (
     event_text_part,
     idle_client,
     make_platform_message,
+    reopened_by_idle,
     run_single_turn,
     tools_protocol,
 )
@@ -93,6 +94,7 @@ class TestPrompts:
                 is_session_bootstrap=True,
                 room_id="room-1",
             )
+        await reopened_by_idle(adapter, fake_client)
 
         await deliver_message(
             adapter,

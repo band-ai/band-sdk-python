@@ -7,13 +7,14 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from acp.exceptions import RequestError
-from acp.helpers import update_agent_message_text
 from acp.schema import (
+    AgentMessageChunk,
     NewSessionResponse,
     PromptResponse,
     SessionConfigOptionSelect,
     SessionConfigSelectOption,
     SetSessionConfigOptionResponse,
+    TextContentBlock,
 )
 
 from band.converters.acp_client import ACP_CLIENT_RESUME_RECORD
@@ -221,7 +222,8 @@ class TestACPClientAdapterOnMessage:
             # Stream the reply through the live sink the adapter registers for the
             # turn (as a real agent would), not a direct buffer poke.
             await room_runtime(adapter_with_mocks)._client.session_update(
-                session_id, update_agent_message_text("Recovered reply")
+                session_id,
+                AgentMessageChunk(content=TextContentBlock(text="Recovered reply")),
             )
             return END_TURN
 

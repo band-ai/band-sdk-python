@@ -15,12 +15,6 @@ from band.platform.event import ReconnectedEvent, WebSocketDisconnectedEvent
 from band.platform.link import DROPPED_EVENTS_LOG
 from band.platform.link import logger as link_logger
 from band.testing import fake_phoenix_server
-from tests.conftest import (
-    RETRYABLE_SUPERSEDE,
-    SUPERSEDED,
-    TERMINAL_SUPERSEDE,
-    make_contact_removed_event,
-)
 from tests.platform.linkclose.kit import (
     CONTROL_TOPIC,
     HANG_GUARD_S,
@@ -36,6 +30,12 @@ from tests.sessionpolicies import (
     BEYOND_ANY_RETRY_S,
     session_policy,
 )
+from tests.support.disconnects import (
+    RETRYABLE_SUPERSEDE,
+    SUPERSEDED,
+    TERMINAL_SUPERSEDE,
+)
+from tests.support.events import make_contact_removed_event
 from tests.toolkit.clock import binary_clock_resolution
 from tests.toolkit.tasks import background
 from tests.toolkit.timecontrol import controlled_clock

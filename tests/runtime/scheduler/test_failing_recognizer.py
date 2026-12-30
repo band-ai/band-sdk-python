@@ -10,9 +10,9 @@ from band.platform.event import MessageEvent
 from band.runtime.execution import ExecutionContext
 from tests.platform.settlement.kit import link_over
 from tests.runtime.batching.kit import Turns
-from tests.runtime.conftest import Waiting
 from tests.runtime.delivery.kit import RestPeer, session_config
 from tests.runtime.helpers import AGENT_ID, ROOM_ID, STOP_SECONDS, rest_client_over
+from tests.runtime.waiting import Waiting
 
 pytestmark = pytest.mark.looptime
 

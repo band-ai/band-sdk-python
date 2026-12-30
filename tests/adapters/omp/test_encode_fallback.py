@@ -11,11 +11,11 @@ from band.adapters.omp import OmpAdapter, OmpAdapterConfig
 from band.adapters.omp.toolprotocol import PRIVATE_PAYLOAD_UNAVAILABLE
 from band.adapters.omp.turnstate import OmpTurn
 from band.core.types import Emit
-from band.integrations.ompwire import OmpEvent, OmpEventType
+from band.integrations.omp.wire import OmpEvent, OmpEventType
 from band.testing import FakeAgentTools
 from tests.adapters.omp.activitykit import tool_end
 from tests.adapters.omp.records import tool_call_records
-from tests.integrations.omppermissionpeer import NATIVE_EVENT_ID
+from tests.integrations.omp.permissionpeer import NATIVE_EVENT_ID
 
 
 class TestEncodeFallback:

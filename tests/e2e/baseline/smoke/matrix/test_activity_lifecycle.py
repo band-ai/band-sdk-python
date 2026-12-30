@@ -10,7 +10,11 @@ from tests.e2e.baseline.agents import Adapter, not_applicable, per_adapter
 from tests.e2e.baseline.settings import BaselineSettings
 from tests.e2e.baseline.timeouts import slow_turn_budget
 from tests.e2e.baseline.toolkit.activity import ActivityCapture
-from tests.e2e.baseline.toolkit.activitywork import ActivityWork, Operation
+from tests.e2e.baseline.toolkit.activitywork import (
+    ACTIVITY_PROMPT,
+    ActivityWork,
+    Operation,
+)
 from tests.e2e.baseline.toolkit.adapters import specs
 from tests.e2e.baseline.toolkit.capture import CaptureFactory
 from tests.e2e.baseline.toolkit.crewairequests import activity_model_requests
@@ -20,7 +24,6 @@ from tests.e2e.baseline.toolkit.ws import TrackingWebSocketClient
 from tests.example_agents.anthropic.peer import shared_api
 
 BUDGET = slow_turn_budget(BaselineSettings().e2e_timeout, barriers=12)
-PROMPT = "For each request call the requested activity tool afresh, then report its complete opaque result using band_send_message. Earlier results cannot answer a new request."
 # NOOA reports its awaited interpreter phase around nested method execution.
 NATIVE_ACTIVITY_NAMES: dict[str, str] = {Adapter.NOOA: "execute_python"}
 TOOL_LOOP = tuple(spec.id for spec in specs(runs_tool_loop=True))
@@ -58,7 +61,7 @@ class TestActivityLifecycle:
                 reply_capture(second, deadline_s=BUDGET.deadline_s) as right,
                 cell.run_as_with_handle(
                     identity,
-                    prompt=PROMPT,
+                    prompt=ACTIVITY_PROMPT,
                     features=AdapterFeatures(emit=frozenset({Emit.TOOL_CALLS})),
                     tools=[work.tool],
                     link_factory=observed.link,

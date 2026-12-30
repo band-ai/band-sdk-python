@@ -10,8 +10,8 @@ import pytest
 from band.platform.event import (
     RoomDeletedEvent,
 )
-from tests.bridge.conftest import FakeForwarder
 from tests.bridge.kit import (
+    FakeForwarder,
     build_runner,
     make_room_added_event,
     make_room_removed_event,

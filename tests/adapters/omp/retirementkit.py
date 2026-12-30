@@ -9,7 +9,7 @@ from pathlib import Path
 
 from band.adapters.omp import OmpAdapter, OmpPermissionRequest
 from band.integrations.omp import OMP_FORM_APPROVE
-from band.integrations.omprpc import OmpRpcClient
+from band.integrations.omp.rpc import OmpRpcClient
 from tests.adapters.hold import Hold
 from tests.adapters.omp.custody import claimed_workspace_rooms
 from tests.adapters.omp.mailboxkit import (
@@ -27,7 +27,7 @@ from tests.adapters.omp.mailboxpeer import (
     model_reply,
 )
 from tests.adapters.omp.turns import run_turn
-from tests.integrations.omprpc.processes import owned_rpc_process
+from tests.integrations.omp.rpc.processes import owned_rpc_process
 
 
 class SettlingPermission:

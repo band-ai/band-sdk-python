@@ -10,7 +10,7 @@ from band.core.exceptions import CleanupIncompleteError
 from band.runtime.oneshot import (
     OneShotInvoker,
 )
-from tests.runtime.conftest import make_link_mock
+from tests.runtime.linkkit import make_link_mock
 from tests.runtime.oneshot.kit import HeldCall, make_adapter_mock, msg_body
 
 

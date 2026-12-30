@@ -10,9 +10,12 @@ through a refusal.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 
 import pytest
 from acp import RequestError
+from acp.schema import StopReason
 
 from band.converters.acp_client import ACPClientHistoryConverter
 from band.integrations.acp.client_adapter import (
@@ -20,14 +23,17 @@ from band.integrations.acp.client_adapter import (
     ACPTurnTimeoutError,
 )
 from band.integrations.acp.types import CANCELLED_STOP, REFUSAL_STOP
+from band.runtime.contacts.handler import HUB_ROOM_SYSTEM_PROMPT
+from tests.adapters.waiting import spin
 from tests.integrations.acp.acp_toolkit import (
     DEFAULT_ROOM,
     FakeACPAgent,
     TranscriptTools,
     acp_adapter,
 )
-from tests.integrations.acp.acp_toolkit.agent import END_TURN_STOP
+from tests.integrations.acp.acp_toolkit.agent import END_TURN_STOP, Gate
 from tests.integrations.acp.acp_toolkit.harness import (
+    AcpSession,
     SlowFailureReports,
     fake_agent_config,
 )
@@ -41,6 +47,7 @@ from tests.integrations.acp.clientbehavior.kit import (
     seeded,
 )
 from tests.integrations.acp.roomownership.kit import (
+    cursor,
     fails_prompt,
     holds_prompt,
     recover,
@@ -103,6 +110,96 @@ class TestSessionSeeding:
         assert agent.closed_sessions == []
         assert agent.prompts[1]["session_id"] == fresh
         assert seeded(agent.prompt_texts()[1])
+
+    @pytest.mark.parametrize("opened", [acp_adapter, cursor], ids=["acp", "cursor"])
+    async def test_a_failed_seeds_contact_text_reaches_the_new_session_once(
+        self, opened: Callable[[FakeACPAgent], AbstractAsyncContextManager[AcpSession]]
+    ) -> None:
+        agent = FakeACPAgent().will_say("ok")
+        fails_prompt(agent, 1, RequestError.internal_error())
+        async with opened(agent) as session:
+            with pytest.raises(RequestError):
+                await session.send(
+                    "first?", bootstrap=True, contacts_msg=HUB_ROOM_SYSTEM_PROMPT
+                )
+            await session.send(QUESTION, room_context=[marco_message()])
+            await session.send(QUESTION)
+
+        _, seeding, later = agent.prompt_texts()
+        assert seeding.count(HUB_ROOM_SYSTEM_PROMPT) == 1
+        assert HUB_ROOM_SYSTEM_PROMPT not in later
+
+    @pytest.mark.parametrize("stop_reason", [REFUSAL_STOP, CANCELLED_STOP])
+    async def test_an_unfinished_seeds_contact_text_reaches_the_new_session_once(
+        self, stop_reason: StopReason
+    ) -> None:
+        agent = FakeACPAgent().will_say("ok").stops_with(stop_reason)
+        async with acp_adapter(agent) as session:
+            await session.send(
+                "first?", bootstrap=True, contacts_msg=HUB_ROOM_SYSTEM_PROMPT
+            )
+            agent.stops_with(END_TURN_STOP)
+            await session.send(QUESTION, room_context=[marco_message()])
+            await session.send(QUESTION)
+
+        _, seeding, later = agent.prompt_texts()
+        assert seeding.count(HUB_ROOM_SYSTEM_PROMPT) == 1
+        assert HUB_ROOM_SYSTEM_PROMPT not in later
+
+    async def test_contact_text_stays_owed_while_the_history_is_unread(self) -> None:
+        """A session that answered without the history is replaced next turn."""
+        agent = FakeACPAgent().will_say("ok")
+        unread = TranscriptTools()
+        unread.fetch_room_context_error = ConnectionError("platform unreachable")
+        async with acp_adapter(agent) as session:
+            await session.send(
+                "first?", tools=unread, contacts_msg=HUB_ROOM_SYSTEM_PROMPT
+            )
+            await session.send(QUESTION, room_context=[marco_message()])
+            await session.send(QUESTION)
+
+        _, seeding, later = agent.prompt_texts()
+        assert seeding.count(HUB_ROOM_SYSTEM_PROMPT) == 1
+        assert HUB_ROOM_SYSTEM_PROMPT not in later
+
+    @pytest.mark.parametrize(
+        ("opened", "held_call"),
+        [(acp_adapter, "cancel_turn"), (cursor, "stop")],
+        ids=["acp", "cursor"],
+    )
+    async def test_a_turn_stopped_while_waiting_for_admission_leaves_its_contact_text(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        opened: Callable[[FakeACPAgent], AbstractAsyncContextManager[AcpSession]],
+        held_call: str,
+    ) -> None:
+        agent = FakeACPAgent().will_say("ok")
+        prompting = holds_prompt(agent, 1)
+        stopping = Gate()
+        async with opened(agent) as session:
+            first = asyncio.create_task(session.send("first?", bootstrap=True))
+            await prompting.received.wait()
+            runtime = session.runtime()
+            finish_stop = getattr(runtime, held_call)
+
+            async def hold_stop(*args: object, **kwargs: object) -> object:
+                await stopping.hold()
+                return await finish_stop(*args, **kwargs)
+
+            monkeypatch.setattr(runtime, held_call, hold_stop)
+            await stop(session, first)
+            await stopping.received.wait()
+            waiting = asyncio.create_task(
+                session.send("second?", contacts_msg=HUB_ROOM_SYSTEM_PROMPT)
+            )
+            await spin()
+            await stop(session, waiting)
+            stopping.release.set()
+            prompting.release.set()
+            await session.send(QUESTION, room_context=[marco_message()])
+
+        _, seeding = agent.prompt_texts()
+        assert seeding.count(HUB_ROOM_SYSTEM_PROMPT) == 1
 
     @pytest.mark.looptime
     async def test_a_timed_out_seed_leaves_the_next_turn_a_new_seeded_session(

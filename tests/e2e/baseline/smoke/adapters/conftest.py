@@ -12,7 +12,7 @@ from tests.e2e.baseline.toolkit.agnowork import AgnoWorkerWork
 from tests.example_agents.anthropic.peer import shared_api
 
 if TYPE_CHECKING:
-    from tests.integrations.omprpc.gate import ProcessGate
+    from tests.integrations.omp.rpc.gate import ProcessGate
 
 
 @pytest.fixture
@@ -26,7 +26,7 @@ async def agno_worker_work() -> AsyncIterator[AgnoWorkerWork]:
 
 @pytest.fixture
 async def native_process_gate() -> AsyncIterator[ProcessGate]:
-    from tests.integrations.omprpc.gate import process_gate_session  # noqa: PLC0415 -- psutil belongs to the backend extra
+    from tests.integrations.omp.rpc.gate import process_gate_session  # noqa: PLC0415 -- psutil belongs to the backend extra
 
     async with process_gate_session() as gate:
         yield gate

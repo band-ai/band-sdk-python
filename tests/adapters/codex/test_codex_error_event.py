@@ -8,15 +8,15 @@ from band.adapters.codex import CodexAdapterConfig
 from band.core.protocols import TurnResultAlreadyReported
 from band.integrations.codex.types import CodexSessionState
 from band.testing import events_of_type
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    event_notification,
+    make_codex_adapter,
+)
 from tests.adapters.codex.kit import (
     ROOM_ID,
     ToolSchemaFakeTools,
     make_platform_message,
-)
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    event_notification,
-    make_codex_adapter,
 )
 from tests.adapters.dispatch import deliver_message
 

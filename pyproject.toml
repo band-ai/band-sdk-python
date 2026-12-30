@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "band-sdk"
-version = "9.3.1"
+version = "9.3.2"
 description = "A Python SDK for Band API"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -35,6 +35,12 @@ dependencies = [
     "async-lru>=2.3.0",  # AgentTools._find_attachment's cross-turn cache (band.runtime.tools)
     "ruamel.yaml>=0.18",  # Comment-preserving round-trip write of band.yaml (band-kit provision)
 ]
+
+[project.urls]
+Homepage = "https://band.ai"
+Documentation = "https://docs.band.ai"
+Repository = "https://github.com/band-ai/band-sdk-python"
+Issues = "https://github.com/band-ai/band-sdk-python/issues"
 
 [project.optional-dependencies]
 logging = [
@@ -104,7 +110,7 @@ parlant = [
     "werkzeug>=3.1.6",
 ]
 crewai = [
-    "crewai==1.15.44",
+    "crewai==1.15.54",
     "openai>=2.0.0,<3",  # CrewAI requires the legacy OpenAI client
     "nest-asyncio>=1.6.0",  # Required for sync-to-async bridging in CrewAI tools
     "pillow>=12.1.1",
@@ -130,11 +136,8 @@ a2a_gateway_demo = [
     "click>=8.0.0",         # CLI for demo orchestrator
 ]
 acp = [
-    # ACP Python SDK. 0.x minors remove protocol methods (0.11.0 removed
-    # session/set_model). Left uncapped: tests/integrations/acp/
-    # test_server_routing.py dispatches every method through the SDK router,
-    # so a bump that removes a method or changes a handler signature fails CI.
-    "agent-client-protocol>=0.11.0",
+    # Use stable v1 schema models directly. test_server_routing.py checks SDK dispatch.
+    "agent-client-protocol>=1.1.0",
     # Floor pinned to crewai's own transitive pin (mcp~=1.28.1) -- see `desktop` above.
     "mcp>=1.28.1,<2",
     "starlette>=0.40.0",
@@ -242,15 +245,16 @@ dev = [
     # Include a2a_gateway_demo deps for testing
     "click>=8.0.0",
     # Include ACP deps for testing
-    "agent-client-protocol>=0.11.0",
+    "agent-client-protocol>=1.1.0",
     # Floor pinned to crewai's own transitive pin (mcp~=1.28.1) -- see `desktop` above.
     "mcp>=1.28.1,<2",
     # Include Slack deps for testing
     "slack-sdk>=3.27.0",
     # Include Gemini SDK for testing
     "google-genai>=1.75.0",
-    # Include google-adk for testing
-    "google-adk>=1.10.0,<3",
+    # ADK 2 caps OpenTelemetry. Without this floor a newer OpenTelemetry makes the
+    # resolver silently fall back to ADK 1.
+    "google-adk>=2.14.1,<3",
     # Google ADK currently requires this pre-release transitively.
     "opentelemetry-resourcedetector-gcp>=1.12.0a0,!=1.13.0",
     # Include Agno for testing
@@ -299,7 +303,7 @@ dev-crewai = [
     "band-testing-python==0.1.4",
     "httpx>=0.24.0",
     # CrewAI and its deps
-    "crewai==1.15.44",
+    "crewai==1.15.54",
     "openai>=2.0.0,<3",
     "nest-asyncio>=1.6.0",
     "pillow>=12.1.1",
@@ -438,7 +442,7 @@ markers = [
     "per_adapter(build): set by @per_adapter to steer per-cell construction (prompt/features/tools/peer); resolved by the cell/agent/peer fixtures",
     "assigned_lane(lane): set by @lane(Lane.X) to assign a cross-lane test to one explicit CI lane, overriding derived home-lane scheduling. See tests/e2e/baseline/lane_selection.py",
     "flaky(reruns, rerun_except): pytest-rerunfailures' marker, built only by tests/e2e/baseline/flaky.py; registered here because the scorecard manifest collects without that plugin",
-    "env_gated_skip: tags a skipif whose condition is a deployment flag permanently off in some environment, so tests/e2e/baseline/scorecard.py reports its skip as N/A rather than missing coverage",
+    "env_gated_skip(reason): built only by env_gated / env_gated_skip in tests/e2e/baseline/scorecard.py; tags a test its environment structurally cannot run (a deployment flag that is off, an account state), so tests/e2e/baseline/scorecard.py reports its skip as N/A rather than missing coverage",
 ]
 
 [tool.uv.workspace]

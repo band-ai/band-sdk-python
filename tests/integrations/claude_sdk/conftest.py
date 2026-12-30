@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import sys
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
@@ -14,16 +13,7 @@ from claude_agent_sdk import ClaudeAgentOptions
 from band.integrations.claude_sdk.session_manager import ClaudeSessionManager
 from band.workspaces import RoomWorkspaces
 from tests.adapters.claude_sdk.process import WorkspaceProcess, launch_children
-
-
-@dataclass
-class Launches:
-    """The real CLI children a manager started, each failing its startup."""
-
-    manager: ClaudeSessionManager
-    children: list[WorkspaceProcess] = field(default_factory=list)
-    # Whether each child launched from now on refuses every close.
-    refuse_close: bool = False
+from tests.integrations.claude_sdk.kit import Launches
 
 
 @pytest_asyncio.fixture(loop_scope="function")

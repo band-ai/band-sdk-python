@@ -25,12 +25,6 @@ class ACPStopReason(StrEnum):
     CANCELLED = "cancelled"
 
 
-class ACPServerUpdate(StrEnum):
-    """ACP session update kinds constructed directly by this server."""
-
-    AGENT_MESSAGE_CHUNK = "agent_message_chunk"
-
-
 PromptOutcome = ACPStopReason | AgentFailure
 
 # The stop reason with which an ACP agent declines a prompt (e.g. an exhausted

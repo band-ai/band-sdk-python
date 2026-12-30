@@ -5,13 +5,13 @@ from __future__ import annotations
 import pytest
 
 from band.platform.link import BandLink
+from tests.adapters.letta.lettakit import LettaStream, make_assistant_message
 from tests.adapters.letta.unconfirmed.kit import (
     MODES,
     StreamingMode,
     adapter_over_recording_server,
+    cancelled,
 )
-from tests.adapters.lettakit import LettaStream, make_assistant_message
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.helpers import (
     AGENT_ID,
     ROOM_ID,
@@ -21,6 +21,7 @@ from tests.runtime.helpers import (
     run_through,
     running_execution,
 )
+from tests.runtime.waiting import wait_for_condition
 
 
 @pytest.mark.looptime
@@ -52,6 +53,6 @@ class TestQueuedInput:
                 await wait_for_condition(lambda: len(peer.marked("failed")) == 3)
                 assert sorted(peer.marked("failed")) == ["A", "B", "C"]
 
-        assert client.journal == [mode.sent, mode.cancel]
+        assert client.journal == [mode.sent, cancelled(1)]
         assert peer.marked("processed") == []
         assert adapter.backend_turns.unavailable(ROOM_ID)

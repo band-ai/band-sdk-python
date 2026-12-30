@@ -17,10 +17,10 @@ from tests.adapters.opencode.helpers import (
     event_permission,
     make_platform_message,
 )
-from tests.conftest import make_message_event
 from tests.mcpbackends import backends_created_by
 from tests.runtime.helpers import IDLE, KEEP_ALIVE, ROOM_ID, LifecyclePlatform
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 
 class TestOpenCodeLifetime:

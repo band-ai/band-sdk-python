@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -11,24 +10,7 @@ import pytest
 from google.genai import types
 
 from band.adapters.gemini import GeminiAdapter
-from band.core.types import PlatformMessage
 from band.runtime.tools import ToolCallOutcome
-
-
-@pytest.fixture
-def sample_message() -> PlatformMessage:
-    """Create a sample platform message."""
-    return PlatformMessage(
-        id="msg-123",
-        room_id="room-123",
-        content="Hello, agent!",
-        sender_id="user-456",
-        sender_type="User",
-        sender_name="Alice",
-        message_type="text",
-        metadata={},
-        created_at=datetime.now(UTC),
-    )
 
 
 @pytest.fixture

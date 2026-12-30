@@ -10,7 +10,7 @@ from band.adapters.claude_sdk import ROOM_MEMORY_HEADER
 from band.core.exceptions import InputNotAccepted
 from tests.adapters.claude_sdk.fakecli import Hold
 from tests.adapters.claude_sdk.helpers import OpenRoom, said
-from tests.conftest import eager_tasks, requires_eager_tasks
+from tests.support.eagertasks import eager_tasks, requires_eager_tasks
 
 
 class TestOnMessage:

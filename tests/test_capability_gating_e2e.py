@@ -18,7 +18,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from band.adapters.claude_sdk import _CLAUDE_SDK_AVAILABLE as _HAS_CLAUDE_SDK
+from band.adapters.claude_sdk.adapter import _CLAUDE_SDK_AVAILABLE as _HAS_CLAUDE_SDK
 from band.core.types import AdapterFeatures, Capability
 
 try:

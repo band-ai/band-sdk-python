@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from functools import partial
+from pathlib import Path
 from typing import ClassVar, Literal, Self
 
 from band_sdk_core import is_authorized_sender
@@ -56,6 +57,7 @@ from band.integrations.acp.cursor import (
     PLAN_REQUESTED_TEMPLATE,
     ROOM_COMMAND,
     CursorCommandWord,
+    cancelled_request,
     canonicalize_cursor_tool_name,
     is_cursor_band_tool,
     room_command_words,
@@ -76,11 +78,19 @@ from band.runtime.decisions import (
     Timeout,
 )
 from band.runtime.tools.registry import BAND_MCP_SERVER_NAME
-from band.workspaces import WorkspaceResolver
+from band.workspaces import (
+    WorkspaceResolver,
+    default_workspace_root,
+    named_workspace_root,
+)
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_CURSOR_ACP_COMMAND: tuple[str, ...] = (CURSOR_CLI_BINARY, "acp")
+# Without it Cursor refuses a session in a folder nobody trusted. Cursor remembers
+# the trust, for that folder and everything below it. Unlike ``--force``, it
+# allows no commands.
+CURSOR_TRUST_WORKSPACE_FLAG = "--trust"
 CursorAuthMethod = Literal["cursor_login"]
 QuestionMode = Literal["manual", "auto_first", "auto_cancel"]
 PlanMode = Literal["manual", "auto_accept", "auto_decline"]
@@ -94,7 +104,9 @@ class CursorACPAdapterConfig(ACPClientAdapterConfig):
     Inherits every :class:`ACPClientAdapterConfig` setting.
 
     Attributes:
-        command: The ``agent acp`` launch command.
+        command: The ``agent acp`` launch command. Left unset, it gains
+            ``--trust`` in the room folders the adapter keeps under ``cwd`` or
+            ``./.band-workspaces``. A command you set runs exactly as given.
         auth_method: ACP ``authenticate`` method; off by default. Cursor reads
             ``api_key``, ``auth_token`` or a stored ``agent login`` without
             it, and never answers ``authenticate`` when no login is stored.
@@ -135,6 +147,14 @@ class CursorACPAdapterConfig(ACPClientAdapterConfig):
     turn_timeout_s: PositiveFloat = 900.0
     max_pending_decisions: PositiveInt = 10
     decision_authorized_senders: frozenset[str] | None = None
+
+    @property
+    def uses_default_command(self) -> bool:
+        """Whether neither the caller nor a subclass chose the command."""
+        return (
+            "command" not in self.model_fields_set
+            and self.command == DEFAULT_CURSOR_ACP_COMMAND
+        )
 
     @model_validator(mode="after")
     def _check_auth_and_decision_deadline(self) -> Self:
@@ -244,12 +264,20 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
             config: The Cursor command, auth and decision settings.
             additional_tools: Custom tools served next to the Band tools.
             workspace_for_room: Maps a room id to its absolute workspace;
-                exclusive with ``config.cwd``.
+                exclusive with ``config.cwd``. Cursor refuses these folders
+                until you trust them: run ``agent`` in each one, or set a
+                ``config.command`` that includes ``--trust``.
             resolve_session_config: Picks session config options.
             resolve_mcp_servers: Returns native MCP server descriptors once per
                 room session setup; see :class:`ACPClientAdapter`.
         """
         config = config or CursorACPAdapterConfig()
+        self._trusts_kept_folders = (
+            workspace_for_room is None and config.uses_default_command
+        )
+        self._cwd_root = (
+            None if config.cwd is None else named_workspace_root(config.cwd)
+        )
         # Each room's one accepted turn, from acceptance until it actually
         # ends; independent rooms prompt concurrently.
         self._turns: dict[str, CursorTurn] = {}
@@ -273,6 +301,30 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
             "CURSOR_AUTH_TOKEN": self.config.auth_token,
         }
         return {name: value for name, value in credentials.items() if value}
+
+    def _spawn_command(self, workspace: str | None) -> list[str]:
+        command = super()._spawn_command(workspace)
+        if workspace is None or not self._trusts_kept_folders:
+            return command
+        if self._keeps_folder(workspace):
+            return [*command, CURSOR_TRUST_WORKSPACE_FLAG]
+        logger.warning(
+            "Room %s: starting Cursor without %s, because its workspace is not "
+            "the folder this adapter keeps for it",
+            self._workspaces.owner(workspace),
+            CURSOR_TRUST_WORKSPACE_FLAG,
+        )
+        return command
+
+    def _keeps_folder(self, workspace: str) -> bool:
+        """Whether ``workspace`` is still the folder this adapter keeps for its
+        room. One linked elsewhere may hold someone's own Cursor configuration,
+        so trusting it is their call."""
+        room_id = self._workspaces.owner(workspace)
+        if room_id is None:
+            return False
+        root = self._cwd_root or default_workspace_root()
+        return Path(workspace).resolve() == root / room_id
 
     def _canonical_tool_name(self, name: str) -> str:
         return canonicalize_cursor_tool_name(name, self._own_tool_names)
@@ -325,45 +377,45 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
         # moment a decision opens, while the task keeps the room's reservation
         # and lease through the turn's actual end.
         room = self._room(room_id)
-        await self.backend_turns.require_admission(room_id, tools)
-        loop = asyncio.get_running_loop()
-        release: asyncio.Future[None] = loop.create_future()
-        turn = CursorTurn(
-            room=room,
-            tools=tools,
-            audience=distinct_sender_ids(messages),
-            release=release,
-        )
-        turn_task = turn.task = start_releasable_turn(
-            room.retained,
-            partial(
-                self._run_turn,
-                turn,
-                messages,
-                history,
-                participants_msg,
-                contacts_msg,
-                is_session_bootstrap=is_session_bootstrap,
-            ),
-            tools=tools,
-            room_id=room_id,
-        ).task
-        # Registered before it runs, so an interrupt during startup reaches it.
-        self._accept(turn)
-        turn_task.add_done_callback(partial(self._on_turn_task_done, turn=turn))
-        try:
-            done, _ = await asyncio.wait(
-                {release, turn_task}, return_when=asyncio.FIRST_COMPLETED
+        async with room.updates.owing(contacts_msg):
+            await self.backend_turns.require_admission(room_id, tools)
+            loop = asyncio.get_running_loop()
+            release: asyncio.Future[None] = loop.create_future()
+            turn = CursorTurn(
+                room=room,
+                tools=tools,
+                audience=distinct_sender_ids(messages),
+                release=release,
             )
-        except asyncio.CancelledError:
-            # Until it detaches, the turn belongs to this delivery and ends
-            # with it, as an inline OMP or Copilot turn does.
-            _cancel(turn)
-            await asyncio.wait({turn_task})
-            raise
-        if turn_task in done:
-            # No decision ever opened: completion or failure is this turn's.
-            await turn_task
+            turn_task = turn.task = start_releasable_turn(
+                room.retained,
+                partial(
+                    self._run_turn,
+                    turn,
+                    messages,
+                    history,
+                    participants_msg,
+                    is_session_bootstrap=is_session_bootstrap,
+                ),
+                tools=tools,
+                room_id=room_id,
+            ).task
+            # Registered before it runs, so an interrupt during startup reaches it.
+            self._accept(turn)
+            turn_task.add_done_callback(partial(self._on_turn_task_done, turn=turn))
+            try:
+                done, _ = await asyncio.wait(
+                    {release, turn_task}, return_when=asyncio.FIRST_COMPLETED
+                )
+            except asyncio.CancelledError:
+                # Until it detaches, the turn belongs to this delivery and ends
+                # with it, as an inline OMP or Copilot turn does.
+                _cancel(turn)
+                await asyncio.wait({turn_task})
+                raise
+            if turn_task in done:
+                # No decision ever opened: completion or failure is this turn's.
+                await turn_task
 
     async def try_handle_control(
         self, msg: PlatformMessage, tools: AgentToolsProtocol
@@ -405,7 +457,6 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
         messages: Sequence[PlatformMessage],
         history: ACPClientSessionState,
         participants_msg: str | None,
-        contacts_msg: str | None,
         *,
         is_session_bootstrap: bool,
     ) -> None:
@@ -425,7 +476,6 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
                             turn.tools,
                             history,
                             participants_msg,
-                            contacts_msg,
                             is_session_bootstrap=is_session_bootstrap,
                             retry_new_session_timeout=retry_new_session_timeout,
                         )
@@ -505,6 +555,16 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
         ):
             return None
         return turn
+
+    def _is_prompting(self, turn: CursorTurn) -> bool:
+        """Whether ``turn``'s prompt still runs. The turn stays open after it, to
+        flush the stream and post its records."""
+        prompt = self.backend_turns.active_handle(turn.room.room_id)
+        return (
+            prompt is not None
+            and prompt.session_id == turn.session_id
+            and self._prompt_is_live(prompt)
+        )
 
     def _extension_session(self, room: ACPRoom, generation: int) -> str | None:
         turn = self._turn_of(room, generation)
@@ -600,9 +660,23 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
         method: str,
         params: dict[str, object],
     ) -> dict[str, object]:
+        """Answer an extension request, as cancelled once its prompt ended."""
         turn = self._turn_of(room, generation)
-        if turn is None or turn.session_id is None:
-            return {"outcome": {"outcome": "cancelled"}}
+        if turn is None or not self._is_prompting(turn):
+            return cancelled_request()
+        result = await self._extension_result(turn, method, params)
+        if self._is_prompting(turn):
+            return result
+        logger.info(
+            "Room %s: dropped the answer to %s, which outlived its prompt",
+            room.room_id,
+            method,
+        )
+        return cancelled_request()
+
+    async def _extension_result(
+        self, turn: CursorTurn, method: str, params: dict[str, object]
+    ) -> dict[str, object]:
         match method:
             case value if value == CURSOR_ASK_QUESTION_METHOD:
                 return await self._resolve_question(turn, params)
@@ -620,7 +694,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
         # exchange rather than silently presenting the others as if it were
         # complete without it.
         if not questions or any(not question.options for question in questions):
-            return {"outcome": {"outcome": "cancelled"}}
+            return cancelled_request()
         choices = {
             question.id: tuple(option_id for option_id, _ in question.options)
             for question in questions
@@ -634,7 +708,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
                     }
                 )
             case "auto_cancel":
-                return {"outcome": {"outcome": "cancelled"}}
+                return cancelled_request()
             case "manual":
                 multi_select = frozenset(
                     question.id for question in questions if question.allow_multiple
@@ -650,11 +724,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
                         + self._question_summary(questions)
                     ),
                 )
-                return (
-                    result
-                    if isinstance(result, dict)
-                    else {"outcome": {"outcome": "cancelled"}}
-                )
+                return result if isinstance(result, dict) else cancelled_request()
 
     async def _resolve_plan(
         self, turn: CursorTurn, params: dict[str, object]
@@ -676,11 +746,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
                         token="{token}",
                     ),
                 )
-                return (
-                    result
-                    if isinstance(result, dict)
-                    else {"outcome": {"outcome": "cancelled"}}
-                )
+                return result if isinstance(result, dict) else cancelled_request()
 
     async def _wait_for_decision(
         self,
@@ -710,7 +776,7 @@ class CursorACPAdapter(ACPClientAdapter[CursorACPAdapterConfig]):
             mentions = await automatic_mentions(turn.tools, turn.audience)
             if turn.closed:
                 raise asyncio.CancelledError
-            if not mentions:
+            if not mentions or not self._is_prompting(turn):
                 if decisions.withdraw(entry):
                     return None
             elif entry in decisions.unclaimed():
@@ -932,6 +998,7 @@ def _cancel_decisions(
 
 
 __all__ = [
+    "CURSOR_TRUST_WORKSPACE_FLAG",
     "DEFAULT_CURSOR_ACP_COMMAND",
     "ApprovalMode",
     "CursorACPAdapter",

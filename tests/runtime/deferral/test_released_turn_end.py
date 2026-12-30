@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from band.platform.link import BandLink
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.deferral.kit import EndsWhileRefusingAdapter
 from tests.runtime.helpers import (
     AGENT_ID,
@@ -12,6 +11,7 @@ from tests.runtime.helpers import (
     rest_client_over,
     run_through,
 )
+from tests.runtime.waiting import wait_for_condition
 
 
 class TestReleasedTurnEnd:
