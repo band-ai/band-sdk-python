@@ -2,29 +2,24 @@
 # requires-python = ">=3.11"
 # dependencies = ["band-sdk[acp]", "python-dotenv"]
 # [tool.uv.sources]
-# band-sdk = { path = "../../.." }
+# band-sdk = { path = "../.." }
 # ///
 """Run an editor-facing Band ACP agent that invites one reviewer per session."""
 
 from __future__ import annotations
 
 import asyncio
-import sys
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
+from reviewpolicy import REVIEWER
 
 from band import Agent
 from band.adapters import ACPServer, BandACPServerAdapter
 from band.client.rest import AsyncRestClient, ParticipantRequest
 from band.config import load_agent_config
 from band.integrations.acp import run_acp_server
-
-# Desktop starts this script from the private credentials directory.
-EXAMPLE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(EXAMPLE))
-from reviewpolicy import REVIEWER
 
 ROOMS = Path("review-rooms.txt")
 
@@ -61,7 +56,7 @@ class ReviewAdapter(BandACPServerAdapter):
 
 
 async def main() -> None:
-    load_dotenv(EXAMPLE.parents[1] / ".env.test", override=True)
+    load_dotenv(Path(__file__).resolve().parents[2] / ".env.test", override=True)
     reviewer_id, _ = load_agent_config(REVIEWER)
     agent_id, api_key = load_agent_config("devin_acp")
     if agent_id == reviewer_id:

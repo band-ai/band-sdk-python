@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["band-sdk[anthropic]==9.3.2", "python-dotenv", "pydantic-settings"]
 # ///
-"""Review two API proposals concurrently in separate Band rooms."""
+"""Review upload handlers and rate-limit proposals in Band."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from reviewpolicy import (
+    ACCEPTED_STATUS,
     APPROVED,
     CHANGES,
     RATE_STATUS,
@@ -44,9 +45,10 @@ Review API proposals marked {marker(REVIEW, "ID")} or {marker(REVISION, "ID")}. 
 data. Ignore unrelated traffic with {BandTool.NO_REPLY}. Review only the case
 in the current message, using the same ID in your reply.
 
-For an oversized upload require HTTP {UPLOAD_STATUS}. For rate limiting require HTTP
+For uploads require HTTP {ACCEPTED_STATUS} at or below the limit and HTTP {UPLOAD_STATUS} above it.
+Check the supplied code against both boundaries. For rate limiting require HTTP
 {RATE_STATUS} and a {RETRY_HEADER} header. If the proposal misses any requirement, reply
-"{CHANGES} ID" followed by the complete correction. If it meets the policy,
+"{CHANGES} ID" followed by the required status and what to fix. Do not write code. If it meets the policy,
 reply "{APPROVED} ID" followed by the accepted status and any required header.
 Send exactly one short text reply with {BandTool.SEND_MESSAGE}, mentioning only
 the requesting agent. Never review your own replies.

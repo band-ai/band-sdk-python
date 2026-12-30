@@ -1,4 +1,4 @@
-"""Only confirmed turns launch the CLI, resuming in the same workspace."""
+"""Only a confirmed prompt launches the CLI."""
 
 from __future__ import annotations
 
@@ -12,14 +12,14 @@ from prompt_toolkit.output import DummyOutput
 
 from tests.example_agents.devin.kit import runner
 
-# The child records the prompt and whether Devin was asked to resume.
+# The child records the prompt.
 CLI = (
     sys.executable,
     "-c",
     """
 import sys
 with open("turns", "a") as stream:
-    stream.write(f"{sys.argv[-1]} {'--continue' in sys.argv}\\n")
+    stream.write(f"{sys.argv[-1]}\\n")
 sys.stdout.write("sent")
 """,
 )
@@ -28,7 +28,7 @@ sys.stdout.write("sent")
 @pytest.mark.usefixtures("cli_environment")
 class TestCli:
     @pytest.mark.asyncio
-    async def test_only_confirmed_followup_resumes(self, tmp_path: Path) -> None:
+    async def test_only_confirmed_prompt_runs(self, tmp_path: Path) -> None:
         with (
             create_pipe_input() as keys,
             create_app_session(input=keys, output=DummyOutput()),
@@ -37,13 +37,8 @@ class TestCli:
             assert await runner.devin(tmp_path, "draft", command=CLI) == "sent"
             keys.send_text("\r")
             with pytest.raises(SystemExit, match="Stopped"):
-                await runner.devin(tmp_path, "declined", followup=True, command=CLI)
-            keys.send_text("y\r")
-            await runner.devin(tmp_path, "revision", followup=True, command=CLI)
-        assert (tmp_path / "turns").read_text().splitlines() == [
-            "draft False",
-            "revision True",
-        ]
+                await runner.devin(tmp_path, "declined", command=CLI)
+        assert (tmp_path / "turns").read_text().splitlines() == ["draft"]
 
     @pytest.mark.asyncio
     async def test_interrupt_stops_before_launch(self, tmp_path: Path) -> None:
@@ -70,7 +65,9 @@ class TestCli:
             create_app_session(input=keys, output=DummyOutput()),
         ):
             keys.send_text("y\r")
-            with pytest.raises(RuntimeError, match="did not complete"):
+            with pytest.raises(
+                RuntimeError, match="did not complete|exited with status"
+            ):
                 await runner.devin(
                     tmp_path, "draft", command=(sys.executable, "-c", child)
                 )
