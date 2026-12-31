@@ -185,7 +185,6 @@ class SlackTeeingTools(AgentTools):
     async def _get_sender_id(self) -> str | None:
         if not self._resolve_sender_from_rest:
             return await super()._get_sender_id()
-        # Slack ingress can use an injected REST credential independent of platform.
         self._check_post_scope()
         response = await self.rest.agent_api_identity.get_agent_me(
             request_options=DEFAULT_REQUEST_OPTIONS,
@@ -518,6 +517,7 @@ class SlackAdapter(SimpleAdapter[Any]):
 
         # Band-side state.
         self._rest: AsyncRestClient | None = rest_client
+        self._rest_injected = rest_client is not None
         self._apps_by_slug: dict[str, SlackApp] = {a.slug: a for a in config.apps}
         self._thread_to_room: dict[str, str] = {}
         self._room_to_binding: dict[str, SlackRoomBinding] = {}
@@ -657,6 +657,12 @@ class SlackAdapter(SimpleAdapter[Any]):
     def rest(self) -> AsyncRestClient:
         """The adapter's REST client; raises before the agent starts."""
         return self.require_rest_client(self._rest)
+
+    @property
+    def _rest_agent_id(self) -> str | None:
+        """The agent ``rest`` acts as; ``None`` when it was injected, since its
+        credential can belong to another agent."""
+        return None if self._rest_injected else self.require_platform().agent_id
 
     async def wait_idle(self) -> None:
         """Wait for all background event handlers to complete."""
@@ -967,14 +973,17 @@ class SlackAdapter(SimpleAdapter[Any]):
             )
 
         slack_client = self._get_client(app)
-        real_tools = AgentTools(room_id=room_id, rest=self.rest, participants=[])
+        agent_id = self._rest_agent_id
+        real_tools = AgentTools(
+            room_id=room_id, rest=self.rest, participants=[], agent_id=agent_id
+        )
         tools = SlackTeeingTools(
             wrap=real_tools,
             slack=slack_client,
             binding=binding,
             write_tool_names=self.config.write_tool_names,
             show_tool_progress=self.config.show_tool_progress,
-            resolve_sender_from_rest=True,
+            resolve_sender_from_rest=agent_id is None,
         )
 
         if await self.try_handle_control(synthesized, tools):
