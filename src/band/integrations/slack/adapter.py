@@ -152,7 +152,6 @@ class SlackTeeingTools(AgentTools):
         binding: SlackRoomBinding,
         write_tool_names: frozenset[str] | set[str] | None = None,
         show_tool_progress: bool = True,
-        resolve_sender_from_rest: bool = False,
     ) -> None:
         super().__init__(
             room_id=wrap.room_id,
@@ -179,12 +178,12 @@ class SlackTeeingTools(AgentTools):
             else DEFAULT_WRITE_TOOL_NAMES
         )
         self._show_tool_progress = show_tool_progress
-        self._resolve_sender_from_rest = resolve_sender_from_rest
         self._plan = PlanState()
 
     async def _get_sender_id(self) -> str | None:
-        if not self._resolve_sender_from_rest:
+        if self.agent_id is not None:
             return await super()._get_sender_id()
+        # Only the credential can name the agent behind an injected REST client.
         self._check_post_scope()
         response = await self.rest.agent_api_identity.get_agent_me(
             request_options=DEFAULT_REQUEST_OPTIONS,
@@ -973,9 +972,11 @@ class SlackAdapter(SimpleAdapter[Any]):
             )
 
         slack_client = self._get_client(app)
-        agent_id = self._rest_agent_id
         real_tools = AgentTools(
-            room_id=room_id, rest=self.rest, participants=[], agent_id=agent_id
+            room_id=room_id,
+            rest=self.rest,
+            participants=[],
+            agent_id=self._rest_agent_id,
         )
         tools = SlackTeeingTools(
             wrap=real_tools,
@@ -983,7 +984,6 @@ class SlackAdapter(SimpleAdapter[Any]):
             binding=binding,
             write_tool_names=self.config.write_tool_names,
             show_tool_progress=self.config.show_tool_progress,
-            resolve_sender_from_rest=agent_id is None,
         )
 
         if await self.try_handle_control(synthesized, tools):
