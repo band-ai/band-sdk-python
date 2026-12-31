@@ -33,7 +33,7 @@ class TestModelRepeats:
         provider_ids: tuple[str, ...],
     ) -> None:
         work, peer = held_lookup
-        request = ActivityLookupInput(key=Operation.C, private_note=work.note)
+        request = work.request(Operation.C)
         peer.release.set()
         work[Operation.C].release.set()
         result = await work.execute(request)
@@ -76,7 +76,7 @@ class TestModelRepeats:
         provider_ids: tuple[str, ...],
     ) -> None:
         work, peer = held_lookup
-        request = ActivityLookupInput(key=Operation.C, private_note=work.note)
+        request = work.request(Operation.C)
         peer.release.set()
         work[Operation.C].release.set()
         await work.execute(request)
@@ -95,7 +95,7 @@ class TestModelRepeats:
         self, held_lookup: tuple[ActivityWork, HeldLookupPeer]
     ) -> None:
         work, peer = held_lookup
-        request = ActivityLookupInput(key=Operation.C, private_note=work.note)
+        request = work.request(Operation.C)
         peer.release.set()
         work[Operation.C].release.set()
         await work.execute(request)

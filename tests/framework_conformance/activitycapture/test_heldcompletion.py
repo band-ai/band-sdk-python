@@ -7,7 +7,6 @@ import asyncio
 import pytest
 
 from tests.e2e.baseline.toolkit.activitywork import (
-    ActivityLookupInput,
     ActivityWork,
     Operation,
 )
@@ -19,9 +18,7 @@ class TestHeldCompletion:
         self, held_lookup: tuple[ActivityWork, HeldLookupPeer]
     ) -> None:
         work, peer = held_lookup
-        call = asyncio.create_task(
-            work.execute(ActivityLookupInput(key=Operation.C, private_note=work.note))
-        )
+        call = asyncio.create_task(work.execute(work.request(Operation.C)))
         peer.release.set()
         await work.entered(Operation.C)
         work[Operation.C].release.set()
@@ -32,9 +29,7 @@ class TestHeldCompletion:
         self, held_lookup: tuple[ActivityWork, HeldLookupPeer]
     ) -> None:
         work, peer = held_lookup
-        call = asyncio.create_task(
-            work.execute(ActivityLookupInput(key=Operation.C, private_note=work.note))
-        )
+        call = asyncio.create_task(work.execute(work.request(Operation.C)))
         peer.release.set()
         await work.entered(Operation.C)
         call.cancel()

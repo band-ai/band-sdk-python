@@ -7,7 +7,6 @@ from pytest_httpx import HTTPXMock
 
 from band.core.defaultmodels import OPENAI_MODEL
 from tests.e2e.baseline.toolkit.activitywork import (
-    ActivityLookupInput,
     ActivityWork,
     Operation,
 )
@@ -26,7 +25,7 @@ class TestCrewAIRequests:
         self, held_lookup: tuple[ActivityWork, HeldLookupPeer], httpx_mock: HTTPXMock
     ) -> None:
         work, _ = held_lookup
-        request = ActivityLookupInput(key=Operation.A, private_note=work.note)
+        request = work.request(Operation.A)
         args = request.model_dump()
         name = work.tool.name
         model = crewai.LLM(
