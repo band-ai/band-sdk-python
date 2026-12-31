@@ -63,6 +63,7 @@ from band.runtime.startup import (
     dispose_framework,
 )
 from band.runtime.tools import AgentTools, ToolCallOutcome, TurnEffect
+from band.runtime.tools.agent import usable_identity
 from band.runtime.tools.schema import is_failed_tool_output
 
 if TYPE_CHECKING:
@@ -157,6 +158,7 @@ class SlackTeeingTools(AgentTools):
             rest=wrap.rest,
             participants=list(wrap.participants),
             hub_room_id=wrap._hub_room_id,
+            agent_id=wrap.agent_id,
         )
         # Carry ExecutionContext over so any tool methods that lean on
         # it (e.g. lookup_peers) keep working, and share the turn so the
@@ -177,6 +179,17 @@ class SlackTeeingTools(AgentTools):
         )
         self._show_tool_progress = show_tool_progress
         self._plan = PlanState()
+
+    async def _get_sender_id(self) -> str | None:
+        if self.agent_id is not None:
+            return await super()._get_sender_id()
+        # Only the credential can name the agent behind an injected REST client.
+        self._check_post_scope()
+        response = await self.rest.agent_api_identity.get_agent_me(
+            request_options=DEFAULT_REQUEST_OPTIONS,
+        )
+        self._check_post_scope()
+        return usable_identity(response.data.id if response.data else None)
 
     async def _show_result(
         self, task: PlanTask, state: TaskState, error_message: str | None = None
@@ -503,6 +516,7 @@ class SlackAdapter(SimpleAdapter[Any]):
 
         # Band-side state.
         self._rest: AsyncRestClient | None = rest_client
+        self._rest_injected = rest_client is not None
         self._apps_by_slug: dict[str, SlackApp] = {a.slug: a for a in config.apps}
         self._thread_to_room: dict[str, str] = {}
         self._room_to_binding: dict[str, SlackRoomBinding] = {}
@@ -642,6 +656,12 @@ class SlackAdapter(SimpleAdapter[Any]):
     def rest(self) -> AsyncRestClient:
         """The adapter's REST client; raises before the agent starts."""
         return self.require_rest_client(self._rest)
+
+    @property
+    def _rest_agent_id(self) -> str | None:
+        """The agent ``rest`` acts as; ``None`` when it was injected, since its
+        credential can belong to another agent."""
+        return None if self._rest_injected else self.require_platform().agent_id
 
     async def wait_idle(self) -> None:
         """Wait for all background event handlers to complete."""
@@ -952,7 +972,12 @@ class SlackAdapter(SimpleAdapter[Any]):
             )
 
         slack_client = self._get_client(app)
-        real_tools = AgentTools(room_id=room_id, rest=self.rest, participants=[])
+        real_tools = AgentTools(
+            room_id=room_id,
+            rest=self.rest,
+            participants=[],
+            agent_id=self._rest_agent_id,
+        )
         tools = SlackTeeingTools(
             wrap=real_tools,
             slack=slack_client,

@@ -8,6 +8,7 @@ import json
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -129,6 +130,19 @@ def _slack_app(slug: str = "dev") -> SlackApp:
     )
 
 
+class PlatformRestSlackAdapter(SlackAdapter):
+    """A bridge with no injected client, building ``platform_rest`` on start."""
+
+    def __init__(
+        self, config: SlackAdapterConfig, *, platform_rest: MagicMock, **kwargs: Any
+    ) -> None:
+        super().__init__(config, **kwargs)
+        self._platform_rest = platform_rest
+
+    def build_rest_client(self) -> Any:
+        return self._platform_rest
+
+
 def _make_adapter(
     *,
     inner: SimpleAdapter[Any] | None = None,
@@ -136,6 +150,7 @@ def _make_adapter(
     room_ids: list[str] | None = None,
     bridge_agent_id: str = "bridge-uuid",
     mirror_slack_context: bool = True,
+    inject_rest: bool = True,
     **features: Any,
 ) -> tuple[
     SlackAdapter,
@@ -182,10 +197,14 @@ def _make_adapter(
         web_mocks[app.slug] = client
 
     rest = _make_rest_mock(room_ids)
-    adapter = SlackAdapter(
+    build_adapter = (
+        partial(SlackAdapter, rest_client=rest)
+        if inject_rest
+        else partial(PlatformRestSlackAdapter, platform_rest=rest)
+    )
+    adapter = build_adapter(
         SlackAdapterConfig(apps=tuple(apps), mirror_slack_context=mirror_slack_context),
         inner=inner,
-        rest_client=rest,
         web_client_factory=lambda a: web_mocks[a.slug],
         **features,
     )
