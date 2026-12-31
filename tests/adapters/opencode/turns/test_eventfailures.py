@@ -1,15 +1,21 @@
+"""One failed event ends neither its turn nor the stream every room shares."""
+
 from __future__ import annotations
 
+from band.core.types import Emit
 from band.integrations.opencode.types import OpencodeSessionState
 from band.testing import reported_failures
 from tests.adapters.audiences import ROOM_MEMBERS
 from tests.adapters.dispatch import deliver_message
 from tests.adapters.opencode.helpers import (
+    THIS_PROMPT,
     FakeOpencodeClient,
+    StoppedReportTools,
     TaskEventFailingTools,
     event_message_updated,
     event_session_idle,
     event_text_part,
+    event_tool_part,
     make_platform_message,
     run_single_turn,
     tools_protocol,
@@ -82,3 +88,31 @@ class TestEventFailures:
             "failed while processing" in f["message"].lower()
             for f in reported_failures(tools)
         )
+
+    async def test_a_stopped_turns_refused_report_leaves_the_stream_open(
+        self, make_adapter, tools
+    ) -> None:
+        """The platform refuses the first report because its room was stopped;
+        the reply after it still arrives on the same stream."""
+        client = FakeOpencodeClient(
+            prompt_event_sequences=[
+                [
+                    event_message_updated("sess-1", "msg-1", parent_id=THIS_PROMPT),
+                    event_tool_part(
+                        "sess-1",
+                        "msg-1",
+                        tool="bash",
+                        call_id="call-1",
+                        status="running",
+                        input_data={"command": "ls"},
+                    ),
+                    event_text_part("sess-1", "msg-1", "still streaming"),
+                    event_session_idle("sess-1"),
+                ]
+            ]
+        )
+        stopped = StoppedReportTools(participants=ROOM_MEMBERS)
+
+        await run_single_turn(make_adapter(client, emit=Emit.TOOL_CALLS), stopped)
+
+        assert stopped.chat == ["still streaming"]

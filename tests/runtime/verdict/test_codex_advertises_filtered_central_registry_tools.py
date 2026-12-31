@@ -7,7 +7,7 @@ import pytest
 
 from band.runtime.tools import BandTool
 from band.runtime.tools.agent import AgentTools
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     make_codex_adapter,
 )

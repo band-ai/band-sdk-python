@@ -6,14 +6,14 @@ import argparse
 import sys
 from pathlib import Path
 
-from band.integrations.ompwire import OmpPromptStatus
+from band.integrations.omp.wire import OmpPromptStatus
 from tests.framework_conformance.outcomeprobes import REPLY
 from tests.framework_conformance.resumeprobes.probe import SeedOutcome
 from tests.framework_conformance.turnprobes import TurnScript
 from tests.framework_conformance.turnprobes.omppeer import TurnPeer
-from tests.integrations.ompframes import Frame
-from tests.integrations.omppeer import announce_ready
-from tests.integrations.ompscenarios import PeerScenario
+from tests.integrations.omp.frames import Frame
+from tests.integrations.omp.peer import announce_ready
+from tests.integrations.omp.scenarios import PeerScenario
 
 
 class SeedPeer(TurnPeer):

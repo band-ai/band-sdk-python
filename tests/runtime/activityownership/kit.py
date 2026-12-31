@@ -13,13 +13,13 @@ from band.core.turn_lifecycle import TurnTask, bind_turn_task
 from band.platform.activity import API_VERSION_HEADER
 from band.platform.event import MessageEvent, PlatformEvent
 from band.runtime.activity import permission_wait
-from band.runtime.execution import ExecutionContext
-from band.runtime.sessionconfig import SessionConfig
-from band.runtime.toolactivity import (
+from band.runtime.activity.toolactivity import (
     end_activity,
     start_memory_activity,
     start_tool_activity,
 )
+from band.runtime.execution import ExecutionContext
+from band.runtime.sessionconfig import SessionConfig
 from band.runtime.tools.agent import AgentTools
 from tests.activitysupport import SUPPORTED_VERSION
 from tests.runtime.helpers import PostingPlatform, is_message_post

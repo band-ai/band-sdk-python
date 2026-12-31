@@ -11,13 +11,13 @@ import pytest
 from band.client.streaming import ParticipantRemovedPayload
 from band.platform.event import ParticipantRemovedEvent
 from band.runtime.execution import ExecutionContext
-from tests.conftest import make_message_event
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.helpers import (
     ROOM_ID,
     rest_client_over,
 )
 from tests.runtime.resync.kit import ReconciledRoom
+from tests.runtime.waiting import wait_for_condition
+from tests.support.events import make_message_event
 
 
 @pytest.mark.looptime(end=1000)
@@ -206,7 +206,8 @@ class TestReconciliationCadence:
     ) -> None:
         ctx, peer, _ = reconciled_room
         monkeypatch.setattr(
-            "band.runtime.resync.first_wake_offset", lambda interval: interval / 2
+            "band.runtime.execution.resync.first_wake_offset",
+            lambda interval: interval / 2,
         )
         await ctx.start()
         await wait_for_condition(lambda: ctx.scheduler.sync_complete)

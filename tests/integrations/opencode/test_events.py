@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from band.core.types import TurnUsage
 from band.integrations.opencode import (
     UNKNOWN_OPENCODE_ERROR,
@@ -14,6 +16,7 @@ from band.integrations.opencode import (
     QuestionAskedEvent,
     SessionErrorEvent,
     SessionIdleEvent,
+    SessionStatusEvent,
     UnknownOpencodeEvent,
     describe_error,
     parse_opencode_event,
@@ -176,6 +179,26 @@ class TestKnownEventParsing:
         assert describe_error(error_event.properties.error) == "APIError: boom"
         assert isinstance(idle_event, SessionIdleEvent)
         assert idle_event.session_id == "sess-6"
+
+    @pytest.mark.parametrize(
+        ("status", "busy"),
+        [
+            ({"type": "busy"}, True),
+            ({"type": "idle"}, False),
+            ({"type": "retry", "attempt": 1, "message": "overloaded"}, False),
+            ("nope", False),
+        ],
+    )
+    def test_session_status(self, status: object, busy: bool) -> None:
+        event = parse_opencode_event(
+            {
+                "type": "session.status",
+                "properties": {"sessionID": "sess-7", "status": status},
+            }
+        )
+
+        assert isinstance(event, SessionStatusEvent)
+        assert (event.session_id, event.busy) == ("sess-7", busy)
 
 
 class TestDegradation:

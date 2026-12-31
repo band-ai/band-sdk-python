@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable
 import pytest
 
 from band.core.retention import Residency
-from band.integrations.acp.client_adapter import ACPTurn
+from band.integrations.acp.client_types import ACPTurn
 from tests.adapters.waiting import spin
 from tests.integrations.acp.acp_toolkit import (
     DEFAULT_ROOM,

@@ -12,15 +12,15 @@ from band.integrations.codex.types import (
     CodexSessionState,
 )
 from band.testing import reported_failures
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    make_codex_adapter,
+)
 from tests.adapters.codex.kit import (
     ROOM_ID,
     ToolSchemaFakeTools,
     make_platform_message,
     start_room_process,
-)
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    make_codex_adapter,
 )
 from tests.adapters.dispatch import deliver_message
 

@@ -8,10 +8,9 @@ from typing import Any
 import httpx
 import pytest
 
-from band.runtime.cycle import TurnScope
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.tools.agent import AgentTools
-from tests.conftest import make_message_event
 from tests.runtime.executioninterrupt.kit import (
     auxiliary_context,
 )
@@ -21,6 +20,7 @@ from tests.runtime.helpers import (
     rest_client_over,
 )
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 
 class TestAuxiliaryClaimControl:

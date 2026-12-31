@@ -6,11 +6,11 @@ import pytest
 
 from band.client.streaming import DeliveryStatus
 from band.platform.event import ParticipantAddedEvent, PlatformEvent, ReconnectedEvent
-from tests.conftest import make_participant_added_event
 from tests.runtime.batching.kit import Turns
-from tests.runtime.conftest import Waiting
 from tests.runtime.delivery.kit import RestPeer, room_over, started_session
 from tests.runtime.helpers import ROOM_ID, synthetic_message
+from tests.runtime.waiting import Waiting
+from tests.support.events import make_participant_added_event
 
 LOCAL = "local"
 

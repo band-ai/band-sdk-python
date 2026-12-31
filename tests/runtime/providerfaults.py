@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from band.integrations.codex import RpcEvent
-from tests.adapters.codexturns import FakeCodexClient
+from tests.adapters.codex.codexturns import FakeCodexClient
 
 
 class RpcErrorClient(FakeCodexClient):

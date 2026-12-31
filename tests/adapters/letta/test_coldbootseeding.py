@@ -11,7 +11,7 @@ from band.converters.letta import LettaSessionState
 from band.core.protocols import TurnResultAlreadyReported
 from band.testing import FakeAgentTools
 from tests.adapters.audiences import ROOM_MEMBERS
-from tests.adapters.lettakit import (
+from tests.adapters.letta.lettakit import (
     make_assistant_message,
     make_letta_response,
     make_mock_agent,

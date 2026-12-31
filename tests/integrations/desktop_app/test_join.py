@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from band.integrations.desktop_app.tools import RoomTool
-from tests.integrations.desktop_app.conftest import message
+from tests.integrations.desktop_app.kit import message
 
 
 class TestFindingTheRoom:

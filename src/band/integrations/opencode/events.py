@@ -151,6 +151,7 @@ class OpencodeErrorInfo(OpencodeModel):
         return f"{name}: OpenCode reported an error."
 
 
+CONTEXT_OVERFLOW_ERROR = "ContextOverflowError"
 UNKNOWN_OPENCODE_ERROR = "OpenCode reported an unknown error."
 
 
@@ -159,6 +160,13 @@ def describe_error(error: OpencodeErrorInfo | None) -> str:
     if error is None:
         return UNKNOWN_OPENCODE_ERROR
     return error.describe()
+
+
+class OpencodeRole(StrEnum):
+    """Who wrote an OpenCode message."""
+
+    USER = "user"
+    ASSISTANT = "assistant"
 
 
 class OpencodeMessageInfo(OpencodeModel):
@@ -175,13 +183,17 @@ class OpencodeMessageInfo(OpencodeModel):
 
     _lenient_nested = field_validator("tokens", "error", mode="wrap")(_lenient)
 
+    @property
+    def compacts(self) -> bool:
+        """Whether this is OpenCode's own summary of the session, not an answer."""
+        return self.summary or self.agent == "compaction"
+
     def answers(self, prompt_id: str) -> bool:
         return (
-            self.role == "assistant"
+            self.role == OpencodeRole.ASSISTANT
             and bool(self.id)
             and self.parent_id == prompt_id
-            and not self.summary
-            and self.agent != "compaction"
+            and not self.compacts
         )
 
 
@@ -389,6 +401,16 @@ class SessionErrorEvent(OpencodeModel):
     def session_id(self) -> str | None:
         return self.properties.session_id
 
+    @property
+    def ends_prompt(self) -> bool:
+        """Whether the prompt is over.
+
+        On an overflow OpenCode compacts the session and carries on with the
+        same prompt; with automatic compaction off, an idle follows instead.
+        """
+        error = self.properties.error
+        return error is None or error.name != CONTEXT_OVERFLOW_ERROR
+
 
 class SessionIdleProps(OpencodeModel):
     session_id: str | None = Field(default=None, alias="sessionID")
@@ -403,6 +425,45 @@ class SessionIdleEvent(OpencodeModel):
     @property
     def session_id(self) -> str | None:
         return self.properties.session_id
+
+    @property
+    def ends_prompt(self) -> bool:
+        return True
+
+
+class OpencodeSessionStatus(StrEnum):
+    """Session states the integration acts on."""
+
+    BUSY = "busy"
+    IDLE = "idle"
+
+
+class SessionStatusInfo(OpencodeModel):
+    type: str = ""
+
+    _coerce_type = field_validator("type", mode="before")(_coerce_str)
+
+
+class SessionStatusProps(OpencodeModel):
+    session_id: str | None = Field(default=None, alias="sessionID")
+    status: SessionStatusInfo | None = None
+
+    _coerce_session_id = field_validator("session_id", mode="before")(_coerce_str)
+    _lenient_status = field_validator("status", mode="wrap")(_lenient)
+
+
+class SessionStatusEvent(OpencodeModel):
+    type: Literal["session.status"]
+    properties: SessionStatusProps = Field(default_factory=SessionStatusProps)
+
+    @property
+    def session_id(self) -> str | None:
+        return self.properties.session_id
+
+    @property
+    def busy(self) -> bool:
+        status = self.properties.status
+        return status is not None and status.type == OpencodeSessionStatus.BUSY
 
 
 class UnknownOpencodeEvent(OpencodeModel):
@@ -424,7 +485,8 @@ KnownOpencodeEvent = Annotated[
     | PermissionAskedEvent
     | QuestionAskedEvent
     | SessionErrorEvent
-    | SessionIdleEvent,
+    | SessionIdleEvent
+    | SessionStatusEvent,
     Field(discriminator="type"),
 ]
 

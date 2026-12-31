@@ -14,8 +14,8 @@ from band.platform.event import (
     RoomDeletedEvent,
     RoomRemovedEvent,
 )
-from tests.bridge.conftest import FakeForwarder
 from tests.bridge.kit import (
+    FakeForwarder,
     GatedForwarder,
     Mark,
     build_runner,

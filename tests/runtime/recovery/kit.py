@@ -31,7 +31,6 @@ from band.runtime.execution import ExecutionContext
 from band.runtime.messages import PlatformMessage
 from band.runtime.runtime import AgentRuntime
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import make_message_event
 from tests.platform.settlement.kit import (
     MISSING_ATTEMPT,
     ROOM_ID,
@@ -40,8 +39,9 @@ from tests.platform.settlement.kit import (
     accepted,
     link_over,
 )
-from tests.runtime.conftest import Waiting
 from tests.runtime.helpers import AGENT_ID, EPOCH, SENDER_ID, agent_hooks
+from tests.runtime.waiting import Waiting
+from tests.support.events import make_message_event
 
 # Requests the generated client spends on one logical write that keeps answering 5xx.
 HTTP_ATTEMPTS = NO_RETRY_REQUEST_OPTIONS["max_retries"] + 1

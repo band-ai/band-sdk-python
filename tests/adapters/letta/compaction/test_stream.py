@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+from functools import partial
 from typing import Any
 
 import pytest
 
 from band.adapters.letta import LettaAdapter, LettaRun
 from band.core.types import TurnUsage
+from band.integrations.letta.runresponse import RunResponse
 from band.testing import FakeAgentTools
 from band.testing.activity import SHOWN_MEMORY, SHOWN_REASONING, ActivityRecorder
 from tests.adapters.letta.compaction.peer import RESULT, CompactionStream
@@ -35,15 +37,20 @@ class TestStreamCompaction:
         recorder = ActivityRecorder()
         recorder.observing(tools)
         messages = [{"role": "user", "content": "perform work"}]
+        run = LettaRun(
+            client,
+            "agent",
+            conversation,
+            "room",
+            tools,
+            RunResponse(
+                partial(adapter._open_stream, client, "agent", conversation, messages)
+            ),
+        )
+        run.response.start()
         try:
             async with asyncio.TaskGroup() as group:
-                running = group.create_task(
-                    adapter._call_provider(
-                        LettaRun(client, "agent", conversation, "room"),
-                        messages,
-                        tools,
-                    )
-                )
+                running = group.create_task(adapter._call_provider(run))
                 await peer.paused.wait()
                 assert recorder.events == [SHOWN_MEMORY]
                 assert not running.done()

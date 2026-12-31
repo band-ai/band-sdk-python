@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from band.adapters.omp import OmpAdapter
 from band.converters.omp import OmpSessionState
 from band.core.protocols import AgentToolsProtocol
-from band.integrations.omprpc import OmpRpcClient
-from band.integrations.ompwire import (
+from band.integrations.omp.rpc import OmpRpcClient
+from band.integrations.omp.wire import (
     OmpEvent,
     OmpHostToolCall,
     OmpToolResult,
@@ -19,7 +19,7 @@ from band.integrations.ompwire import (
 )
 from band.testing import FakeAgentTools
 from tests.adapters.omp.turnpeer import TurnControl
-from tests.integrations.acp.conftest import make_platform_message
+from tests.integrations.acp.serverkit import make_platform_message
 
 
 class NativeCallbacks:
@@ -65,13 +65,14 @@ async def run_turn(
     bootstrap: bool = True,
     history: OmpSessionState | None = None,
     room_id: str = "room-123",
+    contacts_msg: str | None = None,
 ) -> None:
     await adapter.run_judged_turn(
         msg=make_platform_message("Finish the background work", room_id=room_id),
         tools=tools,
         history=history or OmpSessionState(),
         participants_msg=None,
-        contacts_msg=None,
+        contacts_msg=contacts_msg,
         is_session_bootstrap=bootstrap,
         room_id=room_id,
     )

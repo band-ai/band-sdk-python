@@ -82,6 +82,9 @@ smoke/activity/test_reasoning_only_activity.py::TestReasoningOnlyActivity:
 smoke/adapters/antigravity/test_cancellation.py::TestAntigravityCancellation:
   test_cancelled_native_tool_settles_before_resource_closes:
     pass: [antigravity_acp]
+smoke/adapters/antigravity/test_native_permissions.py::TestAntigravityNativePermissions:
+  test_a_declined_shell_command_never_runs_and_the_turn_still_replies:
+    pass: [antigravity_acp]
 smoke/adapters/antigravity/test_native_sessions.py::TestAntigravityNativeSessions:
   test_native_sessions_resume_per_agent_and_room:
     pass: [antigravity_acp]
@@ -161,6 +164,9 @@ smoke/adapters/test_letta.py:
     pass: [letta]
 smoke/adapters/test_letta_isolation.py::TestLettaIdentityIsolation:
   test_two_identities_keep_separate_orgs_tools_and_agents:
+    pass: [letta]
+smoke/adapters/test_letta_stop.py::TestLettaStop:
+  test_a_followup_is_answered_without_the_stopped_result:
     pass: [letta]
 smoke/adapters/test_nooa.py::TestNooaValidationAliases:
   test_aliased_payload_round_trips: nooa
@@ -328,13 +334,17 @@ smoke/inspection/test_memory.py:
   test_memory_excluded_from_general_tool_view: core
   test_memory_lifecycle_archive: core
   test_memory_lifecycle_supersede: core
-  test_memory_organization_scope_rejected_on_list: all
-  test_memory_organization_scope_rejected_on_store: all
   test_memory_recall: core
   test_memory_store_layer_filtering: core
   test_memory_stored: core
   test_memory_subject_scope: core
   test_memory_subject_scope_inferred: core
+smoke/inspection/test_memory_organization_scope.py::TestMemoryOrganizationScope:
+  test_organization_read_is_rejected_without_an_organization:
+    na:
+    - reason: the baseline's owner belongs to an organization
+      adapters: [suite]
+  test_organization_read_is_served_without_the_agents_private_row: all
 smoke/inspection/test_next_actionable_semantics.py:
   test_activity_acknowledgement_recovers_without_stop_push: core
   test_known_stop_recovers_without_play_push: core
@@ -527,6 +537,14 @@ smoke/matrix/test_room_isolation.py:
 smoke/matrix/test_room_workspaces.py:
   test_room_files_survive_restart_without_cross_leak:
     pass: [claude_sdk, codex, copilot_acp, cursor_acp, omp, omp_acp]
+smoke/matrix/test_stop_followup.py::TestStopFollowup:
+  test_a_resumed_room_answers_without_the_stopped_result:
+    pass: [antigravity_acp, copilot_acp, copilot_sdk, cursor_acp, nooa, omp_acp, opencode]
+    na:
+    - reason: stop and resume runs live on a sample of the session-keeping adapters
+      adapters: [agno, anthropic, claude_sdk, codex, crewai, crewai_flow, gemini, google_adk, langgraph, omp, pydantic_ai, strands]
+    - reason: takes no custom tool to hold; its own smoke covers the stop
+      adapters: [letta]
 smoke/matrix/test_strands_rehydration.py::TestStrandsPeerRehydration:
   test_receives_peer_note_in_bootstrap_history:
     pass: [strands]

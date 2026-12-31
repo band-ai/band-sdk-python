@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from tests.framework_conformance.invocationkit import turn_input
-from tests.runtime.conftest import platform_msg
+from tests.runtime.linkkit import platform_msg
 
 
 class TestAgentInput:

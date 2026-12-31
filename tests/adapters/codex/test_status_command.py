@@ -11,19 +11,19 @@ from band.integrations.codex.types import (
     CodexRequestMethod,
 )
 from band.runtime.tools import BandTool
+from tests.adapters.codex.codexturns import (
+    LISTED_MODEL,
+    FakeCodexClient,
+    make_codex_adapter,
+    tool_call_request,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     ROOM_ID,
     CodexRoom,
     ToolSchemaFakeTools,
     residency_of,
     send_bootstrap,
-)
-from tests.adapters.codexturns import (
-    LISTED_MODEL,
-    FakeCodexClient,
-    make_codex_adapter,
-    tool_call_request,
-    turn_completed,
 )
 
 

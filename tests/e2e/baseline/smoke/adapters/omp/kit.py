@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from band.integrations.omp import OMP_FORM_APPROVE, OMP_FORM_DENY
+from band.integrations.omp import is_omp_approval_choice
 from tests.e2e.baseline.settings import BaselineSettings
 from tests.e2e.baseline.timeouts import slow_turn_budget
 from tests.e2e.baseline.toolkit.builders import omp_acp_env, omp_agent_home_dir
@@ -43,7 +43,7 @@ def assert_permission_requests(
     assert all(
         request.room_id == room_id
         and request.session_id
-        and request.options == (OMP_FORM_APPROVE, OMP_FORM_DENY)
+        and is_omp_approval_choice(request.options)
         for request in requests
     )
 

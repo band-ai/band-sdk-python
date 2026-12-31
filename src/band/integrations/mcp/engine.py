@@ -25,11 +25,13 @@ module's FastMCP-translation internals, not every caller.
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import logging
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal, Protocol
+from typing import Annotated, Any, Literal, Protocol, cast
 
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.tools import Tool
@@ -42,14 +44,15 @@ from pydantic.json_schema import SkipJsonSchema
 from band.core.exceptions import BandToolError, MessagePostError, MessagePostKind
 from band.core.protocols import AgentToolsProtocol
 from band.core.tool_filter import sanitize_tool_schema
+from band.core.turn_lifecycle import caller_is_cancelled
 from band.core.types import Capability, EventMessageType, MessageType
 from band.integrations.mcp.request import request_context
+from band.runtime.activity.toolactivity import tool_activity
 from band.runtime.custom_tools import (
     CustomToolDef,
     get_custom_tool_name,
     run_custom_tool,
 )
-from band.runtime.toolactivity import tool_activity
 from band.runtime.tools import (
     CHAT_ID_FIELD_NAME,
     CHAT_ID_MAX_LENGTH,
@@ -72,6 +75,9 @@ MCPToolExecutor = Callable[[dict[str, Any]], Awaitable[Any]]
 
 # Server-path vocabulary for the room (not the model-facing chat_id field).
 ROOM_PATH_PARAM = "room_id"
+
+# What the model reads when no turn owns its call, or its owner was retired.
+NO_ACTIVE_OWNER = "No tools available: the turn that owns this call is not active"
 
 
 def _room_id_from_context(ctx: Context) -> str:
@@ -141,6 +147,39 @@ class CustomToolSpec:
     handler: Callable[..., Any]
 
 
+RoomToolResolver = Callable[[str], AgentToolsProtocol | None]
+
+# Entered around each platform tool call with its room, once an owner is found.
+RoomCallScope = Callable[[str], AbstractContextManager[None]]
+
+
+def unscoped_call(_room_id: str) -> AbstractContextManager[None]:
+    """The call scope of an adapter that tracks no calls."""
+    return nullcontext()
+
+
+def require_room_tools(
+    get_tools: RoomToolResolver, chat_id: str | None, *, tool_name: str
+) -> AgentToolsProtocol:
+    """The tools that own a room-bound call, resolved once per request.
+
+    Refuses a call without an owner before any handler runs. The error names
+    no room, since a caller's key can be an opaque route.
+    """
+    if chat_id is None:
+        raise ValueError(f"{tool_name}: missing chat_id for room-bound tool")
+    tools = get_tools(chat_id)
+    if tools is None:
+        raise _no_active_owner(ValueError, tool_name)
+    return tools
+
+
+def _no_active_owner(error: type[Exception], tool_name: str) -> Exception:
+    """The refusal of a call no turn owns, logged without the caller's key."""
+    logger.info("Refused %s: no active turn owns the call", tool_name)
+    return error(f"{tool_name}: {NO_ACTIVE_OWNER}")
+
+
 class ToolsResolver(Protocol):
     """The one seam between a normalized registration and live tool state.
 
@@ -168,8 +207,11 @@ class EmbeddedResolver:
     nothing here worth re-caching (divergence-matrix row 11).
     """
 
-    def __init__(self, get_tools: Callable[[str], Any]) -> None:
+    def __init__(
+        self, get_tools: RoomToolResolver, call_scope: RoomCallScope = unscoped_call
+    ) -> None:
         self._get_tools = get_tools
+        self._call_scope = call_scope
 
     async def invoke(
         self,
@@ -177,16 +219,9 @@ class EmbeddedResolver:
         chat_id: str | None,
         arguments: dict[str, Any],
     ) -> Any:
-        # Embedded's uniform wrap (row 2) always yields a room: a required
-        # chat_id on a multi-room endpoint, or the endpoint path on a
-        # room-bound one (``room_from_connection``). This is a defensive
-        # narrowing for the type checker and a clear error, not a real path.
-        if chat_id is None:
-            raise ValueError(f"{definition.name}: missing chat_id for room-bound tool")
-        tools = self._get_tools(chat_id)
-        if tools is None:
-            raise ValueError(f"No tools available for room {chat_id}")
-        return await dispatch_tool(tools, definition, arguments)
+        tools = require_room_tools(self._get_tools, chat_id, tool_name=definition.name)
+        with self._call_scope(cast("str", chat_id)):
+            return await dispatch_tool(tools, definition, arguments)
 
 
 def resolve_tool_method(tools: Any, definition: ToolDefinition) -> Callable[..., Any]:
@@ -500,6 +535,12 @@ def _make_dispatch_function(
                 return await registration.execute(kwargs)
         except (ValueError, BandToolError):
             raise
+        except asyncio.CancelledError as error:
+            if caller_is_cancelled():
+                raise
+            # Tools whose turn was retired raise this in a request nobody
+            # cancelled; passed on, it would leave the client without an answer.
+            raise _no_active_owner(BandToolError, registration.name) from error
         except Exception:
             # FastMCP's Tool.run turns this into ToolError(str) with no log.
             logger.exception("%s failed", registration.name)
@@ -573,18 +614,6 @@ def build_tool_registration(
     )
 
 
-RoomToolResolver = Callable[[str], AgentToolsProtocol | None]
-
-
-def room_tools(
-    get_tools: RoomToolResolver | None, chat_id: str | None
-) -> AgentToolsProtocol | None:
-    """The tools of the room ``chat_id`` names, if the tool is room-bound."""
-    if get_tools is None or chat_id is None:
-        return None
-    return get_tools(chat_id)
-
-
 def build_custom_tool_registration(
     spec: CustomToolSpec | CustomToolDef,
     *,
@@ -615,9 +644,12 @@ def build_custom_tool_registration(
     async def execute(arguments: dict[str, Any]) -> Any:
         kwargs = dict(arguments)
         chat_id = kwargs.pop(CHAT_ID_FIELD_NAME, None)
-        outcome = await run_custom_tool(
-            tool_def, kwargs, tools=room_tools(get_tools, chat_id)
+        tools = (
+            None
+            if get_tools is None
+            else require_room_tools(get_tools, chat_id, tool_name=tool_name)
         )
+        outcome = await run_custom_tool(tool_def, kwargs, tools=tools)
         if not outcome.ok:
             raise BandToolError(
                 outcome.error_message or tool_result_text(outcome.value)
@@ -696,6 +728,7 @@ def build_resolved_band_mcp_tool_registrations(
     additional_tools: list[CustomToolDef] | None = None,
     tool_definitions: Sequence[ToolDefinition] | None = None,
     room_from_connection: bool = False,
+    call_scope: RoomCallScope = unscoped_call,
 ) -> list[MCPToolRegistration]:
     """Build MCP registrations that resolve room-scoped tools at call time.
 
@@ -710,7 +743,7 @@ def build_resolved_band_mcp_tool_registrations(
     definitions = _resolve_agent_definitions(
         capabilities=capabilities, tool_definitions=tool_definitions
     )
-    resolver = EmbeddedResolver(get_tools=get_tools)
+    resolver = EmbeddedResolver(get_tools=get_tools, call_scope=call_scope)
     registrations = [
         build_tool_registration(
             definition,

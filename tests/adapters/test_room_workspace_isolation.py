@@ -15,12 +15,12 @@ from band.integrations.acp.client_adapter import (
 )
 from band.integrations.codex import CodexRequestMethod
 from band.workspaces import RoomWorkspaces, is_host_absolute, resolve_room_workspace
+from tests.adapters.codex.codexturns import FakeCodexClient
 from tests.adapters.codex.kit import (
     answered_turn,
     patch_codex_clients_by_room,
     send_bootstrap,
 )
-from tests.adapters.codexturns import FakeCodexClient
 
 
 class TestRoomWorkspaceIsolation:

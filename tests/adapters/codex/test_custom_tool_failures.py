@@ -11,13 +11,13 @@ from band.core.exceptions import BandError
 from band.runtime.tools.schema import tool_execution_failure, tool_result_text
 from band.testing import FakeAgentTools, failure_reports
 from band.testing.fake_tools import DISPATCHED_TOOL_RESULT
-from tests.adapters.codex.kit import ROOM_ID, CodexTurn, run_codex_turn
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     make_codex_adapter,
     tool_call_request,
     turn_completed,
 )
+from tests.adapters.codex.kit import ROOM_ID, CodexTurn, run_codex_turn
 from tests.hostcontrol import host_control_errors
 from tests.runtime.customtools.kit import API_UNAVAILABLE, WeatherInput, failing_tool
 

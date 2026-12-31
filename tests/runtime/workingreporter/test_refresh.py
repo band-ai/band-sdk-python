@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
-from band.runtime.working_state import WorkingStateReporter
+from band.runtime.activity.workingstate import WorkingStateReporter
 from tests.runtime.workingreporter.kit import DetailRecorder, Projection
 
 # Longer than any test, so every report after start is a refresh.

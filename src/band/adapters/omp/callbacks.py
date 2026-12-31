@@ -40,10 +40,10 @@ from band.integrations.omp import (
     OMP_DEVICE_KIND_READ,
     OMP_DEVICE_PATH_KEYS,
     OMP_FORM_APPROVE,
-    OMP_FORM_DENY,
+    is_omp_approval_choice,
 )
-from band.integrations.ompprocess import normalize_native_mcp_device_call
-from band.integrations.ompwire import (
+from band.integrations.omp.process import normalize_native_mcp_device_call
+from band.integrations.omp.wire import (
     OmpContent,
     OmpHostToolCall,
     OmpToolResult,
@@ -248,7 +248,7 @@ class OmpCallbackMixin(OmpAdapterContract):
                     options=options,
                 )
             )
-        elif options == (OMP_FORM_APPROVE, OMP_FORM_DENY):
+        elif is_omp_approval_choice(options):
             choice = OMP_FORM_APPROVE
         response = (
             OmpUIResponse(value=choice)

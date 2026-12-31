@@ -10,7 +10,7 @@ from band.client.streaming.session_decider import (
     STALE_CONNECTION_MESSAGE,
     SupersedeVerdict,
 )
-from tests.conftest import SUPERSEDED
+from tests.support.disconnects import SUPERSEDED
 from tests.websocket.client.sessiondecider.kit import (
     PROCEEDS,
     RETRYABLE,

@@ -26,7 +26,6 @@ from band.platform.message_lifecycle import (
 from band.runtime.execution import ExecutionContext
 from band.runtime.runtime import AgentRuntime
 from band.runtime.sessionconfig import DEFAULT_MAX_MESSAGE_RETRIES, SessionConfig
-from tests.conftest import make_message_event
 from tests.platform.settlement.kit import (
     MISSING_ATTEMPT,
     ROOM_ID,
@@ -37,8 +36,9 @@ from tests.platform.settlement.kit import (
     link_over,
 )
 from tests.runtime.batching.kit import ControlScript, Turns
-from tests.runtime.conftest import Waiting
 from tests.runtime.helpers import AGENT_ID, EPOCH, SENDER_ID
+from tests.runtime.waiting import Waiting
+from tests.support.events import make_message_event
 
 # An input that arrives independently of the originals the room starts with.
 OTHER = "other"

@@ -10,9 +10,9 @@ from band.platform.event import (
     WebSocketDisconnectedEvent,
 )
 from band.testing import fake_phoenix_server
-from tests.conftest import CLOSED_1008
 from tests.platform.linkclose.kit import AGENT_ID, ROOMS_TOPIC, connected, make_link
 from tests.platform.recovery.kit import ROOM_ID, ROOM_TOPIC
+from tests.support.disconnects import CLOSED_1008
 from tests.websocket.client.readiness.kit import (
     answer_join_then_push,
     crash_room_channel,

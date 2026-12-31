@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from band.runtime.selection import Candidate, Disposition, MessageKey
-from tests.conftest import make_message_event
+from band.runtime.execution.selection import Candidate, Disposition, MessageKey
+from tests.support.events import make_message_event
 
 
 def key_at(second: int, message_id: str = "m") -> MessageKey:

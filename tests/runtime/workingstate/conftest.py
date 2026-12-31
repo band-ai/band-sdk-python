@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from tests.conftest import mirror_settlement_results
+from tests.support.links import mirror_settlement_results
 
 
 @pytest.fixture
@@ -32,8 +32,3 @@ def mock_link() -> MagicMock:
     link.get_stale_processing_messages = AsyncMock(return_value=[])
     link.report_activity = AsyncMock(return_value=True)
     return mirror_settlement_results(link)
-
-
-@pytest.fixture
-def mock_handler() -> AsyncMock:
-    return AsyncMock()

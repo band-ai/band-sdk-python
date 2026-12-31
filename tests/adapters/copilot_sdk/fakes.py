@@ -26,8 +26,10 @@ from band.adapters.copilot_sdk import (
 )
 from band.converters.copilot_sdk import CopilotSDKSessionState
 from band.core.types import USAGE_METADATA_KEY, MessageType, PlatformMessage
+from band.runtime.formatters import build_participants_message
 from band.testing import FakeAgentTools
 from tests.adapters.audiences import ROOM_MEMBERS
+from tests.adapters.hold import Hold
 from tests.framework_conformance.turnprobes import ToolCall, turn_input
 from tests.roomhistory import DEFAULT_HISTORY_INSERTED_AT
 
@@ -132,12 +134,13 @@ class ToolSchemaFakeTools(FakeAgentTools):
 
 
 class HeldRestTools(ToolSchemaFakeTools):
-    """Room-context fetches or usage posts park at the REST boundary while held."""
+    """Room-context fetches, tool_call reports or usage posts park at the REST boundary while held."""
 
     def __init__(self) -> None:
         super().__init__()
         self.hold_context = False
         self.hold_usage = False
+        self.hold_reports = False
         self.parked = asyncio.Event()
         self.released = asyncio.Event()
         # While set, a tool call parks at the platform until ``tool_released``.
@@ -164,6 +167,8 @@ class HeldRestTools(ToolSchemaFakeTools):
         message_type: str,
         metadata: dict[str, Any] | None = None,
     ) -> Any:
+        if self.hold_reports and message_type == MessageType.TOOL_CALL:
+            await self._park()
         if self.hold_usage and metadata and USAGE_METADATA_KEY in metadata:
             await self._park()
         return await super().send_event(content, message_type, metadata)
@@ -242,7 +247,7 @@ class FakeCopilotSession:
         self.kwargs = kwargs
         self.resumed = resumed
         self.reply_content = reply_content
-        self.turn_events = turn_events or []
+        self.turn_events = [] if turn_events is None else turn_events
         self.send_error: Exception | None = None
         self.prompts: list[str] = []
         self.handlers: list[Any] = []
@@ -470,18 +475,33 @@ async def run_message(
     history: CopilotSDKSessionState | None = None,
     is_session_bootstrap: bool = True,
     msg: PlatformMessage | None = None,
+    participants_msg: str | None = None,
+    contacts_msg: str | None = None,
 ) -> PlatformMessage:
     msg = msg or make_platform_message(room_id=room_id, content=content)
     await adapter.on_message(
         msg=msg,
         tools=tools,
         history=history or CopilotSDKSessionState(),
-        participants_msg=None,
-        contacts_msg=None,
+        participants_msg=participants_msg,
+        contacts_msg=contacts_msg,
         is_session_bootstrap=is_session_bootstrap,
         room_id=room_id,
     )
     return msg
+
+
+async def room_after_failed_seed() -> tuple[
+    FakeCopilotClient, CopilotSDKAdapter, HeldRestTools
+]:
+    """A room whose first prompt, which took its roster update, failed."""
+    client = FakeCopilotClient(prompt_errors=[RuntimeError("model unavailable")])
+    adapter = await make_started_adapter(client)
+    tools = room_with_earlier_message()
+    roster = build_participants_message(tools.participants)
+    with pytest.raises(RuntimeError, match="model unavailable"):
+        await run_message(adapter, tools, participants_msg=roster)
+    return client, adapter, tools
 
 
 async def run_event(
@@ -515,3 +535,41 @@ async def call_tool(
             agent_id=agent_id,
         )
     )
+
+
+async def call_during_turn(
+    adapter: CopilotSDKAdapter,
+    client: FakeCopilotClient,
+    tools: FakeAgentTools,
+    invocation: ToolInvocation,
+    *,
+    is_session_bootstrap: bool = True,
+) -> ToolResult:
+    """Run one turn whose model makes ``invocation``, and return its result."""
+    results: list[ToolResult] = []
+
+    async def call(session: FakeCopilotSession) -> None:
+        handler = session.find_tool(invocation.tool_name).handler
+        results.append(await handler(invocation))
+
+    client.turn_events.append(call)
+    try:
+        await run_message(adapter, tools, is_session_bootstrap=is_session_bootstrap)
+    finally:
+        client.turn_events.remove(call)
+    [result] = results
+    return result
+
+
+class HeldOperator:
+    """A developer ``ask_user`` handler whose answer waits at ``answering``."""
+
+    def __init__(self) -> None:
+        self.answering = Hold()
+        self.asked = 0
+
+    async def __call__(self, request: Any, context: dict[str, str]) -> dict[str, Any]:
+        del request, context
+        self.asked += 1
+        await self.answering.wait()
+        return {"answer": "granted", "wasFreeform": True}

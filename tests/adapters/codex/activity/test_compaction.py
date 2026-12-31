@@ -3,8 +3,12 @@ from __future__ import annotations
 from band.adapters.codex import CodexAdapterConfig
 from band.testing.activity import SHOWN_MEMORY, SHOWN_REASONING, ActivityRecorder
 from tests.adapters.codex.activity.kit import COMPACTION, item_completed, item_started
+from tests.adapters.codex.codexturns import (
+    event_notification,
+    final_text,
+    turn_completed,
+)
 from tests.adapters.codex.kit import ToolSchemaFakeTools, run_codex_turn
-from tests.adapters.codexturns import event_notification, final_text, turn_completed
 
 
 class TestCodexCompactionActivity:

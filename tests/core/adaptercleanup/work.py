@@ -13,8 +13,8 @@ import pytest
 
 from band.agent import Agent
 from band.client.streaming import ControlMode
-from band.runtime.cycle import TurnScope
 from band.runtime.execution import ExecutionContext
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.oneshot import OneShotInvoker
 from band.runtime.runtime import AgentRuntime
 from tests.adaptercleanup import (
@@ -24,9 +24,9 @@ from tests.adaptercleanup import (
     TeardownAdapter,
     host_for,
 )
-from tests.conftest import make_message_event
 from tests.runtime.helpers import ROOM_ID
 from tests.runtime.oneshot.kit import msg_body
+from tests.support.events import make_message_event
 
 WORK_ID = "work"
 

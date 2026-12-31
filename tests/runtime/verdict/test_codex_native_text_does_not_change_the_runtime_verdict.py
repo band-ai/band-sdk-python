@@ -8,7 +8,7 @@ from band_rest import ChatParticipant, ListAgentChatParticipantsResponse
 from band.core.types import (
     Emit,
 )
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     final_text,
     make_codex_adapter,

@@ -550,15 +550,23 @@ def custom_prompt_with_marker(marker: str) -> str:
 # (band_get_participants / band_lookup_peers) to report who is present and who is
 # invitable — the identity + roster read.
 ROSTER_LOOKUP_PAGE_SIZE = 20
-ROSTER_PROBE = (
-    "Gather both roster results before sending any reply.\n"
-    f"1. Call {BandTool.GET_PARTICIPANTS}. From its result, find the exact name "
-    "of one other agent in this room.\n"
-    f"2. Call {BandTool.LOOKUP_PEERS} with page_size={ROSTER_LOOKUP_PAGE_SIZE}. "
-    f"From its result, find the exact name of one invitable agent starting with {NAME_PREFIX}.\n"
-    f"3. After both tools return, call {BandTool.SEND_MESSAGE} to report your own "
-    "full registered name and the two names you found. Use plain text for all three names."
-)
+# Bounds the walk over an agent's peer listing: 1000 peers is far beyond any
+# account the baseline runs under.
+ROSTER_LOOKUP_MAX_PAGES = 50
+
+
+def roster_probe(*, lookup_page: int) -> str:
+    """User message forcing one participants read and one peer-lookup page."""
+    return (
+        "Gather both roster results before sending any reply.\n"
+        f"1. Call {BandTool.GET_PARTICIPANTS}. From its result, find the exact name "
+        "of one other agent in this room.\n"
+        f"2. Call {BandTool.LOOKUP_PEERS} with page={lookup_page} and "
+        f"page_size={ROSTER_LOOKUP_PAGE_SIZE}. From its result, find the exact name "
+        f"of one invitable agent starting with {NAME_PREFIX}.\n"
+        f"3. After both tools return, call {BandTool.SEND_MESSAGE} to report your own "
+        "full registered name and the two names you found. Use plain text for all three names."
+    )
 
 
 # Passive-roster description probe: the markers live only in peers' registered

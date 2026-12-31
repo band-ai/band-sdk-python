@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 
 import pytest
+from acp.schema import PermissionOption
 
 from band.client.streaming import ControlMode
 from band.integrations.acp.client_adapter import ACPTurnTimeoutError
@@ -23,8 +24,15 @@ REJECT_ID = allow_or_reject()[1].option_id
 
 
 class TestAntigravityPermissionStopping:
+    @pytest.mark.parametrize(
+        ("options", "answer"),
+        [(allow_or_reject(), REJECT_ID), (allow_or_reject()[:1], None)],
+        ids=["reject-offered", "allow-only"],
+    )
     async def test_a_callback_is_declined_while_cancellation_is_pending(
         self,
+        options: list[PermissionOption],
+        answer: str | None,
         open_peer: Callable[..., Awaitable[AntigravityRoom]],
         peer_control: PeerControl,
         hold_native_cancel: Callable[[AntigravityRoom], Awaitable[Gate]],
@@ -33,6 +41,7 @@ class TestAntigravityPermissionStopping:
             PeerSettings(
                 permission=mcp_permission(BAND_MCP_SERVER_NAME, BandTool.SEND_MESSAGE),
                 permission_on_prompt=False,
+                options=options,
                 hold_prompt=True,
                 reply=None,
                 control_port=peer_control.port,
@@ -48,7 +57,7 @@ class TestAntigravityPermissionStopping:
                 await peer_control.request()
 
                 assert peer.adapter.backend_turns.stopping(ROOM_ID)
-                assert peer.permission_choices() == [REJECT_ID]
+                assert peer.permission_choices() == [answer]
             finally:
                 turn.cancel()
                 try:

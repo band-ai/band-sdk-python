@@ -304,7 +304,8 @@ fixture-closure / platform-touching cases under `guards/`.
 
 ## Fixtures (from `conftest.py`)
 
-`baseline_settings`, `user_ops`, `second_user_ops`, `resource_manager`,
+`baseline_settings`, `user_ops`, `second_user_ops`, `owner_in_organization`,
+`owner_without_organization`, `resource_manager`,
 `reply_capture`, `invocation_observer`, `judge`, `agent`, `agents`, `cell`, `adapter_id`, `baseline_ws`.
 
 - `second_user_ops` drives a second human (`BAND_API_KEY_USER_2`), for scenarios
@@ -312,6 +313,13 @@ fixture-closure / platform-touching cases under `guards/`.
   skips, without the key (`Dep.SECOND_USER`). Approval tests establish an accepted
   contact before inviting this user. Shared CI identities retain that contact
   across jobs; no test removes a relationship another job may need.
+
+- `owner_in_organization` / `owner_without_organization` ask the platform whether
+  the baseline's owner belongs to an organization and skip a claim that holds
+  only in the other state. The nightly's owner belongs to one, so a test asks
+  for the organization-less owner through `@requires_owner_without_organization`,
+  which also tags its skip as the expected N/A; a skipped `owner_in_organization`
+  test reddens the gate.
 
 - `reply_capture` and `judge` pre-bind their plumbing (the WS observer; the judge
   model + key), so tests pass only the test-specific arguments.
@@ -606,6 +614,26 @@ Drive a store with `band_store_memory`, read after the barrier; a unique marker 
 the read collision-free. Memory tools are an enterprise opt-in (entitled org). See
 `smoke/inspection/test_memory.py`.
 
+## Environment variables
+
+Load these from the repo-root `.env.test`; the root `AGENTS.md` lists the
+platform and provider keys. Document a new baseline variable here.
+
+- `BAND_API_KEY_USER_2`: Optional second user key, for baseline smokes exercising two-user interaction
+- `GITHUB_TOKEN`: A Copilot-entitled GitHub token. The baseline `copilot_sdk` and `copilot_acp` builders use Anthropic BYOK and never read it; the only baseline readers are the Copilot-hosted smokes (`test_copilot_hosted_auth_replies`, `test_copilot_switches_model_and_effort_in_a_live_room`, and the `hosted-effort` cell of `test_copilot_turn_fails_loudly_on_an_unadvertised_selection`, which skip when unset).
+- `E2E_LLM_MODEL`: OpenAI model for E2E tests (default: `OPENAI_MODEL` in `src/band/core/defaultmodels.py`, the single source for every default model id)
+- `E2E_ANTHROPIC_MODEL`: Anthropic model for E2E tests (default: `ANTHROPIC_MODEL` — Sonnet handles ambiguous multi-agent turns that Haiku does not; must support structured outputs for the baseline judge)
+- `E2E_JUDGE_MODEL`: Anthropic model for the baseline LLM judge (default: falls back to `E2E_ANTHROPIC_MODEL`; must support structured outputs)
+- `E2E_TIMEOUT`: Per-turn response timeout in seconds for E2E tests (default: `120`; a slow test can add headroom with `@pytest.mark.timeout(extra=n)`)
+- `BAND_E2E_LANE`: The CI lane to scope the run to; unset (the local default) runs the full matrix. See [CI lanes](#ci-lanes-a-lane--one-ci-job)
+
+Provisioning and cleanup policy:
+
+- `BAND_E2E_AUTOCLEAN`: Reap provisioned agents + rooms on teardown (default: `true`; set `false` to keep resources for debugging a failing run)
+- `BAND_E2E_ORPHAN_SWEEP`: Sweep leftover agents from crashed prior runs at session start (default: `true`)
+- `BAND_E2E_ORPHAN_MAX_AGE_MINUTES`: Only sweep agents older than this, so a concurrent run is never reaped mid-flight (default: `120`)
+- `BAND_E2E_SCORECARD_JSON`: Write this run's adapter×test scorecard (pass/fail/skip + N/A reasons) as JSON to this path at session end (default: empty = don't emit). CI sets one path per lane; a final job merges them (see `tests/e2e/baseline/scorecard.py` and [Scorecard](#scorecard-and-expected-cells))
+
 ## Validation policy: fail on missing requirements, never skip
 
 A test that needs a key/CLI/server and can't find it **fails** — it does not skip.
@@ -639,11 +667,11 @@ the `dev` extra but are split out for isolation.
 | Lane | `uv` extra | Adapters | Backend the CI job provides |
 |------|-----------|----------|------------------------------|
 | `strands` | `dev-strands-nooa` | strands | OpenAI key; LangGraph foreign peer installed; Ubuntu and Windows |
-| `nooa` | `dev-strands-nooa` | nooa | Anthropic key; Python 3.12–3.13 on POSIX; Linux-only E2E lane |
+| `nooa` | `dev-strands-nooa` | nooa | Anthropic key; Python 3.12–3.13 on POSIX (it imports `fcntl`); Linux-only E2E lane |
 | `core` | `dev` | anthropic, claude_sdk, agno, langgraph, pydantic_ai, copilot_sdk | provider keys (secrets); copilot_sdk self-downloads its CLI runtime and uses Anthropic BYOK without GitHub auth |
 | `crewai` | `dev-crewai` | crewai, crewai_flow | provider keys; isolated venv (crewai conflicts with `dev`'s deps — `pyproject.toml [tool.uv] conflicts`) |
 | `google` | `dev` | gemini, google_adk, antigravity_acp | provider keys and the checksum-pinned Antigravity native bundle; split from `core` so Google rate-limit flakiness is isolated |
-| `backends` | `dev` | codex, copilot_acp, cursor_acp | the CLI coding agents in one job: the `codex` CLI + login + a disposable `CODEX_CWD` (+ the codex-acp e2e), the `copilot` CLI (`Dep.COPILOT_CLI` + `Dep.ANTHROPIC` — Anthropic BYOK; optional `GITHUB_TOKEN` for the Copilot-hosted smokes), and Cursor `agent` CLI (`CURSOR_API_KEY` in CI; local `agent login` also works) |
+| `backends` | `dev` | codex, copilot_acp, cursor_acp, omp, omp_acp | the CLI coding agents in one job: the `codex` CLI + login + a disposable `CODEX_CWD` (+ the codex-acp e2e), the `copilot` CLI (`Dep.COPILOT_CLI` + `Dep.ANTHROPIC` — Anthropic BYOK; optional `GITHUB_TOKEN` for the Copilot-hosted smokes), Cursor `agent` CLI (`CURSOR_API_KEY` in CI; local `agent login` also works), and Bun with the `omp` CLI and a provider key for `OMP_MODEL` (`Dep.OMP`, `Dep.OMP_NATIVE`) |
 | `opencode` | `dev` | opencode | a running `opencode serve` (`OPENCODE_BASE_URL`, gating `bash` to `ask` → `E2E_OPENCODE_BASH_ASKS`) on Anthropic (`ANTHROPIC_API_KEY`) |
 | `letta` | `dev` | letta | a self-hosted Letta server (docker — `.github/scripts/setup-letta.sh`); the adapter self-hosts its Band MCP server inside pytest (see "Letta lane" below). **Linux-only** (`LINUX_ONLY_LANES`) — no Windows cells |
 | `parlant` | `dev-parlant` | *(none — parlant is a bespoke smoke, not a registered matrix adapter; pinned via `@lane(Lane.PARLANT)`)* | provider keys; isolated venv (parlant's `griffe`/`griffelib` transitive deps collide with pydantic_ai's — `pyproject.toml [tool.uv] conflicts`); no server setup — the smoke spins up its own in-process Parlant server |
@@ -700,11 +728,11 @@ schedulable as-is.
 **Run locally:**
 
 ```bash
-uv sync --extra dev            # the core/google/backends/opencode/letta venv
+uv sync --all-packages --locked --extra dev            # the core/google/backends/opencode/letta venv
 BAND_E2E_LANE=core E2E_TESTS_ENABLED=true \
   uv run pytest tests/e2e/baseline/ -v -s --no-cov
 
-uv sync --extra dev-crewai     # the crewai lane (overwrites the env)
+uv sync --all-packages --locked --extra dev-crewai     # the crewai lane (overwrites the env)
 BAND_E2E_LANE=crewai E2E_TESTS_ENABLED=true \
   uv run pytest tests/e2e/baseline/ -v -s --no-cov
 ```

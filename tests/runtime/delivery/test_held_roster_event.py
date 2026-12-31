@@ -9,11 +9,11 @@ import pytest
 
 from band.client.streaming import DeliveryStatus
 from band.core.turn_lifecycle import CYCLE_CANCEL_GRACE_SECONDS
-from band.runtime.cycle import TurnScope
 from band.runtime.execution import ExecutionContext
-from tests.conftest import make_participant_added_event
+from band.runtime.execution.cycle import TurnScope
 from tests.runtime.delivery.kit import ObservedExecution, RestPeer, started_session
 from tests.runtime.helpers import ROOM_ID
+from tests.support.events import make_participant_added_event
 from tests.toolkit.timecontrol import controlled_clock
 
 ROSTER_TURN = ("participant_added",)

@@ -9,7 +9,7 @@ from band.adapters.codex import CodexAdapterConfig
 from band.core.protocols import FAILURE_CODE_TIMEOUT
 from band.integrations.codex import RpcEvent
 from band.integrations.codex.types import CodexNotificationMethod
-from tests.adapters.codexturns import FIRST_THREAD_ID, event_notification
+from tests.adapters.codex.codexturns import FIRST_THREAD_ID, event_notification
 
 # The silence a turn is allowed, and a total limit no test's turn reaches.
 IDLE_S = 120.0

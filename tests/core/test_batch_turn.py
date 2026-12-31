@@ -17,7 +17,7 @@ from tests.core.batchturnkit import (
     batch_input,
 )
 from tests.framework_conformance.invocationkit import turn_input
-from tests.runtime.conftest import platform_msg
+from tests.runtime.linkkit import platform_msg
 
 
 class TestBatchTurn:

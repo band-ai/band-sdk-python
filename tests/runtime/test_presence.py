@@ -8,17 +8,16 @@ from unittest.mock import ANY, AsyncMock, MagicMock
 import pytest
 from band_sdk_core import RoomMembership
 
-# Import test helpers from conftest
 from band.platform.event import ReconnectedEvent, WebSocketDisconnectedEvent
 from band.runtime.presence import JOIN_RETRY_DELAYS_S, RoomPresence
-from tests.conftest import (
+from tests.platform.kit import cancelled_mid_await, gated_coroutine
+from tests.runtime.presencekit import admit_room, chat_row
+from tests.support.events import (
     make_message_event,
     make_room_added_event,
     make_room_deleted_event,
     make_room_removed_event,
 )
-from tests.platform.conftest import cancelled_mid_await, gated_coroutine
-from tests.runtime.conftest import admit_room, chat_row
 
 
 @pytest.fixture

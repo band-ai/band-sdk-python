@@ -63,6 +63,9 @@ class TestTurnOwnership:
         await run_turn(adapter, tools)
         gate.opened.set()
 
+        assert gate.pending is not None
+        with pytest.raises(BandToolError, match="its turn ended first"):
+            await gate.pending
         assert gate.cancelled
         assert not gate.committed
         assert {

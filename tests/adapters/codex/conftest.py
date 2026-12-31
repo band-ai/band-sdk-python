@@ -20,7 +20,13 @@ from band.core.types import FeatureKwargs
 from band.platform.link import BandLink
 from band.runtime.execution import ExecutionContext
 from band.runtime.sessionconfig import SessionConfig
-from tests.adapters.codex.kit import (  # noqa: F401
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    make_codex_adapter,
+    patch_codex_client,
+    turn_completed,
+)
+from tests.adapters.codex.kit import (
     ALICE,
     HELD_ROOM,
     NEW_ROOM,
@@ -33,20 +39,15 @@ from tests.adapters.codex.kit import (  # noqa: F401
     CodexRoom,
     CountingCloseClient,
     HeldTurnClient,
+    OpenCodexRoom,
     TwoRooms,
-    codex_room,
+    codex_rooms,
     parked_on_approval,
     patch_codex_clients_by_room,
     send_bootstrap,
 )
 from tests.adapters.codex.scheduledroom import ScheduledCodexRoom
 from tests.adapters.codex.seedtransport import SeedTransport
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    make_codex_adapter,
-    patch_codex_client,
-    turn_completed,
-)
 from tests.adapters.lifecycle.runtime import ReplyingPlatform
 from tests.runtime.helpers import (
     AGENT_ID,
@@ -55,6 +56,15 @@ from tests.runtime.helpers import (
     run_through,
 )
 from tests.runtime.runtimecontrol.kit import never_executes
+
+
+# Adapters run their turns on the loop that started them, so setup, the test
+# and teardown share the test's own loop.
+@pytest_asyncio.fixture(loop_scope="function")
+async def codex_room() -> AsyncIterator[OpenCodexRoom]:
+    """Open rooms on started Codex adapters; see ``codex_rooms``."""
+    async with codex_rooms() as open_room:
+        yield open_room
 
 
 @pytest.fixture

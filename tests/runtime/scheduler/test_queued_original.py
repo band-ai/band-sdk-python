@@ -6,9 +6,9 @@ import httpx
 import pytest
 
 from band.client.streaming import MessageMetadata
-from tests.conftest import make_message_event
 from tests.runtime.delivery.kit import RestPeer, started_session
 from tests.runtime.helpers import AGENT_ID, ROOM_ID
+from tests.support.events import make_message_event
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.looptime]
 

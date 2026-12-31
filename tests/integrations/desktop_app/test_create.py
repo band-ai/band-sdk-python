@@ -6,7 +6,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 from band.integrations.desktop_app.tools import RoomTool
-from tests.integrations.desktop_app.conftest import message
+from tests.integrations.desktop_app.kit import message
 
 
 class TestCreatingTheRoom:

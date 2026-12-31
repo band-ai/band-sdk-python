@@ -11,8 +11,8 @@ from band_sdk_core import DeadReason
 from band.client.streaming import WebSocketDisconnectReason
 from band.client.streaming.session_decider import VERDICT_LOG, SupersedeVerdict
 from band.client.streaming.session_decider import logger as decider_logger
-from tests.conftest import RETRYABLE_SUPERSEDE, SUPERSEDED
 from tests.sessionpolicies import LOW_RAPID_THRESHOLD, session_policy
+from tests.support.disconnects import RETRYABLE_SUPERSEDE, SUPERSEDED
 from tests.websocket.client.sessiondecider.kit import (
     REDACTED,
     RETRYABLE,

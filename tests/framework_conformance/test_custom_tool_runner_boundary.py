@@ -15,7 +15,7 @@ ALLOWED_RAW_CALLERS = frozenset(
     REPO_ROOT / path
     for path in (
         "src/band/runtime/custom_tools.py",
-        "src/band/adapters/crewai_flow.py",
+        "src/band/adapters/crewai_flow/runtimetools.py",
     )
 )
 

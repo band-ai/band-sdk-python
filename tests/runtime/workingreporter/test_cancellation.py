@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from band.runtime.working_state import WorkingStateReporter
+from band.runtime.activity.workingstate import WorkingStateReporter
 from tests.runtime.workingreporter.kit import Recorder, _wait_for
 
 

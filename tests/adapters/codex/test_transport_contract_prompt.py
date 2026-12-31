@@ -11,16 +11,16 @@ from band.integrations.codex.types import (
 )
 from band.runtime.prompts import COMMUNICATION_INSTRUCTIONS
 from band.runtime.tools import BandTool
-from tests.adapters.codex.kit import (
-    ROOM_ID,
-    run_codex_turn,
-    send_bootstrap,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     make_codex_adapter,
     tool_call_request,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    ROOM_ID,
+    run_codex_turn,
+    send_bootstrap,
 )
 
 

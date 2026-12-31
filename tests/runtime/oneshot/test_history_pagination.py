@@ -9,7 +9,7 @@ from band_rest import (
     GetAgentChatContextResponseMetadata,
 )
 
-from tests.runtime.conftest import ctx_item, make_link_mock, platform_msg
+from tests.runtime.linkkit import ctx_item, make_link_mock, platform_msg
 from tests.runtime.oneshot.kit import make_adapter_mock, make_invoker, msg_body
 
 # ---------------------------------------------------------------------------

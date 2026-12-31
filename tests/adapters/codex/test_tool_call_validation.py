@@ -8,15 +8,15 @@ import pytest
 
 from band.adapters.codex import CodexAdapterConfig
 from band.runtime.tools import BandTool, ToolCallOutcome
-from tests.adapters.codex.kit import (
-    ToolSchemaFakeTools,
-    send_bootstrap,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     make_codex_adapter,
     tool_call_request,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    ToolSchemaFakeTools,
+    send_bootstrap,
 )
 
 

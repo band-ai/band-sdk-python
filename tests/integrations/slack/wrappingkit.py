@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import time
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -15,6 +16,7 @@ import httpx
 from httpx import ASGITransport
 
 from band.core.simple_adapter import SimpleAdapter
+from band.core.turn_lifecycle import TurnTask
 from band.core.types import (
     AgentInput,
     Capability,
@@ -352,3 +354,20 @@ def _posted_events(rest: MagicMock, message_type: MessageType) -> list[Any]:
         for c in rest.agent_api_events.create_agent_chat_event.await_args_list
         if c.kwargs["event"].message_type == message_type
     ]
+
+
+@dataclass
+class ProgressTurn:
+    """A Slack-wrapped turn whose worker can be revoked."""
+
+    tools: SlackTeeingTools
+    slack: AsyncMock
+    worker: TurnTask
+
+    @property
+    def writes(self) -> tuple[int, int]:
+        """How many progress posts and updates reached Slack."""
+        return (
+            self.slack.chat_postMessage.await_count,
+            self.slack.chat_update.await_count,
+        )

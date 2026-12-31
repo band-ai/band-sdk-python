@@ -7,15 +7,15 @@ from pydantic import BaseModel
 
 from band.adapters.codex import CodexAdapter, CodexAdapterConfig
 from band.runtime.custom_tools import CustomToolDef
-from tests.adapters.codex.kit import (
-    ToolSchemaFakeTools,
-    send_bootstrap,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     event_request,
     make_codex_adapter,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    ToolSchemaFakeTools,
+    send_bootstrap,
 )
 
 

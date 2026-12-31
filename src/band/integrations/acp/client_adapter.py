@@ -3,20 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import shutil
 from collections.abc import (
     AsyncIterator,
     Awaitable,
     Callable,
+    Iterator,
     Mapping,
     Sequence,
 )
-from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from functools import partial
-from typing import Any, ClassVar, Generic, TypeAlias
+from typing import Any, ClassVar, Generic, TypeAlias, final
+from uuid import uuid4
 
 from acp import spawn_agent_process
 from acp.exceptions import RequestError
@@ -44,6 +47,7 @@ from typing_extensions import TypeVar, Unpack
 from band.converters.acp_client import (
     ACP_CLIENT_RESUME_RECORD,
     ACPClientHistoryConverter,
+    retirement_metadata,
 )
 from band.converters.helpers import (
     HISTORY_REPLAY_HEADER,
@@ -61,6 +65,7 @@ from band.core.protocols import (
     FAILURE_CODE_TIMEOUT,
     GENERIC_PROVIDER_FAILURE_MESSAGE,
     AgentToolsProtocol,
+    send_event_safe,
 )
 from band.core.retention import (
     ProviderActivity,
@@ -83,6 +88,7 @@ from band.core.types import (
     Capability,
     Emit,
     FeatureKwargs,
+    MessageType,
     PlatformMessage,
 )
 from band.integrations.acp.client_profiles import ACPClientProfile
@@ -90,8 +96,12 @@ from band.integrations.acp.client_runtime import ACPRuntime
 from band.integrations.acp.client_types import (
     ACPClientSessionState,
     ACPRoom,
+    ACPTurn,
     BandACPClient,
+    PromptBinding,
     RoomSession,
+    ToolOrigin,
+    ToolRoute,
     is_session_busy,
 )
 from band.integrations.acp.collecting import ACPCollectingClient
@@ -107,6 +117,7 @@ from band.integrations.acp.permissions import (
     PermissionNarrator,
     allow_permission,
     cancel_permission,
+    decline_elicitation,
     permission_option_ids,
     select_allow_option_id,
 )
@@ -144,7 +155,6 @@ from band.runtime.custom_tools import (
 from band.runtime.formatters import (
     SENDER_METADATA_INSTRUCTION,
     format_current_inputs,
-    messages_before,
 )
 from band.runtime.prompts import (
     COMMUNICATION_INSTRUCTIONS,
@@ -152,7 +162,11 @@ from band.runtime.prompts import (
     render_system_prompt,
     system_updates,
 )
-from band.runtime.sessionresume import SessionSeed
+from band.runtime.sessionresume import (
+    SessionSeed,
+    fetch_transcript,
+    seeding_roster,
+)
 from band.runtime.tools import (
     BAND_MCP_SERVER_NAME,
     CHAT_ID_FIELD_NAME,
@@ -190,29 +204,17 @@ class ACPPermissionRequest:
 class SessionMcpServers:
     """The MCP servers a session is created or loaded with."""
 
-    servers: list[object]
-    band_url: str | None
+    external: tuple[object, ...]
+    band: LocalMcpServerConfig | None = None
+    route: ToolRoute | None = None
 
+    @property
+    def servers(self) -> list[object]:
+        return [*self.external, *([] if self.band is None else [self.band])]
 
-@dataclass(eq=False)
-class ACPTurn:
-    """One room's in-flight prompt, and what its stop needs.
-
-    ``generation`` is the residency the prompt started on, captured before any
-    await so a stop bound to this turn never reaches a successor's process.
-    Whether an answered prompt confirms the stop is adapter-specific
-    (``PROMPT_ANSWER_CONFIRMS_STOP``); ``session/cancel`` alone is only a
-    notification.
-    """
-
-    runtime: ACPRuntime
-    session_id: str
-    room: ACPRoom
-    generation: int
-    cancel_attempted: bool = False
-    prompt_ended: bool = False
-    prompt_answered: bool = False
-    stop_resolved: bool = False
+    @property
+    def band_url(self) -> str | None:
+        return None if self.band is None else self.band.url
 
 
 class ACPTurnTimeoutError(TimeoutError):
@@ -253,6 +255,13 @@ class SessionCloseReason(StrEnum):
     UNCONFIGURED = "unconfigured"
     STALE_BAND_MCP_URL = "stale Band MCP URL"
     UNSEEDED = "seeding prompt did not complete"
+    CANCELLED = "prompt was cancelled"
+
+
+def _refused_elicitation(request: Mapping[str, Any]) -> object:
+    """The answer to a form whose prompt no longer runs."""
+    del request
+    return decline_elicitation()
 
 
 def _setup_interrupted(room: ACPRoom) -> bool:
@@ -330,9 +339,13 @@ class ACPClientAdapterConfig(BaseAdapterConfig):
         mcp_servers: MCP servers passed to each new ACP session.
         inject_band_tools: Serve the Band tools to each session over a
             loopback MCP server. Only served tools refuse the model's calls
-            after it declines; an external Band MCP server cannot. A call
-            names only its room, so a background call that outlives its
-            prompt counts as the room's current prompt, decline included.
+            after it declines; an external Band MCP server cannot. Each
+            session dials its own opaque endpoint, which serves calls only
+            while that session's prompt runs. Cancelling a prompt retires its
+            session and endpoint: later calls are refused and the room's next
+            prompt starts a fresh session seeded with the transcript. A call
+            does not name its prompt, so one that outlives a prompt that ended
+            normally counts as the session's next prompt, decline included.
         auth_method: ACP auth method to ``authenticate`` with after
             ``initialize``; ``None`` skips authentication.
         custom_section: Extra instructions added to the session's system
@@ -419,7 +432,7 @@ class ACPClientAdapter(
     prompt delivery, and session-update buffering live in ``ACPRuntime``.
 
     Sessions follow the resume rule in ``band.runtime.sessionresume``; how
-    a seeding prompt settles is in ``_settle_seed``.
+    a seeding prompt settles is in ``_settle_session``.
     """
 
     SUPPORTED_EMIT: ClassVar[frozenset[Emit]] = frozenset(
@@ -496,6 +509,7 @@ class ACPClientAdapter(
             config.retention, settle_grace_s=config.turn_settle_timeout_s
         )
         self._rooms: dict[str, ACPRoom] = {}
+        self._routes: dict[str, ToolRoute] = {}
         self._backend_turns = BackendTurns[ACPTurn](
             self._cancel_agent_turn,
             provider=ACP_FAILURE_PROVIDER,
@@ -808,14 +822,16 @@ class ACPClientAdapter(
         if (runtime := room.runtime) is not None:
             await runtime.stop()
             room.runtime = None
-        if room.session is not None:
-            room.session.live = False
+        if (session := room.session) is not None:
+            session.live = False
+            self._discard_route(session.route)
         return ReleaseOutcome.RELEASED
 
     async def _dispose_room(self, room: ACPRoom) -> None:
         """Erase the room's session and workspace after its final release."""
+        if room.session is not None:
+            self._discard_route(room.session.route)
         room.session = None
-        room.tools = None
         self._workspaces.release(room.room_id)
         if self._rooms.get(room.room_id) is room:
             del self._rooms[room.room_id]
@@ -825,26 +841,17 @@ class ACPClientAdapter(
     async def _using_room(
         self, room: ACPRoom, tools: AgentToolsProtocol
     ) -> AsyncIterator[ACPRuntime]:
-        """Reserve the room, lease it, bind ``tools``, and yield its process.
+        """Reserve the room, lease it, and yield its process.
 
         The reservation serializes the room's prompts from session setup to
-        their actual end. Tools bind under the lease, after earlier
-        transitions settle and before acquisition, so a startup never serves
-        another prompt's tools.
+        their actual end. ``tools`` report a process that is not ready.
         """
-
-        async def bind_tools() -> None:
-            if self.config.inject_band_tools:
-                room.tools = tools
-
         room.retained.require_admission()
         room.session_waiters += 1
         try:
             async with room.reservation, AsyncExitStack() as lease:
                 try:
-                    await lease.enter_async_context(
-                        room.retained.use(prepare=bind_tools)
-                    )
+                    await lease.enter_async_context(room.retained.use())
                 except TimeoutError as error:
                     await self._report_not_ready(room, tools, error)
                     raise
@@ -893,10 +900,6 @@ class ACPClientAdapter(
         room_id: str,
     ) -> None:
         room = self._room(room_id)
-        # Park on an in-flight cancel before the unconfirmed/unavailable check so
-        # a successor turn waits for the previous stop send the way settled does.
-        await self.backend_turns.settled(room_id)
-        await self.backend_turns.require_admission(room_id, tools)
 
         async def prompt_room() -> None:
             async with self._using_room(room, tools) as runtime:
@@ -907,11 +910,15 @@ class ACPClientAdapter(
                     tools,
                     history,
                     participants_msg,
-                    contacts_msg,
                     is_session_bootstrap=is_session_bootstrap,
                 )
 
-        await room.retained.start_owned(prompt_room)
+        async with room.updates.owing(contacts_msg):
+            # Park on an in-flight cancel before the unconfirmed/unavailable check so
+            # a successor turn waits for the previous stop send the way settled does.
+            await self.backend_turns.settled(room_id)
+            await self.backend_turns.require_admission(room_id, tools)
+            await room.retained.start_owned(prompt_room)
 
     async def _prompt_room(
         self,
@@ -921,7 +928,6 @@ class ACPClientAdapter(
         tools: AgentToolsProtocol,
         history: ACPClientSessionState,
         participants_msg: str | None,
-        contacts_msg: str | None,
         *,
         is_session_bootstrap: bool,
         retry_new_session_timeout: bool = False,
@@ -961,13 +967,20 @@ class ACPClientAdapter(
         # carried it; a session minted later (the previous process was torn down
         # mid-run) re-fetches it.
         session = self._live_room_session(room)
+        await self._record_retirement(room, tools)
         replay: list[str] | None = None
-        if session.seed.replay_due:
-            replay = (
-                history.replay_messages
-                if is_session_bootstrap
-                else await self._fetch_replay(tools, room_id=room_id, messages=messages)
-            )
+        if session.seed.replay_due and is_session_bootstrap:
+            replay = history.replay_messages
+        elif session.seed.replay_due:
+            replay = await self._fetch_replay(tools, room_id=room_id, messages=messages)
+            # Answered without it, the room gets another fresh session next turn.
+            session.seed.carried = replay is not None
+        participants_msg = seeding_roster(
+            session.seed,
+            tools,
+            participants_msg,
+            is_session_bootstrap=is_session_bootstrap,
+        )
 
         prompt_text = self._build_prompt_text(
             room_id=room_id,
@@ -975,7 +988,7 @@ class ACPClientAdapter(
             messages=messages,
             replay=replay,
             participants_msg=participants_msg,
-            contacts_msg=contacts_msg,
+            contacts_msg=room.updates.carry(),
         )
 
         # The emitter posts the turn's events live, in the order the ACP stream
@@ -983,6 +996,7 @@ class ACPClientAdapter(
         # the permission pair and any in-room tool post. On failure it drops
         # the text it holds and the error is handled below.
         accepted = True
+        backend_turn = ACPTurn(runtime, session_id, room, generation)
         try:
             async with RoomTurnEmitter(
                 tools,
@@ -991,24 +1005,19 @@ class ACPClientAdapter(
                 records_tool_effects=not self.config.inject_band_tools,
                 activity_name=self._activity_tool_name,
             ) as emitter:
-                self._install_turn_handlers(
-                    runtime,
-                    emitter=emitter,
-                    room_id=room_id,
-                    session_id=session_id,
-                )
+                self._install_turn_handlers(backend_turn, emitter=emitter)
                 turn_deadline = asyncio.timeout(self.config.turn_timeout_s)
-                backend_turn = ACPTurn(runtime, session_id, room, generation)
                 async with self.backend_turns.running(
                     room_id, backend_turn, generation=generation
                 ):
                     try:
                         async with turn_deadline:
-                            stop_reason = await self._run_prompt(
-                                backend_turn,
-                                prompt_text=prompt_text,
-                                sink=emitter,
-                            )
+                            with self._serving(backend_turn, session, tools):
+                                stop_reason = await self._run_prompt(
+                                    backend_turn,
+                                    prompt_text=prompt_text,
+                                    sink=emitter,
+                                )
                             if stop_reason == REFUSAL_STOP:
                                 logger.warning(
                                     "Room %s: ACP agent refused the prompt",
@@ -1017,6 +1026,8 @@ class ACPClientAdapter(
                                 emitter.refused()
                             elif stop_reason != CANCELLED_STOP:
                                 session.seed.confirm()
+                                if not session.seed.replay_due:
+                                    room.updates.settle()
                     except RequestError as error:
                         if is_session_busy(error):
                             raise InputNotAccepted("ACP session is busy") from error
@@ -1052,7 +1063,9 @@ class ACPClientAdapter(
             raise
         finally:
             if accepted:
-                self._settle_seed(room, runtime, session, generation)
+                self._settle_session(backend_turn, session)
+        if room.session is not session:
+            return
         await ACP_CLIENT_RESUME_RECORD.post(
             tools,
             room_id=room_id,
@@ -1060,24 +1073,54 @@ class ACPClientAdapter(
             session=session_id,
         )
 
-    def _settle_seed(
-        self, room: ACPRoom, runtime: ACPRuntime, session: RoomSession, generation: int
-    ) -> None:
-        """Drop a fresh session whose seeding prompt did not complete.
-
-        Apply the shared resume rule on every accepted prompt's exit, including
-        cancellation during timeout recovery or stream flushing. A process
-        under recovery goes down with its sessions, so only one that stays up
-        is asked to close this one.
-        """
-        if not (session.seed.replay_due and room.session is session):
-            return
-        if room.retained.has_authority(generation):
-            self._retire_session(
-                room, runtime, session, reason=SessionCloseReason.UNSEEDED
+    @final
+    @contextmanager
+    def _serving(
+        self, turn: ACPTurn, session: RoomSession, tools: AgentToolsProtocol
+    ) -> Iterator[None]:
+        """Serve the session's Band tool calls for ``turn``'s prompt only, and
+        note whether that prompt was cancelled."""
+        route = session.route
+        if route is not None:
+            route.binding = PromptBinding(
+                origin=ToolOrigin(
+                    room_id=turn.room.room_id,
+                    generation=turn.generation,
+                    session_id=turn.session_id,
+                    prompt_id=uuid4().hex,
+                ),
+                turn=turn,
+                tools=tools,
             )
+        try:
+            yield
+        except asyncio.CancelledError:
+            turn.cancelled = True
+            raise
+        finally:
+            if not self.backend_turns.is_active(turn.room.room_id, turn):
+                turn.cancelled = True
+            if route is not None:
+                route.binding = None
+
+    def _settle_session(self, turn: ACPTurn, session: RoomSession) -> None:
+        """Drop the session of an accepted prompt that was cancelled, or that
+        did not complete a fresh session's seed.
+
+        A cancelled prompt's delayed calls and approvals still name its
+        session, so the room's next prompt must not share it. Applies on every
+        accepted prompt's exit, including cancellation during timeout recovery
+        or stream flushing.
+        """
+        if turn.room.session is not session:
+            return
+        if turn.cancelled:
+            reason = SessionCloseReason.CANCELLED
+        elif session.seed.replay_due:
+            reason = SessionCloseReason.UNSEEDED
         else:
-            room.session = None
+            return
+        self._retire_session(turn.room, turn.runtime, session, reason=reason)
 
     @staticmethod
     async def _fail_turn(
@@ -1150,6 +1193,7 @@ class ACPClientAdapter(
                 session_id=turn.session_id, prompt_text=prompt_text, sink=sink
             )
             turn.prompt_answered = True
+            turn.cancelled = turn.cancelled or stop_reason == CANCELLED_STOP
             return stop_reason
         finally:
             turn.prompt_ended = True
@@ -1212,23 +1256,98 @@ class ACPClientAdapter(
             generation=turn.generation,
         )
 
+    @final
     def _install_turn_handlers(
-        self,
-        runtime: ACPRuntime,
-        *,
-        emitter: RoomTurnEmitter,
-        room_id: str,
-        session_id: str,
+        self, turn: ACPTurn, *, emitter: RoomTurnEmitter
     ) -> None:
-        runtime.set_permission_handler(
+        """Answer the prompt's approval requests, whichever handler a preset
+        builds, only while that prompt runs."""
+        room_id, session_id = turn.room.room_id, turn.session_id
+        turn.runtime.set_permission_handler(
             session_id,
-            self._make_permission_handler(emitter, room_id),
+            self._while_prompting(
+                turn,
+                self._make_permission_handler(emitter, room_id),
+                narrator="narrate_permission",
+                refuse=self._refused_permission,
+            ),
         )
         elicitation_handler = self._make_elicitation_handler(
             emitter, room_id, session_id
         )
         if elicitation_handler is not None:
-            runtime.set_elicitation_handler(session_id, elicitation_handler)
+            turn.runtime.set_elicitation_handler(
+                session_id,
+                self._while_prompting(
+                    turn,
+                    elicitation_handler,
+                    narrator="narrate_elicitation",
+                    refuse=_refused_elicitation,
+                ),
+            )
+
+    @final
+    def _while_prompting(
+        self,
+        turn: ACPTurn,
+        handler: Callable[..., Awaitable[Any]],
+        *,
+        narrator: str,
+        refuse: Callable[[Mapping[str, Any]], Any],
+    ) -> Callable[..., Awaitable[Any]]:
+        """Answer ``refuse(request)`` for a request, or a decision, that
+        ``turn`` no longer owns, posting nothing about it.
+
+        ``handler`` may wait on a human, and its ``narrator`` argument waits
+        on the session's stream, so ownership is checked again after each.
+        """
+
+        async def guarded(**request: Any) -> Any:
+            if not self._prompt_is_live(turn):
+                return refuse(request)
+            # Indexed, so a renamed narrator fails rather than goes unguarded.
+            request[narrator] = partial(
+                self._narrate_while_live, turn, request[narrator]
+            )
+            decision = await handler(**request)
+            if self._prompt_is_live(turn):
+                return decision
+            logger.info(
+                "Room %s: dropped an approval decision that outlived its prompt "
+                "in ACP session %s",
+                turn.room.room_id,
+                turn.session_id,
+            )
+            return refuse(request)
+
+        return guarded
+
+    def _refused_permission(self, request: Mapping[str, Any]) -> dict[str, object]:
+        """The answer to a permission request whose prompt no longer runs."""
+        del request
+        return cancel_permission()
+
+    async def _narrate_while_live(
+        self,
+        turn: ACPTurn,
+        narrate: Callable[[Awaitable[None]], Awaitable[None]],
+        action: Awaitable[None],
+    ) -> None:
+        async def post() -> None:
+            if self._prompt_is_live(turn):
+                await action
+            elif inspect.iscoroutine(action):
+                action.close()
+
+        await narrate(post())
+
+    @final
+    def _prompt_is_live(self, turn: ACPTurn) -> bool:
+        """Whether ``turn`` still runs, with no stop asked, on its process."""
+        room = turn.room
+        return room.retained.may_finish(
+            turn.generation
+        ) and self.backend_turns.is_active(room.room_id, turn)
 
     def _make_elicitation_handler(
         self,
@@ -1390,9 +1509,9 @@ class ACPClientAdapter(
         return f"{SYSTEM_CONTEXT_HEADER}\n{system_prompt}\n{room_context}"
 
     def _build_local_mcp_server_config(
-        self, backend: BandMCPBackend, transport: BandMCPTransport, room_id: str
+        self, backend: BandMCPBackend, transport: BandMCPTransport, route_key: str
     ) -> LocalMcpServerConfig:
-        url = backend.endpoint(transport, room_id)
+        url = backend.endpoint(transport, route_key)
         # Sent over the ACP stdio connection, never the agent's argv or env.
         headers = [
             HttpHeader(name=name, value=value)
@@ -1427,22 +1546,91 @@ class ACPClientAdapter(
             return None
         return UNKNOWN_ACTIVITY_TOOL_NAME
 
+    @final
     def _mcp_settings(self) -> BandMCPBackendSettings:
         return BandMCPBackendSettings(
             tool_definitions=self._tool_definitions,
-            get_tools=self._bound_tools,
+            get_tools=self._admitted_tools,
             additional_tools=self._custom_tools,
             room_bound=True,
         )
 
-    def _bound_tools(self, room_id: str) -> AgentToolsProtocol | None:
-        """The tools the room's latest prompt bound.
+    @final
+    def _admitted_tools(self, route_key: str) -> AgentToolsProtocol | None:
+        """The tools of the prompt that owns a call arriving on ``route_key``.
 
-        A Band MCP call names only its room, so a background call that
-        outlives its prompt is served with a later prompt's tools.
+        ``None`` refuses the call: its route is unknown or retired, no prompt
+        runs on it, or the provider check did not accept it. The decision is
+        made once, synchronously, and names the tools the call keeps.
         """
-        room = self._rooms.get(room_id)
-        return None if room is None else room.tools
+        route = self._routes.get(route_key)
+        binding = None if route is None else route.binding
+        if route is None or binding is None or not self._owns_route(binding, route):
+            return None
+        try:
+            accepted = self._accept_tool_origin(binding.origin)
+        except Exception as error:  # noqa: BLE001 -- an unprovable origin is refused, never served
+            # The error may quote the provider's evidence; name only its type.
+            logger.warning(
+                "Refusing a Band tool call in room %s: its origin check failed (%s)",
+                binding.origin.room_id,
+                type(error).__name__,
+            )
+            return None
+        if accepted is not True:
+            logger.warning(
+                "Refusing a Band tool call in room %s: its origin was not accepted",
+                binding.origin.room_id,
+            )
+            return None
+        return binding.tools
+
+    @final
+    def _owns_route(self, binding: PromptBinding, route: ToolRoute) -> bool:
+        """Whether the bound prompt still runs in the session committed to
+        ``route``, judged against the live lifecycle."""
+        origin, room = binding.origin, binding.turn.room
+        session = room.live_record
+        return (
+            self._rooms.get(origin.room_id) is room
+            and session is not None
+            and session.route is route
+            and session.session_id == origin.session_id
+            and self._prompt_is_live(binding.turn)
+        )
+
+    def _accept_tool_origin(self, origin: ToolOrigin) -> bool:
+        """Whether the provider's own evidence agrees that ``origin`` sent the
+        call now being admitted.
+
+        Override it only to be stricter: compare trusted state with the
+        request's evidence (``band.integrations.mcp.request``). It runs after
+        every base check passed, must not wait, and anything but ``True``,
+        an exception included, refuses the call.
+        """
+        del origin
+        return True
+
+    @staticmethod
+    async def _record_retirement(room: ACPRoom, tools: AgentToolsProtocol) -> None:
+        """Tell the room's history its recorded session was replaced, so a restart
+        does not restore it without the input its replacement received."""
+        if (retired := room.unrecorded_retirement) is None:
+            return
+        if await send_event_safe(
+            tools,
+            ACP_CLIENT_RESUME_RECORD.label,
+            MessageType.TASK,
+            metadata=retirement_metadata(room.room_id, retired),
+            log_label=f"ACP session retirement for room {room.room_id}",
+        ):
+            room.unrecorded_retirement = None
+
+    def _discard_route(self, route: ToolRoute | None) -> None:
+        """Refuse every later call on ``route``; other routes are unaffected."""
+        if route is not None:
+            route.binding = None
+            self._routes.pop(route.key, None)
 
     def _retire_session(
         self,
@@ -1452,9 +1640,11 @@ class ACPClientAdapter(
         *,
         reason: SessionCloseReason,
     ) -> None:
-        """Forget the room's session and close it in the background.
+        """Forget the room's session for good and close it in the background.
 
-        The room's next turn creates and seeds a fresh session.
+        The room's next turn creates and seeds a fresh session. A process
+        under recovery goes down with its sessions, so only one that stays up
+        is asked to close this one.
         """
         logger.info(
             "Replacing ACP session %s for room %s (%s)",
@@ -1463,14 +1653,19 @@ class ACPClientAdapter(
             reason,
         )
         room.session = None
+        room.retired_sessions.add(session.session_id)
+        if not session.seed.replay_due:
+            room.unrecorded_retirement = session.session_id
+        self._discard_route(session.route)
         runtime.reset_session(session.session_id)
-        self._close_session_later(room, runtime, session.session_id, reason=reason)
+        if room.runtime is runtime and room.retained.has_authority(room.generation):
+            self._close_session_later(room, runtime, session.session_id, reason=reason)
 
     async def _get_or_start_band_mcp_server(
-        self, room_id: str, transport: BandMCPTransport
+        self, route_key: str, transport: BandMCPTransport
     ) -> LocalMcpServerConfig:
         backend = await self._mcp.ensure()
-        return self._build_local_mcp_server_config(backend, transport, room_id)
+        return self._build_local_mcp_server_config(backend, transport, route_key)
 
     async def _get_or_create_session(
         self,
@@ -1487,11 +1682,8 @@ class ACPClientAdapter(
         conversation context; the caller owes it a transcript replay.
         """
         self._require_current_runtime(room, runtime)
-        mcp = await self._session_mcp_servers(room, runtime)
-        self._require_current_runtime(room, runtime)
-        session = room.session
-        if session is not None and session.live:
-            if session.band_url == mcp.band_url:
+        if (session := room.live_record) is not None:
+            if await self._dials_current_server(room, runtime, session):
                 return session.session_id
             # A fresh session rather than ``session/load`` with new MCP
             # servers: how an agent treats reloading a session that is still
@@ -1510,15 +1702,17 @@ class ACPClientAdapter(
             self._require_current_runtime(room, runtime)
             # A setup that was only settling its own cancellation may still
             # have published a session for the waiters it kept serving.
-            joined = room.session
-            if joined is not None and joined.live and joined.band_url == mcp.band_url:
+            joined = room.live_record
+            if joined is not None and await self._dials_current_server(
+                room, runtime, joined
+            ):
                 return joined.session_id
             setup = None
         if setup is None or setup.done():
             if room.setup_observer is not None:
                 room.setup_observer.abandon()
             setup = room.retained.start_owned(
-                partial(self._initialize_session, room, runtime, history, mcp)
+                partial(self._initialize_session, room, runtime, history)
             )
             room.session_setup = setup
             room.setup_observer = SessionSetupObserver(setup)
@@ -1526,6 +1720,18 @@ class ACPClientAdapter(
         observer = room.setup_observer
         assert observer is not None and observer.task is setup
         return observer.consume()
+
+    async def _dials_current_server(
+        self, room: ACPRoom, runtime: ACPRuntime, session: RoomSession
+    ) -> bool:
+        """Whether ``session`` still dials the Band MCP server now running."""
+        if (route := session.route) is None:
+            return True
+        current = await self._get_or_start_band_mcp_server(
+            route.key, runtime.agent_mcp_transport
+        )
+        self._require_current_runtime(room, runtime)
+        return session.band_url == current.url
 
     async def _await_setup(self, room: ACPRoom, setup: asyncio.Task[str]) -> None:
         """Wait for the room's session setup within ``transition_timeout_s``.
@@ -1563,31 +1769,45 @@ class ACPClientAdapter(
         room: ACPRoom,
         runtime: ACPRuntime,
         history: ACPClientSessionState | None,
-        mcp: SessionMcpServers,
     ) -> str:
         # The setup has its own lease: losing a waiter must not close the
         # process under another waiter or an abandoned callback's settlement.
         async with room.retained.use():
             self._require_current_runtime(room, runtime)
-            mcp = await self._with_resolved_mcp_servers(room, runtime, mcp)
-            self._require_current_runtime(room, runtime)
-            session = room.session
-            restore_id = (
-                session.session_id
-                if session is not None
-                else None
-                if history is None
-                else history.room_to_session.get(room.room_id)
-            )
-            restored = None
-            if restore_id is not None:
-                restored = await self._restore_session(
-                    room, runtime, restore_id, mcp, retained=session is not None
-                )
-            initialized = restored or await self._create_session(room, runtime, mcp)
-            self._require_current_runtime(room, runtime, finishing=True)
+            mcp = await self._session_mcp_servers(runtime)
+            try:
+                self._require_current_runtime(room, runtime)
+                mcp = await self._with_resolved_mcp_servers(room, runtime, mcp)
+                self._require_current_runtime(room, runtime)
+                session = room.session
+                restored = None
+                if (restore_id := self._restorable_id(room, history)) is not None:
+                    restored = await self._restore_session(
+                        room, runtime, restore_id, mcp, retained=session is not None
+                    )
+                    if restored is None:
+                        # The agent was told this route for a session it lost.
+                        mcp = await self._with_fresh_route(runtime, mcp)
+                initialized = restored or await self._create_session(room, runtime, mcp)
+                self._require_current_runtime(room, runtime, finishing=True)
+            except BaseException:
+                self._discard_route(mcp.route)
+                raise
             room.session = initialized
             return initialized.session_id
+
+    @staticmethod
+    def _restorable_id(
+        room: ACPRoom, history: ACPClientSessionState | None
+    ) -> str | None:
+        """The room's kept session, or the one its history names unless the
+        room has retired it."""
+        if room.session is not None:
+            return room.session.session_id
+        if history is None:
+            return None
+        recorded = history.room_to_session.get(room.room_id)
+        return None if recorded in room.retired_sessions else recorded
 
     async def _restore_session(
         self,
@@ -1652,6 +1872,7 @@ class ACPClientAdapter(
         return RoomSession(
             session_id=session_id,
             band_url=mcp.band_url,
+            route=mcp.route,
             seed=SessionSeed(restored=True),
         )
 
@@ -1665,19 +1886,23 @@ class ACPClientAdapter(
         and keeps both the session identity and the selection; it never falls
         back to a new session or a transcript replay.
         """
-        mcp = await self._session_mcp_servers(room, runtime)
-        mcp = await self._with_resolved_mcp_servers(room, runtime, mcp)
-        self._require_setup_result(room)
-        await runtime.restore_session_response(
-            cwd=room.workspace,
-            session_id=session.session_id,
-            mcp_servers=mcp.servers,
-        )
-        await self._configure_session(
-            runtime, room.room_id, session.session_id, keep_refused_selection=True
-        )
-        self._require_setup_result(room, finishing=True)
-        session.band_url = mcp.band_url
+        mcp = await self._session_mcp_servers(runtime)
+        try:
+            mcp = await self._with_resolved_mcp_servers(room, runtime, mcp)
+            self._require_setup_result(room)
+            await runtime.restore_session_response(
+                cwd=room.workspace,
+                session_id=session.session_id,
+                mcp_servers=mcp.servers,
+            )
+            await self._configure_session(
+                runtime, room.room_id, session.session_id, keep_refused_selection=True
+            )
+            self._require_setup_result(room, finishing=True)
+        except BaseException:
+            self._discard_route(mcp.route)
+            raise
+        session.band_url, session.route = mcp.band_url, mcp.route
         session.live = True
 
     async def _create_session(
@@ -1694,7 +1919,9 @@ class ACPClientAdapter(
             room.room_id,
             len(mcp.servers),
         )
-        return RoomSession(session_id=session.session_id, band_url=mcp.band_url)
+        return RoomSession(
+            session_id=session.session_id, band_url=mcp.band_url, route=mcp.route
+        )
 
     @asynccontextmanager
     async def _fresh_session(
@@ -1778,19 +2005,25 @@ class ACPClientAdapter(
         room.session_closes.add(task)
         task.add_done_callback(room.session_closes.discard)
 
-    async def _session_mcp_servers(
-        self, room: ACPRoom, runtime: ACPRuntime
+    async def _session_mcp_servers(self, runtime: ACPRuntime) -> SessionMcpServers:
+        """The MCP configuration for one attempt to create or load a session."""
+        return await self._with_fresh_route(
+            runtime, SessionMcpServers(external=tuple(self.config.mcp_servers))
+        )
+
+    async def _with_fresh_route(
+        self, runtime: ACPRuntime, mcp: SessionMcpServers
     ) -> SessionMcpServers:
-        """The MCP configuration supplied when creating or loading a session."""
-        servers: list[object] = list(self.config.mcp_servers)
+        """``mcp`` with its Band server on a new route, the old one refused."""
+        self._discard_route(mcp.route)
         if not self.config.inject_band_tools:
-            return SessionMcpServers(servers=servers, band_url=None)
-        band_server = await self._get_or_start_band_mcp_server(
-            room.room_id, runtime.agent_mcp_transport
+            return mcp
+        route = ToolRoute()
+        band = await self._get_or_start_band_mcp_server(
+            route.key, runtime.agent_mcp_transport
         )
-        return SessionMcpServers(
-            servers=[*servers, band_server], band_url=band_server.url
-        )
+        self._routes[route.key] = route
+        return replace(mcp, band=band, route=route)
 
     @staticmethod
     def _require_setup_result(room: ACPRoom, *, finishing: bool = False) -> None:
@@ -1820,12 +2053,12 @@ class ACPClientAdapter(
             # A restore and its new-session fallback share this snapshot even
             # when the callback's owner mutates its original nested values.
             external.append(server.model_copy(deep=True))
-        band = [
+        configured_band = [
             server
-            for server in mcp.servers
+            for server in self.config.mcp_servers
             if getattr(server, "name", None) == BAND_MCP_SERVER_NAME
         ]
-        return SessionMcpServers(servers=[*external, *band], band_url=mcp.band_url)
+        return replace(mcp, external=(*external, *configured_band))
 
     @staticmethod
     def _resolved_mcp_server(
@@ -2085,17 +2318,17 @@ class ACPClientAdapter(
         room_id: str,
         messages: Sequence[PlatformMessage],
     ) -> list[str] | None:
-        """The room transcript for a session created off-bootstrap.
+        """The room transcript for a session created off-bootstrap, or ``None``
+        when it could not be read.
 
-        The runtime hands history to the adapter only on session bootstrap;
-        when a session is minted later (the previous runtime was torn down
-        mid-run), the transcript is re-fetched so the fresh session does not
-        start amnesiac. Entries from the turn's earliest input onward are
-        excluded: they are this turn and pending turns of their own.
+        The runtime hands history to the adapter only on session bootstrap, so
+        a session minted later (the room's process was torn down, or its last
+        prompt was cancelled) fetches its own. Entries from the turn's earliest
+        input onward are excluded: they are this turn and pending turns of
+        their own.
         """
         try:
-            context = await tools.fetch_room_context(room_id=room_id)
-            raw = messages_before(context.get("data") or [], messages)
+            raw = await fetch_transcript(tools, room_id=room_id, messages=messages)
         except Exception:
             logger.warning(
                 "Room %s: could not fetch history to re-seed the new ACP session",

@@ -6,18 +6,14 @@ import pytest
 
 from band.client.streaming import (
     ContactAddedPayload,
-    ContactRemovedPayload,
-    ContactRequestReceivedPayload,
     ContactRequestUpdatedPayload,
 )
 from band.platform.event import (
     ContactAddedEvent,
-    ContactRemovedEvent,
-    ContactRequestReceivedEvent,
     ContactRequestUpdatedEvent,
 )
-from band.runtime.contact_handler import ContactEventHandler
 from band.runtime.contacts import ContactEventConfig, ContactEventStrategy
+from band.runtime.contacts.handler import ContactEventHandler
 
 
 @pytest.fixture
@@ -47,27 +43,6 @@ def sample_contact_added_event():
             handle="@bob",
             name="Bob Smith",
             type="User",
-            inserted_at="2024-01-01T00:00:00Z",
-        )
-    )
-
-
-@pytest.fixture
-def sample_contact_removed_event():
-    """Sample ContactRemovedEvent."""
-    return ContactRemovedEvent(payload=ContactRemovedPayload(id="contact-456"))
-
-
-@pytest.fixture
-def sample_request_received_event():
-    """Sample ContactRequestReceivedEvent."""
-    return ContactRequestReceivedEvent(
-        payload=ContactRequestReceivedPayload(
-            id="req-123",
-            from_handle="@alice",
-            from_name="Alice",
-            message="Hello!",
-            status="pending",
             inserted_at="2024-01-01T00:00:00Z",
         )
     )

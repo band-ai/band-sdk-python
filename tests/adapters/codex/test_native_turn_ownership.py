@@ -27,6 +27,16 @@ from band.testing import (
     events_of_type,
     reported_failures,
 )
+from tests.adapters.codex.codexturns import (
+    FIRST_THREAD_ID,
+    FakeCodexClient,
+    event_notification,
+    event_request,
+    final_text,
+    make_codex_adapter,
+    tool_call_request,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     ACCEPTED,
     DECLINED,
@@ -52,16 +62,6 @@ from tests.adapters.codex.kit import (
     send_bootstrap,
     started_sub_agent,
     thread_of,
-)
-from tests.adapters.codexturns import (
-    FIRST_THREAD_ID,
-    FakeCodexClient,
-    event_notification,
-    event_request,
-    final_text,
-    make_codex_adapter,
-    tool_call_request,
-    turn_completed,
 )
 from tests.adapters.roompeer import NO_ROLLOUT
 

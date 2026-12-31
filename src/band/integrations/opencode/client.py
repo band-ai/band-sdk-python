@@ -11,7 +11,12 @@ from urllib.parse import quote
 import httpx
 from pydantic import BaseModel, Field, TypeAdapter
 
-from band.integrations.opencode.events import OpencodeMessageInfo, OpencodePart
+from band.integrations.opencode.events import (
+    OpencodeMessageInfo,
+    OpencodePart,
+    OpencodeRole,
+    OpencodeSessionStatus,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +66,12 @@ def _automatic_compaction(entry: dict[str, Any]) -> bool:
         and isinstance(metadata, dict)
         and metadata.get("compaction_continue") is True
     )
+
+
+def _overflow_compaction(entry: dict[str, Any]) -> bool:
+    """The compaction of a prompt that overflowed, after which OpenCode repeats
+    that prompt's message, unmarked, under a new id."""
+    return _automatic_compaction(entry) and entry["parts"][0].get("overflow") is True
 
 
 @runtime_checkable
@@ -202,7 +213,9 @@ class HttpOpencodeClient(OpencodeClientProtocol):
         if not isinstance(sessions, dict):
             raise ValueError("Invalid OpenCode status map")
         # OpenCode removes idle sessions from this map.
-        if session_id in sessions and sessions[session_id] != {"type": "idle"}:
+        if session_id in sessions and sessions[session_id] != {
+            "type": OpencodeSessionStatus.IDLE
+        }:
             return []
         # A tool step can be complete while the prompt is still running.
         # The final assistant message may have landed during the status read.
@@ -215,25 +228,28 @@ class HttpOpencodeClient(OpencodeClientProtocol):
     ) -> list[SessionMessage]:
         replies: list[SessionMessage] = []
         parent: str | None = None
+        repeats_prompt = False
         async for entry in self._recent_messages(session_id):
             info = entry.get("info")
             if not isinstance(info, dict) or info.get("sessionID") != session_id:
                 continue
-            if info.get("role") == "assistant" and parent is None:
+            if info.get("role") == OpencodeRole.ASSISTANT and parent is None:
                 replies.append(SessionMessage.model_validate(entry))
-            if info.get("role") != "user":
+            if info.get("role") != OpencodeRole.USER:
                 continue
             if not parent:
                 parent = info.get("id")
                 if not parent:
                     return []
+            if repeats_prompt and not _overflow_compaction(entry):
+                return []
             if info.get("id") == prompt_id:
                 steps = [
                     reply for reply in reversed(replies) if reply.info.answers(parent)
                 ]
                 return steps if steps and steps[-1].info.complete else []
-            if not _automatic_compaction(entry):
-                return []
+            # An unmarked message is ours only if an overflow came right before it.
+            repeats_prompt = not _automatic_compaction(entry)
         return []
 
     async def _recent_messages(self, session_id: str) -> AsyncIterator[dict[str, Any]]:

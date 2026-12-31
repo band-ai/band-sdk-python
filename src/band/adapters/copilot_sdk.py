@@ -73,9 +73,14 @@ from band.runtime.custom_tools import (
     format_validation_error,
     run_custom_tool,
 )
-from band.runtime.formatters import format_current_inputs, messages_before
+from band.runtime.formatters import format_current_inputs
 from band.runtime.prompts import render_system_prompt
-from band.runtime.sessionresume import SessionSeed
+from band.runtime.sessionresume import (
+    OwedUpdates,
+    SessionSeed,
+    fetch_transcript,
+    seeding_roster,
+)
 from band.runtime.tools import (
     get_band_tool_category,
     image_block_placeholder,
@@ -131,6 +136,9 @@ logger = logging.getLogger(__name__)
 
 _PROVIDER = "copilot_sdk"
 
+# The part of the setup budget that reading a room's history may take.
+_HISTORY_READ_SHARE = 0.5
+
 # Frames the room transcript replayed into a fresh session's seeding prompt.
 HISTORY_HEADING = "[Previous conversation context:]"
 
@@ -185,33 +193,54 @@ class CopilotSDKAdapterConfig(BaseAdapterConfig):
     transition_timeout_s: PositiveFloat = SHARED_TRANSITION_TIMEOUT_S
 
 
+@dataclass(eq=False)
+class SessionCallbacks:
+    """What one native session's tool and ask_user handlers are bound to.
+
+    A session keeps its handlers across turns, so they reach a turn only
+    through ``turn``: the one whose idle observer and callback count are live.
+    """
+
+    turn: SessionTurn | None = None
+
+
 @dataclass
 class RoomSession:
     """The room's live Copilot session and the session ids it resumes from.
 
-    ``resumable`` moves to the live session only once its seed completes, so a
-    session that never received its seed is never resumed.
+    ``resumable`` moves to the live session only once a prompt of it completes,
+    so a session that never answered is never resumed. One that answered without
+    the room's history is resumed only here: it is not recorded until it has it.
     """
 
     live: str | None = None
     seed: SessionSeed = field(default_factory=SessionSeed)
+    updates: OwedUpdates = field(default_factory=OwedUpdates)
     resumable: str | None = None
     recorded: str | None = None
     # True once bootstrap has considered history's room_to_session entry, so a
     # forgotten session is not re-adopted from the same history payload.
     history_applied: bool = False
     activity: SessionActivity | None = None
-    # The turn whose idle observer and callback count are still live.
-    turn: SessionTurn | None = None
+    callbacks: SessionCallbacks = field(default_factory=SessionCallbacks)
 
     @property
     def unseeded(self) -> str | None:
-        """The live session's id while its seeding prompt has not completed."""
-        return self.live if self.seed.replay_due else None
+        """The live session's id while none of its prompts has completed."""
+        owed = self.seed.replay_due and self.live != self.resumable
+        return self.live if owed else None
+
+    @property
+    def unrecordable(self) -> str | None:
+        """The id of a session that answered but still lacks the room's history."""
+        owed = self.seed.replay_due and self.live == self.resumable
+        return self.live if owed else None
 
     def confirm_seed(self) -> None:
-        """Record that the live session's seeding prompt completed."""
+        """Record that a prompt of the live session completed."""
         self.seed.confirm()
+        # Settled even while the history is owed: this session is kept.
+        self.updates.settle()
         self.resumable = self.live
 
     def forget(self, session_id: str) -> None:
@@ -250,6 +279,10 @@ class SessionTurn:
     room_id: str
     session: CopilotSession
     room: RoomSession
+    # The session's registration, which outlives a room moving to another one.
+    registered: SessionCallbacks
+    tools: AgentToolsProtocol
+    state: TurnState
     # Set when the prompt is sent, cleared once it returns; a prompt that is
     # cancelled or fails leaves it set.
     prompting: bool = False
@@ -267,8 +300,18 @@ class SessionTurn:
         if self.unsubscribe is not None:
             self.unsubscribe()
             self.unsubscribe = None
-        if self.room.turn is self:
-            self.room.turn = None
+        if self.registered.turn is self:
+            self.registered.turn = None
+
+
+def _inactive_call(tool_name: str) -> ToolResult:
+    """The logged refusal of a tool call that no running turn owns."""
+    logger.info("Refused %s: no active turn owns the call", tool_name)
+    return ToolResult(
+        text_result_for_llm="This room's turn is no longer active",
+        result_type="failure",
+        error="room inactive",
+    )
 
 
 def _turn_incident(data: object) -> str | None:
@@ -413,11 +456,10 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         self._client_factory = client_factory
         self._custom_tools: list[CustomToolDef] = list(additional_tools or [])
         self._session_manager: CopilotSessionManager | None = None
-        # Rebound when each turn starts; tool handlers resolve through this so
-        # they never stay bound to a stale tools object from an earlier turn.
+        # The tools of the turn that may still deliver in each room; leaving the
+        # room withdraws them.
         self._room_tools: dict[str, AgentToolsProtocol] = {}
         self._sessions: dict[str, RoomSession] = {}
-        self._turn_state: dict[str, TurnState] = {}
         self._backend_turns: BackendTurns[SessionTurn] = BackendTurns(
             self._abort_turn, provider=_PROVIDER, requires_confirmation=True
         )
@@ -509,14 +551,21 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         await self.backend_turns.settled(room_id)
         self._require_session_settled(room_id)
         self._room_tools.pop(room_id, None)
-        if self._session_manager:
-            await self._session_manager.cleanup_session(room_id)
+        await self._close_session(room_id)
         if (
             room := self._sessions.get(room_id)
         ) is not None and room.activity is not None:
             await room.activity.close()
         self._sessions.pop(room_id, None)
-        self._turn_state.pop(room_id, None)
+
+    async def _close_session(self, room_id: str) -> None:
+        """Disconnect the room's session, deleting one no restart could resume."""
+        if self._session_manager is None:
+            return
+        await self._session_manager.cleanup_session(room_id)
+        room = self._sessions.get(room_id)
+        if room is not None and room.unrecordable is not None:
+            await self._session_manager.delete_session(room.unrecordable)
 
     def _require_session_settled(self, room_id: str) -> None:
         """Keep callback ownership until the session supplies settlement evidence."""
@@ -530,6 +579,8 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         await self.backend_turns.drain()
         for room_id in self._sessions:
             self._require_session_settled(room_id)
+        for room_id in list(self._sessions):
+            await self._close_session(room_id)
         if self._session_manager:
             await self._session_manager.stop()
         for room in self._sessions.values():
@@ -537,7 +588,6 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
                 await room.activity.close()
         self._room_tools.clear()
         self._sessions.clear()
-        self._turn_state.clear()
 
     # --- Message handling --------------------------------------------------
 
@@ -562,7 +612,10 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
             )
 
         # Same-session calls must not interleave; other rooms run concurrently.
-        async with self._session_manager.turn_lock(room_id):
+        async with (
+            self._session_manager.turn_lock(room_id),
+            self._room(room_id).updates.owing(contacts_msg),
+        ):
             # Refuse while a prior stop is unconfirmed or the room is unavailable,
             # instead of parking forever under the turn lock on prior.ready.
             await self.backend_turns.require_admission(room_id, tools)
@@ -570,9 +623,6 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
             # session stays valid for the next message, an unseeded one is
             # discarded so the next message starts over and replays.
             async with self.backend_turns.running(room_id):
-                # Bound once the previous turn's abort has settled and this
-                # message holds the room, so neither a queued message nor a
-                # late call from the stopped turn reaches this turn's tools.
                 self._room_tools[room_id] = tools
                 prepare = asyncio.ensure_future(
                     self._prepare_turn(
@@ -607,17 +657,20 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
                     live.room.activity = SessionActivity(session)
                 activity = live.room.activity
                 activity.bind(tools)
+                participants_msg = seeding_roster(
+                    live.room.seed,
+                    tools,
+                    participants_msg,
+                    is_session_bootstrap=is_session_bootstrap,
+                )
                 prompt = self._compose_prompt(
                     messages,
                     participants_msg,
-                    contacts_msg,
+                    live.room.updates.carry(),
                     inject_text=live.inject_text,
                 )
 
-                # The session's ask_user handler reads this slot; safe because the
-                # turn lock serializes turns per room.
-                turn = TurnState(audience=distinct_sender_ids(messages))
-                self._turn_state[room_id] = turn
+                turn = live.state
                 # Registered with no await before the prompt, and kept past a
                 # cancelled or failed prompt until the idle that confirms the stop.
                 self._observe_idle(live)
@@ -636,7 +689,6 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
                     live.room.confirm_seed()
                 finally:
                     activity.retire(tools)
-                    self._turn_state.pop(room_id, None)
                     # No-op unless Emit.USAGE is on / usage is non-empty; best-effort,
                     # never raises. In the finally so a turn that errors or times out
                     # AFTER a model call still reports the tokens it spent.
@@ -674,10 +726,10 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         return self._sessions.setdefault(room_id, RoomSession())
 
     async def _drop_session(self, room_id: str, room: RoomSession) -> None:
-        """Abort and drop a failed turn's session, discarding it if never seeded.
+        """Abort and drop a failed turn's session, discarding it if it never answered.
 
-        An unseeded session was created by this process and is never resumed,
-        so its disk state is only clutter; a seeded one is resumed next turn.
+        One that never answered was created by this process and is never resumed,
+        so its disk state is only clutter; any other is resumed next turn.
         """
         assert self._session_manager is not None
         if (unseeded := room.unseeded) is not None:
@@ -721,7 +773,15 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
             messages,
             is_session_bootstrap=is_session_bootstrap,
         )
-        return SessionTurn(room_id, session, room, inject_text=inject_text)
+        return SessionTurn(
+            room_id,
+            session,
+            room,
+            registered=room.callbacks,
+            tools=tools,
+            state=TurnState(audience=distinct_sender_ids(messages)),
+            inject_text=inject_text,
+        )
 
     async def _obtain_session(
         self,
@@ -736,7 +796,8 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
 
         Without a live session, the room's resumable session is resumed, or
         a fresh one created when no persisted identity exists. Until its seed
-        completes, a fresh session is owed the room's transcript.
+        completes, a fresh session is owed the room's transcript; one that
+        answered without it stays, and gets it once it can be read.
         """
         manager = self._session_manager
         assert manager is not None  # guarded by on_message
@@ -753,8 +814,9 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
                 room.resumable = room.recorded = history.room_to_session.get(room_id)
                 room.history_applied = True
             await manager.ensure_started()
+            callbacks = SessionCallbacks()
             kwargs = self._session_kwargs(
-                room_id, self._build_bridged_tools(room_id, tools)
+                callbacks, self._build_bridged_tools(callbacks, tools)
             )
             session = (
                 await self._resume_session(room_id, room.resumable, kwargs)
@@ -764,6 +826,7 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
             if session is None:
                 session = await self._create_session(room_id, kwargs)
             manager.store_session(room_id, session)
+            room.callbacks = callbacks
 
         if not room.seed.replay_due:
             return session, None
@@ -772,6 +835,7 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
             if is_session_bootstrap
             else await self._fetch_transcript(tools, room_id, messages)
         )
+        room.seed.carried = text is not None
         return session, text or None
 
     async def _fetch_transcript(
@@ -779,23 +843,24 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         tools: AgentToolsProtocol,
         room_id: str,
         messages: Sequence[PlatformMessage],
-    ) -> str:
-        """Fetch the room transcript for a session seeded off-bootstrap.
-
-        The runtime hands history over only on bootstrap. The transcript
-        stops before the turn's earliest input, which this turn delivers.
-        """
+    ) -> str | None:
+        """Fetch the transcript for an off-bootstrap seed; ``None`` if unreadable."""
         assert self.history_converter is not None  # set in __init__
         try:
-            context = await tools.fetch_room_context(room_id=room_id)
-            raw = messages_before(context.get("data") or [], messages)
+            # Within the setup budget, so a slow read costs the turn its history,
+            # not its answer.
+            async with asyncio.timeout(
+                self.config.transition_timeout_s * _HISTORY_READ_SHARE
+            ):
+                raw = await fetch_transcript(tools, room_id=room_id, messages=messages)
         except Exception:
             logger.warning(
-                "Room %s: could not fetch history to seed the new Copilot session",
+                "Room %s: could not read history; its Copilot session answers "
+                "without it and is not recorded for resume",
                 room_id,
                 exc_info=True,
             )
-            return ""
+            return None
         return self.history_converter.convert(raw).text
 
     async def _resume_session(
@@ -827,7 +892,8 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
                 raise
             room.forget(stored_id)
             raise
-        room.live, room.seed = stored_id, SessionSeed(restored=True)
+        if stored_id != room.live:
+            room.live, room.seed = stored_id, SessionSeed(restored=True)
         logger.info("Room %s: resumed Copilot session %s", room_id, stored_id)
         return session
 
@@ -879,7 +945,7 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         return session
 
     def _session_kwargs(
-        self, room_id: str, bridged_tools: list[Tool]
+        self, callbacks: SessionCallbacks, bridged_tools: list[Tool]
     ) -> dict[str, Any]:
         """Return the shared kwargs for create_session / resume_session."""
         # Restrict the session to our bridged tools — keeps Copilot's
@@ -899,44 +965,53 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
             # allowing it does not weaken the approve_all stance above.
             available_tools.append("ask_user")
             kwargs["on_user_input_request"] = (
-                self._manual_user_input_handler(room_id, self._ask_user)
+                self._manual_user_input_handler(callbacks, self._ask_user)
                 if callable(self._ask_user)
-                else self._make_room_ask_user_handler(room_id)
+                else self._make_room_ask_user_handler(callbacks)
             )
         return kwargs
 
     def _manual_user_input_handler(
-        self, room_id: str, handler: UserInputHandler
+        self, callbacks: SessionCallbacks, handler: UserInputHandler
     ) -> UserInputHandler:
         def handle(request: UserInputRequest, context: dict[str, str]) -> Any:
-            tools = self._room_tools.get(room_id)
-            if tools is not None:
-                retain_request_permission(tools)
+            live = callbacks.turn
+            if live is None or not self._is_prompting(live):
+                return room_inactive_answer()
+            retain_request_permission(live.tools)
             result = handler(request, context)
             if not inspect.isawaitable(result):
                 return result
-            return self._await_counted(room_id, result)
+            return self._await_counted(live, result)
 
         return handle
 
-    async def _await_counted(self, room_id: str, pending: Awaitable[Any]) -> Any:
-        """Await a developer handler's answer as one counted SDK callback."""
-        with self._callback(room_id):
-            return await pending
+    async def _await_counted(self, live: SessionTurn, pending: Awaitable[Any]) -> Any:
+        """Await a developer handler's answer as one counted SDK callback,
+        dropping one that arrives after its turn stopped."""
+        with self._counted(live):
+            answer = await pending
+            return answer if self._is_prompting(live) else room_inactive_answer()
 
-    def _make_room_ask_user_handler(self, room_id: str) -> UserInputHandler:
-        """Bind the room id for the session's ask_user → room bridge."""
+    def _make_room_ask_user_handler(
+        self, callbacks: SessionCallbacks
+    ) -> UserInputHandler:
+        """Bind the session's ask_user → room bridge."""
 
         async def handle(
             request: UserInputRequest, _context: dict[str, str]
         ) -> UserInputResponse:
-            with self._callback(room_id):
-                return await self._deliver_question_to_room(room_id, request)
+            # A late dispatch after the turn/room ended (the SDK never
+            # cancels pending asks) must degrade, not crash the RPC.
+            if (live := callbacks.turn) is None:
+                return room_inactive_answer()
+            with self._counted(live):
+                return await self._deliver_question_to_room(live, request)
 
         return handle
 
     async def _deliver_question_to_room(
-        self, room_id: str, request: UserInputRequest
+        self, live: SessionTurn, request: UserInputRequest
     ) -> UserInputResponse:
         """Post an ask_user question to the room and resolve the tool call.
 
@@ -947,11 +1022,8 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         becomes the turn's room output and the answer arrives as the next
         message on the same persisted session.
         """
-        room_tools = self._room_tools.get(room_id)
-        turn = self._turn_state.get(room_id)
-        if room_tools is None or turn is None:
-            # A late dispatch after the turn/room ended (the SDK never
-            # cancels pending asks) must degrade, not crash the RPC.
+        room_tools = live.tools
+        if not self._is_prompting(live):
             return room_inactive_answer()
         if refusal := declined_turn_refusal(room_tools):
             return freeform_answer(refusal)
@@ -959,15 +1031,17 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         # The question is the turn's reply, so a "waiting for your answer"
         # wrap-up is not relayed on top of it.
         try:
-            mentions = await automatic_mentions(room_tools, turn.audience)
-            if self._turn_state.get(room_id) is not turn:
+            mentions = await automatic_mentions(room_tools, live.state.audience)
+            if not self._is_prompting(live):
                 return room_inactive_answer()
             if not mentions:
                 return no_recipients_answer()
             await deliver_reply(room_tools, rendered, mentions=mentions)
         except DeliveryFailedError as exc:
             logger.warning(
-                "Room %s: ask_user question delivery failed: %s", room_id, exc.cause
+                "Room %s: ask_user question delivery failed: %s",
+                live.room_id,
+                exc.cause,
             )
             return delivery_failed_answer(exc.cause)
         # The ack echoes the rendered form so the model knows exactly what
@@ -977,7 +1051,7 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
     # --- Tool bridging -------------------------------------------------------
 
     def _build_bridged_tools(
-        self, room_id: str, tools: AgentToolsProtocol
+        self, callbacks: SessionCallbacks, tools: AgentToolsProtocol
     ) -> list[Tool]:
         """Bridge Band platform tools + developer custom tools as Copilot tools."""
         schemas = tools.get_openai_tool_schemas(
@@ -993,7 +1067,7 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         )
         merged = schemas + custom_tools_to_schemas(self._custom_tools, "openai")
 
-        handler = self._make_tool_handler(room_id)
+        handler = self._make_tool_handler(callbacks)
         bridged: list[Tool] = []
         seen: set[str] = set()
         for schema in merged:
@@ -1015,43 +1089,41 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
                 )
         return bridged
 
-    def _make_tool_handler(self, room_id: str) -> Callable[[ToolInvocation], Any]:
-        """Build the per-room tool handler Copilot invokes for bridged tools.
+    def _make_tool_handler(
+        self, callbacks: SessionCallbacks
+    ) -> Callable[[ToolInvocation], Any]:
+        """Build the per-session tool handler Copilot invokes for bridged tools.
 
-        Binds ``room_id`` and runs each call as the sub-agent that issued it
-        (``None`` for the root agent); the logic lives in
-        :meth:`_execute_bridged_tool`.
+        Runs each call as the sub-agent that issued it (``None`` for the root
+        agent); the logic lives in :meth:`_execute_bridged_tool`.
         """
 
         async def handle(invocation: ToolInvocation) -> ToolResult:
-            with self._callback(room_id), calling_as(invocation.agent_id):
-                return await self._execute_bridged_tool(room_id, invocation)
+            if (live := callbacks.turn) is None:
+                return _inactive_call(invocation.tool_name)
+            with self._counted(live), calling_as(invocation.agent_id):
+                return await self._execute_bridged_tool(live, invocation)
 
         return handle
 
     async def _execute_bridged_tool(
-        self, room_id: str, invocation: ToolInvocation
+        self, live: SessionTurn, invocation: ToolInvocation
     ) -> ToolResult:
-        """Execute one bridged tool call, reporting it as platform events."""
+        """Execute one bridged tool call on its own turn's tools, reporting it
+        as platform events."""
         tool_name = invocation.tool_name
         arguments = (
             invocation.arguments if isinstance(invocation.arguments, dict) else {}
         )
-        # Resolve at call time: sessions outlive any single message, and a
-        # fresh AgentToolsProtocol arrives with every turn. Captured
-        # before any await, so a call orphaned by a turn timeout records its
-        # effect on its own turn's ledger, never a LATER turn's.
-        room_tools = self._room_tools.get(room_id)
-        if room_tools is None:
-            return ToolResult(
-                text_result_for_llm=f"Room {room_id} is no longer active",
-                result_type="failure",
-                error="room inactive",
-            )
+        room_tools = live.tools
+        if not self._is_prompting(live):
+            return _inactive_call(invocation.tool_name)
 
         should_report = Emit.TOOL_CALLS in self.features.emit
         if should_report:
             await self._report_tool_call(room_tools, invocation, arguments)
+            if not self._is_prompting(live):
+                return _inactive_call(invocation.tool_name)
         if refusal := declined_turn_refusal(room_tools):
             return await self._fail_tool_call(
                 room_tools, invocation, refusal, report=should_report
@@ -1239,7 +1311,7 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
                 live.idled.set()
                 self._settle(live)
 
-        live.room.turn = live
+        live.registered.turn = live
         live.unsubscribe = live.session.on(on_event)
 
     def _settle(self, live: SessionTurn) -> None:
@@ -1268,19 +1340,20 @@ class CopilotSDKAdapter(BatchInputAdapter[CopilotSDKSessionState]):
         live.stop_observing()
         self.backend_turns.confirm_stopped(live.room_id, live)
 
+    def _is_prompting(self, live: SessionTurn) -> bool:
+        """Whether ``live``'s prompt still runs with no stop asked, so a
+        callback may act for it."""
+        return live.prompting and self.backend_turns.is_active(live.room_id, live)
+
     @contextmanager
-    def _callback(self, room_id: str) -> Iterator[None]:
-        """Count one SDK callback against the room's turn until it returns."""
-        room = self._sessions.get(room_id)
-        live = room.turn if room is not None else None
-        if live is not None:
-            live.callbacks += 1
+    def _counted(self, live: SessionTurn) -> Iterator[None]:
+        """Count one SDK callback against ``live`` until it returns."""
+        live.callbacks += 1
         try:
             yield
         finally:
-            if live is not None:
-                live.callbacks -= 1
-                self._settle(live)
+            live.callbacks -= 1
+            self._settle(live)
 
     async def _run_turn(
         self, live: SessionTurn, prompt: str, turn: TurnState

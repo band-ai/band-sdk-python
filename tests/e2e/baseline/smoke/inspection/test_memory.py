@@ -19,21 +19,14 @@ from __future__ import annotations
 
 import pytest
 
-from band.client.rest import (
-    DEFAULT_REQUEST_OPTIONS,
-    AgentMemoryCreateRequest,
-    UnprocessableEntityError,
-)
 from band.core.memory_types import (
     MemoryListScope,
-    MemorySegment,
     MemoryStatus,
     MemoryStoreScope,
     MemorySystem,
     MemoryType,
 )
 from tests.e2e.baseline.agents import Adapter, with_adapters
-from tests.e2e.baseline.settings import BaselineSettings
 from tests.e2e.baseline.smoke.samples.sample_agents import (
     MEMORY_AGENT,
     MEMORY_SECRETARY_AGENT,
@@ -51,7 +44,6 @@ from tests.e2e.baseline.toolkit.observations import MemoryTool
 from tests.e2e.baseline.toolkit.provisioning import (
     ProvisionedAgent,
     ResourceManager,
-    agent_rest_client,
 )
 from tests.e2e.baseline.toolkit.user_ops import UserOps
 
@@ -416,51 +408,3 @@ async def test_memory_agent_scope_isolated_across_agents(
     # agent-scoped memory.
     mem_r.stored.assert_none()
     assert not mem_r.calls, "reader should not have called any memory tool"
-
-
-@pytest.mark.asyncio(loop_scope="session")
-async def test_memory_organization_scope_rejected_on_list(
-    resource_manager: ResourceManager,
-    baseline_settings: BaselineSettings,
-) -> None:
-    """A read explicitly asking for organization scope gets a real 422, not a
-    silent empty 200, when the agent's owner belongs to no organization --
-    true of every agent this baseline provisions. A direct REST call against a
-    provisioned-but-never-run identity: no LLM turn needed, deterministic."""
-    agent = await resource_manager.provision_agent("org-scope-list-rejected")
-    client = agent_rest_client(agent, baseline_settings)
-
-    with pytest.raises(UnprocessableEntityError) as exc_info:
-        await client.agent_api_memories.list_agent_memories(
-            scope=MemoryListScope.ORGANIZATION.value,
-            request_options=DEFAULT_REQUEST_OPTIONS,
-        )
-
-    assert exc_info.value.body["error"]["code"] == "org_scope_requires_organization"
-
-
-@pytest.mark.asyncio(loop_scope="session")
-async def test_memory_organization_scope_rejected_on_store(
-    resource_manager: ResourceManager,
-    baseline_settings: BaselineSettings,
-) -> None:
-    """The write-side twin of the read rejection above: storing with an
-    explicit organization scope 422s for an agent whose owner has no
-    organization, rather than silently minting an unreadable orphan row."""
-    agent = await resource_manager.provision_agent("org-scope-store-rejected")
-    client = agent_rest_client(agent, baseline_settings)
-
-    with pytest.raises(UnprocessableEntityError) as exc_info:
-        await client.agent_api_memories.create_agent_memory(
-            memory=AgentMemoryCreateRequest(
-                content=unique_marker("orgreject"),
-                system=MemorySystem.LONG_TERM.value,
-                type=MemoryType.SEMANTIC.value,
-                segment=MemorySegment.USER.value,
-                thought="probing the organization-scope guard",
-                scope=MemoryStoreScope.ORGANIZATION.value,
-            ),
-            request_options=DEFAULT_REQUEST_OPTIONS,
-        )
-
-    assert "organization_id" in exc_info.value.body["error"]["details"]

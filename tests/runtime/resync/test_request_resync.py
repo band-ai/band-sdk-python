@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from band.runtime.execution import ExecutionContext
-from band.runtime.scheduler import ResyncRequest
-from tests.runtime.conftest import wait_for_condition
+from band.runtime.execution.scheduler import ResyncRequest
+from tests.runtime.waiting import wait_for_condition
 
 
 class TestRequestResync:

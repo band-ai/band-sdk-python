@@ -15,13 +15,9 @@ from band.platform.link import BandLink
 from band.platform.message_lifecycle import ActionablePage
 from band.runtime.execution import ExecutionContext
 from band.runtime.sessionconfig import SessionConfig
-from tests.conftest import mirror_settlement_results
-from tests.runtime.helpers import (
-    AGENT_ID,
-    ROOM_ID,
-    rest_client_over,
-)
+from tests.runtime.helpers import AGENT_ID, ROOM_ID, rest_client_over
 from tests.runtime.resync.kit import ReconciledRoom, ReconciliationPeer
+from tests.support.links import mirror_settlement_results
 
 
 @pytest.fixture
@@ -67,11 +63,6 @@ def mock_link() -> MagicMock:
     link.__aiter__ = lambda self: empty_aiter()
 
     return link
-
-
-@pytest.fixture
-def mock_handler():
-    return AsyncMock()
 
 
 @pytest_asyncio.fixture(loop_scope="function")

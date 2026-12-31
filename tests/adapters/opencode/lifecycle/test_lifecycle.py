@@ -67,7 +67,7 @@ class TestLifecycle:
                 input_tokens=100, output_tokens=20
             )
             tools.turn.settle()
-            adapter._finish_turn(room_state)
+            adapter._resolve_turn(room_state.turn)
             # ...and a racing message begins (and finishes) the next turn
             # before the first on_message resumes.
             adapter._begin_turn(
@@ -77,7 +77,7 @@ class TestLifecycle:
                 tools=tools_protocol(tools),
                 sender_ids=("user-2",),
             )
-            adapter._finish_turn(room_state)
+            adapter._resolve_turn(room_state.turn)
             await orig_prompt(*args, **kwargs)
 
         with patch.object(fake_client, "prompt_async", racing_prompt):
@@ -115,7 +115,6 @@ class TestLifecycle:
         )
         tools = FakeAgentTools(participants=ROOM_MEMBERS)
         room_state = await adapter._get_or_create_room_state("room-1")
-        room_state.tools = tools_protocol(tools)
 
         first_turn = adapter._begin_turn(
             room_state,

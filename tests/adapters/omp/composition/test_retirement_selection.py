@@ -10,14 +10,14 @@ import pytest
 from band.adapters.omp import OmpPermissionRequest
 from band.core.model_catalog import ModelSelection
 from band.integrations.omp import OMP_FORM_APPROVE
-from band.integrations.omprpc import OmpProcessError
+from band.integrations.omp.rpc import OmpProcessError
 from band.runtime.tools import AgentTools
 from tests.adapters.lifecycle.runtime import ReplyingPlatform
 from tests.adapters.omp.mailboxkit import mailbox_adapter, room_client
 from tests.adapters.omp.mailboxpeer import MODEL_PROVIDER, PUBLIC_MODEL, model_reply
 from tests.adapters.omp.turns import run_turn
-from tests.integrations.omprpc.callbacks import StubbornCallbackObserver
-from tests.integrations.omprpc.completion import NO_CALLBACK_GRACE_S
+from tests.integrations.omp.rpc.callbacks import StubbornCallbackObserver
+from tests.integrations.omp.rpc.completion import NO_CALLBACK_GRACE_S
 from tests.runtime.helpers import ALICE
 from tests.toolkit.tasks import background
 

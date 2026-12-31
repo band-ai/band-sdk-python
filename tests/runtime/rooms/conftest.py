@@ -9,16 +9,6 @@ from tests.runtime.helpers import RoomCleanup, StartGate
 
 
 @pytest.fixture
-def start_gate() -> StartGate:
-    return StartGate()
-
-
-@pytest.fixture
-def room_cleanup() -> RoomCleanup:
-    return RoomCleanup()
-
-
-@pytest.fixture
 async def rooms(
     start_gate: StartGate, room_cleanup: RoomCleanup
 ) -> AsyncIterator[RoomExecutions]:

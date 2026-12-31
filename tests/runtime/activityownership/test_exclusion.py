@@ -7,7 +7,6 @@ import pytest
 from band.platform.event import PlatformEvent
 from band.runtime.execution import ExecutionContext
 from band.runtime.tools.agent import AgentTools
-from tests.conftest import make_message_event
 from tests.runtime.activityownership.kit import (
     ActivityPlatform,
     deliver_event,
@@ -15,6 +14,7 @@ from tests.runtime.activityownership.kit import (
     report_every_kind,
 )
 from tests.runtime.helpers import ROOM_ID
+from tests.support.events import make_message_event
 
 
 @pytest.mark.looptime

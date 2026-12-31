@@ -229,6 +229,38 @@ class TestBackendTurns:
         await turns.require_admission(ROOM, FakeAgentTools())
 
     @pytest.mark.looptime
+    async def test_an_expired_stop_is_sent_again_only_for_its_own_turn(
+        self, cancel: RecordingCancel
+    ) -> None:
+        cancel.hold()
+        turns = BackendTurns(cancel, provider="test", requires_confirmation=True)
+        async with turns.running(ROOM, HANDLE):
+            turns.cancel(ROOM)
+        await turns.settled(ROOM)
+        cancel.release.set()
+
+        turns.resend_stop(ROOM, "another turn")
+        await turns.drain()
+        assert cancel.finished == []
+
+        turns.resend_stop(ROOM, HANDLE)
+        await turns.drain()
+        assert cancel.finished == [HANDLE]
+
+    async def test_a_stop_in_flight_is_not_sent_twice(
+        self, cancel: RecordingCancel
+    ) -> None:
+        cancel.hold()
+        turns = BackendTurns(cancel, provider="test", requires_confirmation=True)
+        async with turns.running(ROOM, HANDLE):
+            turns.cancel(ROOM)
+            turns.resend_stop(ROOM, HANDLE)
+        cancel.release.set()
+        await turns.drain()
+
+        assert cancel.sent == [HANDLE]
+
+    @pytest.mark.looptime
     async def test_cancel_cancelled_without_evidence_can_latch_unavailable(
         self,
     ) -> None:

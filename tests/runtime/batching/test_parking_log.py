@@ -7,14 +7,14 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from band.runtime.delivery import DeliveryLifecycle, TurnOutcome
+from band.runtime.execution.delivery import DeliveryLifecycle, TurnOutcome
 from tests.runtime.batching.kit import FakeRoom, started_room
 from tests.runtime.helpers import ROOM_ID
 
 pytestmark = pytest.mark.looptime
 
-EXECUTION_LOGGER = "band.runtime.execution"
-SCHEDULER_LOGGER = "band.runtime.scheduler"
+EXECUTION_LOGGER = "band.runtime.execution.roomexecution"
+SCHEDULER_LOGGER = "band.runtime.execution.scheduler"
 
 
 @pytest.fixture(autouse=True)

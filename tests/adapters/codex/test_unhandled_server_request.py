@@ -11,13 +11,13 @@ import pytest
 from band.integrations.codex import RpcEvent
 from band.integrations.codex.types import CodexRequestMethod
 from band.runtime.tools import BandTool
-from tests.adapters.codex.kit import CodexRoom, RefusalFailsClient
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FIRST_THREAD_ID,
     event_request,
     tool_call_request,
     turn_completed,
 )
+from tests.adapters.codex.kit import CodexRoom, RefusalFailsClient
 from tests.adapters.waiting import until
 
 # JSON-RPC's standard code for a method the receiver does not implement.

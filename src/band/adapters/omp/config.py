@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, PositiveFloat, field_validator, model_val
 
 from band.core.adapterconfig import BaseAdapterConfig
 from band.integrations.omp import OMP_APPROVAL_MODE_ALWAYS_ASK, validate_omp_command
-from band.integrations.ompprocess import DEFAULT_OMP_COMMAND, OmpMcpServer
+from band.integrations.omp.process import DEFAULT_OMP_COMMAND, OmpMcpServer
 
 
 class OmpAdapterConfig(BaseAdapterConfig):

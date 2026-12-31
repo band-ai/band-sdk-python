@@ -19,7 +19,6 @@ from band.client.streaming.client import AgentControlPayload, WireEvent
 from band.platform.event import PlatformEvent, WebSocketDisconnectedEvent
 from band.platform.link import BandLink
 from band.testing import FakePhoenixServer, close_transport, fake_phoenix_server
-from tests.conftest import TERMINAL_SUPERSEDE, spy_on_reconciliation_drain
 from tests.platform.linkclose.kit import (
     CONTROL_TOPIC,
     control_wire_payload,
@@ -28,6 +27,8 @@ from tests.platform.linkclose.kit import (
     make_link,
 )
 from tests.platform.recovery.kit import ROOM_ID, ROOM_TOPICS
+from tests.support.disconnects import TERMINAL_SUPERSEDE
+from tests.support.links import spy_on_reconciliation_drain
 from tests.websocket.client.kit import observe_retries
 
 # A healthy step takes milliseconds; a hung one fails its example within this.

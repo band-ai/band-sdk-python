@@ -8,9 +8,6 @@ from acp.exceptions import RequestError
 
 from band.core.types import MessageType
 from band.integrations.acp.failure import prompt_timeout_failure
-from tests.integrations.acp.conftest import (
-    make_tool_call_message,
-)
 from tests.integrations.acp.serverfailures.kit import (
     assert_default_room_failure,
     prompt,
@@ -20,6 +17,7 @@ from tests.integrations.acp.serverkit import (
     deliver_server_message,
     failure_event,
     make_platform_message,
+    make_tool_call_message,
     wait_for_pending_prompt,
 )
 

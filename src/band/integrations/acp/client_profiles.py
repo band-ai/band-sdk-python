@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
+from band.integrations.acp.cursor import cancelled_request
 from band.integrations.acp.types import ChunkType, CollectedChunk
 
 logger = logging.getLogger(__name__)
@@ -181,7 +182,7 @@ class CursorACPClientProfile:
             if question.options
         ]
         if not answers:
-            return {"outcome": {"outcome": "cancelled"}}
+            return cancelled_request()
         return {"outcome": {"outcome": "answered", "answers": answers}}
 
     async def ext_notification(

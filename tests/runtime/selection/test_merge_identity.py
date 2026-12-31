@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from band.runtime.selection import Disposition, merge
+from band.runtime.execution.selection import Disposition, merge
 from tests.runtime.selection.kit import candidate
 
 

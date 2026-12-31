@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from band.runtime.cycle import TurnScope
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.tools.agent import AgentTools
 from tests.integrations.slack.wrappingkit import (
     SlackReplyBrain,
@@ -27,6 +27,7 @@ class TestBandIdentity:
         observer = AsyncMock()
         base._activity_observer = observer
         base._scope = TurnScope(control_revision=0)
+        base._scope.admit()
         await adapter.on_started("bridge", "")
 
         await adapter.on_event(

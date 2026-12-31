@@ -17,11 +17,11 @@ from band.runtime.runtime import AgentRuntime
 from band.runtime.sessionconfig import SessionConfig
 from band.testing import fake_phoenix_server
 from band.testing.phoenix_server import FakePhoenixServer
-from tests.conftest import TERMINAL_SUPERSEDE
 from tests.runtime.helpers import rest_client_over
 from tests.scenarios.observations import Observations
 from tests.scenarios.peer import AGENT_ID, BandPeer, room_json
 from tests.scenarios.script import BareExecution, Script
+from tests.support.disconnects import TERMINAL_SUPERSEDE
 
 ROOMS_TOPIC = f"agent_rooms:{AGENT_ID}"
 CONTROL_TOPIC = f"agent_control:{AGENT_ID}"

@@ -27,7 +27,7 @@ from band_mcp.shared import (
 from band.core.exceptions import BandToolError
 from band.runtime.tools import GetParticipantsInput, SendMessageInput, ToolDefinition
 from band.testing.fake_tools import FakeAgentTools
-from tests.mcp.conftest import FakeHumanTools
+from tests.mcp.humantools import FakeHumanTools
 
 
 def _definition(

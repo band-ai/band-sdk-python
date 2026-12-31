@@ -7,9 +7,9 @@ from band.core.turn_lifecycle import TurnTask, bind_turn_task
 from band.platform.event import MessageEvent, PlatformEvent
 from band.runtime.execution import ExecutionContext
 from band.runtime.tools.agent import AgentTools
-from tests.conftest import make_message_event, make_participant_added_event
 from tests.runtime.activityownership.kit import deliver_event
 from tests.runtime.helpers import IDLE, KEEP_ALIVE, LifecyclePlatform
+from tests.support.events import make_message_event, make_participant_added_event
 
 
 class TestHousekeepingWorker:

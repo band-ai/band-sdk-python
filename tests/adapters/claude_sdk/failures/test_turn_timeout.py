@@ -6,10 +6,13 @@ import asyncio
 
 import pytest
 
-from band.adapters.claude_sdk import ClaudeSDKAdapterConfig, TurnResultAlreadyReported
+from band.adapters.claude_sdk import ClaudeSDKAdapterConfig
 from band.client.streaming import ControlMode
 from band.core.exceptions import CleanupIncompleteError, RoomClosingError
-from band.core.protocols import GENERIC_PROVIDER_FAILURE_MESSAGE
+from band.core.protocols import (
+    GENERIC_PROVIDER_FAILURE_MESSAGE,
+    TurnResultAlreadyReported,
+)
 from tests.adapters.claude_sdk.fakecli import Hold, StreamFails
 from tests.adapters.claude_sdk.helpers import (
     REPORTING_BUDGET,
@@ -45,7 +48,9 @@ class TestTurnTimeout:
     async def test_a_turn_that_ignores_the_interrupt_is_closed_and_resumed(
         self, claude_room: OpenRoom, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr("band.adapters.claude_sdk._TIMEOUT_DRAIN_SECONDS", 0.05)
+        monkeypatch.setattr(
+            "band.adapters.claude_sdk.adapter._TIMEOUT_DRAIN_SECONDS", 0.05
+        )
         room = await claude_room(ClaudeSDKAdapterConfig(turn_timeout_s=TURN_TIMEOUT_S))
         room.claude.ignore_interrupt = True
         room.claude.script(

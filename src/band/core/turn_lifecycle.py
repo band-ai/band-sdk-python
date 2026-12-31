@@ -77,6 +77,13 @@ class BackendStopNotice(StrEnum):
 FailureLatch = Callable[[str, frozenset[str]], None]
 
 
+def caller_is_cancelled() -> bool:
+    """Whether the current task is itself being cancelled, rather than handling a
+    ``CancelledError`` that a stopped turn's tools raised."""
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
+
+
 def terminal_deadline() -> float:
     """The absolute end of a cleanup grace that starts now."""
     return asyncio.get_running_loop().time() + CYCLE_CANCEL_GRACE_SECONDS
@@ -347,8 +354,9 @@ class BackendTurns(Generic[H]):
 
     The adapter supplies only the cancel call for its handle; the rules live
     here. A turn is stopped at most once, never by awaiting on the caller, and
-    within ``BACKEND_CANCEL_TIMEOUT_SECONDS``. The room's next turn and its
-    teardown wait for that stop.
+    within ``BACKEND_CANCEL_TIMEOUT_SECONDS``, unless the adapter asks for
+    another attempt with ``resend_stop``. The room's next turn and its teardown
+    wait for that stop.
 
     A deadline requests abandonment only. Reuse requires matching provider
     evidence and retirement of effectful local callbacks. When bounded recovery
@@ -511,7 +519,9 @@ class BackendTurns(Generic[H]):
         try:
             yield
         except asyncio.CancelledError:
-            self.cancel(room_id)
+            # A confirmed stop may already have let a successor register.
+            if self._turns.get(room_id) is turn:
+                self.cancel(room_id)
             raise
         finally:
             if self._turns.get(room_id) is turn:
@@ -597,6 +607,11 @@ class BackendTurns(Generic[H]):
         turn.stop_requested = True
         if turn.handle is not None:
             self._stop(room_id, turn.handle)
+
+    def resend_stop(self, room_id: str, handle: H) -> None:
+        """Send an unconfirmed stop again, unless an attempt is still in flight."""
+        if self.unconfirmed_handle(room_id) is handle and not self.stopping(room_id):
+            self._stop(room_id, handle)
 
     async def stop(self, room_id: str) -> None:
         """Stop the room's backend turn and wait until that stop settles."""
@@ -770,6 +785,14 @@ class BackendTurns(Generic[H]):
         """Return the running turn's handle until stopping is requested."""
         turn = self._turns.get(room_id)
         return None if turn is None or turn.stop_requested else turn.handle
+
+    def is_active(self, room_id: str, expected: H | None) -> bool:
+        """Whether ``expected`` is the room's running turn, with no stop asked.
+
+        Only the caller can establish ``expected``: capture it when the work
+        is bound, never from the same lookup this compares it with.
+        """
+        return expected is not None and self.active_handle(room_id) is expected
 
     async def settled(self, room_id: str, *, timeout: float | None = None) -> None:
         """Wait until the room's backend stop has been sent or timed out, or

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from band.platform.link import BandLink
-from tests.conftest import make_message_event
+from tests.support.events import make_message_event
 
 
 class TestBandLinkEventQueue:

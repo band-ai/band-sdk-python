@@ -18,17 +18,14 @@ from band.core.protocols import (
 )
 from band.core.types import MessageType
 from band.platform.event import MessageEvent, PlatformEvent
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import (
     ExecutionContext,
     ExecutionHandler,
 )
+from band.runtime.execution.delivery import TurnOutcome
 from band.runtime.messages import PlatformMessage
 from band.runtime.sessionconfig import SessionConfig
 from band.runtime.tools import AgentTools
-from tests.conftest import (
-    make_message_event,
-)
 from tests.platform.settlement.kit import link_over
 from tests.runtime.execution.kit import (
     FinalAttemptFailure,
@@ -44,6 +41,7 @@ from tests.runtime.helpers import (
     rest_client_over,
 )
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.events import make_message_event
 
 
 class TestTurnFailureReport:

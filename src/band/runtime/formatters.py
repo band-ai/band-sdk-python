@@ -8,7 +8,7 @@ from collections.abc import Iterable, Sequence
 from enum import StrEnum
 
 from band.core.types import PlatformMessage
-from band.runtime.selection import MessageKey
+from band.runtime.execution.selection import MessageKey
 from band.runtime.tools.inputs.chat import MENTION_GUIDANCE
 
 # A room message is delivered to an agent only when it @mentions it, so the

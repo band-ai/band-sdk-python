@@ -9,17 +9,17 @@ import pytest
 
 from band.adapters.codex import CodexAdapterConfig
 from band.integrations.codex.types import CodexApprovalMethod
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    event_request,
+    make_codex_adapter,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     ROOM_ID,
     CodexRoom,
     ToolSchemaFakeTools,
     send_bootstrap,
-)
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    event_request,
-    make_codex_adapter,
-    turn_completed,
 )
 
 

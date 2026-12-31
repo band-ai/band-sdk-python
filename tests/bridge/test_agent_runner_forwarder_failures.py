@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from tests.bridge.conftest import FakeForwarder
 from tests.bridge.kit import (
+    FakeForwarder,
     build_runner,
     make_message_event,
 )

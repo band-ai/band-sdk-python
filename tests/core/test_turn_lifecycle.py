@@ -12,7 +12,7 @@ from band.core.turn_lifecycle import (
     drain_turn_tasks,
     terminal_deadline,
 )
-from band.runtime.cycle import TurnScope
+from band.runtime.execution.cycle import TurnScope
 
 
 class TestTurnTask:

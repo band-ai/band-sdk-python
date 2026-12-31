@@ -8,7 +8,7 @@ import pytest
 
 from band.adapters.omp import OmpAdapter
 from band.core.model_catalog import ModelSelection
-from band.integrations.ompwire import OmpCommandName
+from band.integrations.omp.wire import OmpCommandName
 from band.testing import FakeAgentTools, failure_reports
 from tests.adapters.omp.custody import owned_room
 from tests.adapters.omp.mailboxkit import (

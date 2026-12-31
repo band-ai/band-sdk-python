@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from band.platform.message_lifecycle import ActionablePage
-from tests.conftest import mirror_settlement_results
 from tests.runtime.helpers import AGENT_ID
+from tests.support.links import mirror_settlement_results
 
 
 @pytest.fixture

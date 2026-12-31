@@ -55,13 +55,13 @@ from band.integrations.slack.block_kit import (
 from band.integrations.slack.server import build_router
 from band.integrations.slack.types import SlackApp, SlackRoomBinding
 from band.platform.posting import post_event
+from band.runtime.activity.toolactivity import tool_activity
 from band.runtime.startup import (
     accept_adapter,
     arm_adapter,
     dispose_adapter,
     dispose_framework,
 )
-from band.runtime.toolactivity import tool_activity
 from band.runtime.tools import AgentTools, ToolCallOutcome, TurnEffect
 from band.runtime.tools.schema import is_failed_tool_output
 
@@ -164,7 +164,10 @@ class SlackTeeingTools(AgentTools):
         # it (e.g. lookup_peers) keep working, and share the turn so the
         # adapter judging ``wrap`` sees what the brain did through this tee.
         self._ctx = wrap._ctx
+        # Who may act, and as whom: a wrapped worker's own revocation counts.
         self._scope = wrap._scope
+        self._resource = wrap._resource
+        self._origin = wrap._origin
         self._activity_observer = wrap._activity_observer
         self.turn = wrap.turn
         self._slack = slack
@@ -189,6 +192,17 @@ class SlackTeeingTools(AgentTools):
         self._check_post_scope()
         agent_id = response.data.id if response.data is not None else None
         return agent_id if agent_id and agent_id.strip() else None
+
+    async def _show_result(
+        self, task: PlanTask, state: TaskState, error_message: str | None = None
+    ) -> None:
+        """Mark ``task`` finished in the thread, unless its owner was retired
+        while the tool ran; the plan then stays as last posted."""
+        if not self._may_act:
+            return
+        task.state = state
+        task.error_message = error_message
+        await self._upsert_plan_message()
 
     async def _upsert_plan_message(self) -> None:
         blocks = render_plan_blocks(self._plan)
@@ -232,6 +246,7 @@ class SlackTeeingTools(AgentTools):
         """
         try:
             async with tool_activity(self, SLACK_SEND_MESSAGE_TOOL_NAME):
+                self._check_post_scope()
                 await self._slack.chat_postMessage(
                     channel=self._binding.channel,
                     text=content,
@@ -318,6 +333,7 @@ class SlackTeeingTools(AgentTools):
                 error_message=error if failed and isinstance(error, str) else None,
             )
 
+        self._check_post_scope()
         # Mark in_progress before executing, mark completed/error after.
         task: PlanTask | None = None
         if self._show_tool_progress:
@@ -330,6 +346,8 @@ class SlackTeeingTools(AgentTools):
             self._plan.tasks.append(task)
             self._plan.tasks_by_id[task.id] = task
             await self._upsert_plan_message()
+            # A stop can land while Slack answers the post.
+            self._check_post_scope()
 
         # Success/failure comes from the ``ok`` flag rather than sniffing the
         # returned string — the base tools have no single ``Error:`` prefix
@@ -340,18 +358,12 @@ class SlackTeeingTools(AgentTools):
             outcome = await super().execute_tool_call_structured(tool_name, arguments)
         except Exception as exc:
             if task is not None:
-                task.state = TaskState.ERROR
-                task.error_message = str(exc)
-                await self._upsert_plan_message()
+                await self._show_result(task, TaskState.ERROR, str(exc))
             raise
 
         if task is not None:
-            if outcome.ok:
-                task.state = TaskState.COMPLETED
-            else:
-                task.state = TaskState.ERROR
-                task.error_message = outcome.error_message
-            await self._upsert_plan_message()
+            state = TaskState.COMPLETED if outcome.ok else TaskState.ERROR
+            await self._show_result(task, state, outcome.error_message)
         return outcome
 
 

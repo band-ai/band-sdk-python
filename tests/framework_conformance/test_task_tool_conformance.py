@@ -47,11 +47,6 @@ class TestTaskToolModels:
 class TestTaskToolSchemas:
     """Task tools must appear in generated schemas when Capability.TASKS is requested."""
 
-    @pytest.fixture()
-    def agent_tools(self) -> AgentTools:
-        """Create AgentTools with a mock REST client (schemas don't need API)."""
-        return AgentTools(room_id="test-room", rest=None, participants=[])  # type: ignore[arg-type]
-
     @pytest.mark.parametrize("tool_name", TASK_TOOL_NAMES)
     def test_task_tool_in_anthropic_schemas(
         self, agent_tools: AgentTools, tool_name: str

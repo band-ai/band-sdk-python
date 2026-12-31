@@ -18,11 +18,11 @@ from band.integrations.acp.types import ACPSessionState, PendingACPPrompt
 from band.testing import FakeAgentTools
 from band.testing.platform import platform_connection_stub
 from tests.content import BLANK_CONTENT_CASES
-from tests.integrations.acp.conftest import (
+from tests.integrations.acp.serverkit import (
+    make_platform_message,
     make_tool_call_message,
     release_pending_prompt,
 )
-from tests.integrations.acp.serverkit import make_platform_message
 
 
 class TestBandACPServerAdapterInit:
@@ -229,6 +229,7 @@ class TestBandACPServerAdapterHandlePrompt:
             await adapter.handle_prompt("unknown-session", "Hello")
 
     @pytest.mark.asyncio
+    @pytest.mark.looptime
     @pytest.mark.parametrize("text", BLANK_CONTENT_CASES)
     async def test_handle_prompt_fails_fast_on_blank_content(
         self, mock_rest_client: MagicMock, text: str

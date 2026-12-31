@@ -5,12 +5,12 @@ from __future__ import annotations
 import pytest
 
 from band.client.streaming import DeliveryStatus
-from tests.runtime.conftest import Waiting
 from tests.runtime.scheduler.kit import (
     IngressAdapter,
     LateDecliningAdapter,
     declining_room,
 )
+from tests.runtime.waiting import Waiting
 
 
 class TestControlIngress:

@@ -16,13 +16,7 @@ from band.runtime.tools import ToolCallOutcome
 from band.testing import (
     events_of_type,
 )
-from tests.adapters.codex.kit import (
-    ROOM_ID,
-    ToolSchemaFakeTools,
-    make_platform_message,
-    send_bootstrap,
-)
-from tests.adapters.codexturns import (
+from tests.adapters.codex.codexturns import (
     FakeCodexClient,
     agent_message_completed,
     event_notification,
@@ -30,6 +24,12 @@ from tests.adapters.codexturns import (
     make_codex_adapter,
     tool_call_request,
     turn_completed,
+)
+from tests.adapters.codex.kit import (
+    ROOM_ID,
+    ToolSchemaFakeTools,
+    make_platform_message,
+    send_bootstrap,
 )
 from tests.adapters.dispatch import deliver_message
 

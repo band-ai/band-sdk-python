@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from band.integrations.mcp.engine import (
@@ -13,7 +14,10 @@ from band.integrations.mcp.engine import (
 )
 from band.runtime.tools import TOOL_DEFINITIONS
 from band.testing.fake_tools import FakeAgentTools
-from tests.mcp.conftest import FakeHumanTools
+from tests.mcp.engine.models import EchoInput
+from tests.mcp.humantools import FakeHumanTools
+
+ROOM = "room-1"
 
 BOB_PEER = {
     "id": "bob-id",
@@ -91,3 +95,28 @@ def _human_send_message_engine(fake: FakeHumanTools, *, pinned: bool) -> Any:
         pinned_room_id="chat-1" if pinned else None,
     )
     return build_engine(EngineSpec(name="test-human", tools=(registration,)))
+
+
+class Owners:
+    """The room's current tools, the custom handler's calls, and their effects."""
+
+    def __init__(self) -> None:
+        self.tools = FakeAgentTools(room_id=ROOM, peers=[BOB_PEER])
+        self.rooms: dict[str, FakeAgentTools] = {}
+        self.echoed: list[str] = []
+
+    async def echo(self, args: EchoInput) -> str:
+        self.echoed.append(args.message)
+        return args.message
+
+    @property
+    def effects(self) -> int:
+        return len(self.tools.participants_added) + len(self.echoed)
+
+
+class RetiredTools(FakeAgentTools):
+    """Tools whose turn was stopped: a post raises ``CancelledError`` although
+    nobody cancelled the request."""
+
+    async def add_participant(self, *args: object, **kwargs: object) -> object:
+        raise asyncio.CancelledError

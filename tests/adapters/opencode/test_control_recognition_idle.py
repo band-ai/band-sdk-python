@@ -5,9 +5,9 @@ from __future__ import annotations
 from band.integrations.opencode.types import OpencodeSessionState
 from band.testing import FakeAgentTools
 from tests.adapters.dispatch import deliver_message
-from tests.adapters.opencode.conftest import ParkRoom
 from tests.adapters.opencode.helpers import (
     PERMISSION_ASK,
+    ParkRoom,
     client_asking,
     idle_client,
     make_platform_message,

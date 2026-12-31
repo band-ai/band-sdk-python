@@ -26,7 +26,7 @@ async def run_copilot_sdk_turn(script: TurnScript, tools: FakeAgentTools) -> Non
     async def perform_tool_calls(session: FakeCopilotSession) -> None:
         # The fake tools advertise no schemas, so the scripted model calls the
         # adapter's own bridged-tool handler, which every Band tool shares.
-        handler = adapter._make_tool_handler(ROOM_ID)
+        handler = adapter._make_tool_handler(adapter._sessions[ROOM_ID].callbacks)
         for index, call in enumerate(script.tool_calls):
             await handler(
                 ToolInvocation(

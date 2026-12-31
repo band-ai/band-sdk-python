@@ -341,7 +341,7 @@ def inject_acp_spawn(
 
     def _build_runtime(room: ACPRoom, generation: int) -> ACPRuntime:
         return ACPRuntime(
-            command=_resolve_launcher(adapter._spawn_command(None)),
+            command=_resolve_launcher(adapter._spawn_command(room.workspace)),
             env=adapter._spawn_env(room.room_id),
             cwd=room.workspace,
             auth_method=adapter.config.auth_method,
@@ -621,10 +621,10 @@ async def started_acp_adapter(
 
 def pair_in_process(adapter: ACPClientAdapter, agent: FakeACPAgent) -> None:
     """Wire every room runtime ``adapter`` opens to ``agent`` in process."""
-    inject_acp_spawn(adapter, _pair_in_process(agent))
+    inject_acp_spawn(adapter, spawn_in_process(agent))
 
 
-def _pair_in_process(agent: FakeACPAgent) -> Callable[..., Any]:
+def spawn_in_process(agent: FakeACPAgent) -> Callable[..., Any]:
     """A ``spawn_process`` that pairs the adapter's client with ``agent`` over a
     socketpair — real ACP JSON-RPC on real asyncio streams, no subprocess."""
 
@@ -636,7 +636,8 @@ def _pair_in_process(agent: FakeACPAgent) -> Callable[..., Any]:
         cwd: Any = None,
         transport_kwargs: Any = None,
     ) -> AsyncIterator[tuple[Any, Any]]:
-        del args, env, cwd, transport_kwargs
+        del env, cwd, transport_kwargs
+        agent.launch_command = args
         async with AsyncExitStack() as stack:
             client_sock, agent_sock = socket.socketpair()
             stack.callback(client_sock.close)
@@ -650,7 +651,11 @@ def _pair_in_process(agent: FakeACPAgent) -> Callable[..., Any]:
             )
             stack.push_async_callback(close_connection, agent_conn)
             conn = connect_to_agent(
-                client, writer_c, reader_c, observers=[agent.record_client_send]
+                client,
+                writer_c,
+                reader_c,
+                observers=[agent.record_client_send],
+                use_unstable_protocol=True,
             )
             stack.push_async_callback(close_connection, conn)
             stack.callback(agent.lifecycle.append, EXIT_RECORD)

@@ -11,7 +11,7 @@ from band.core.turn_lifecycle import bind_turn_task
 from band.integrations.claude_sdk.dedup_tools import (
     DedupingAgentTools,
 )
-from band.runtime.cycle import TurnScope
+from band.runtime.execution.cycle import TurnScope
 from band.runtime.tools.agent import AgentTools
 
 

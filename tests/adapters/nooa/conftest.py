@@ -10,6 +10,7 @@ import pytest
 
 from band.client.rest import AsyncRestClient
 from band.testing import FakeAgentTools
+from tests.adapters.nooa.bootstraphistory import BOOTSTRAP_NOTE, ROSTER_PERSON
 from tests.roomhistory import DEFAULT_HISTORY_INSERTED_AT
 from tests.runtime.helpers import rest_client_over
 
@@ -23,10 +24,6 @@ if importlib.util.find_spec("nooa") is None:
 def tools() -> FakeAgentTools:
     """A fresh, call-tracking Band tool surface for one test."""
     return FakeAgentTools()
-
-
-BOOTSTRAP_NOTE = "The deployment window is named BLUE-PINE."
-ROSTER_PERSON = {"id": "roster-user", "name": "RosterPerson", "type": "User"}
 
 
 @pytest.fixture

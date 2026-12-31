@@ -8,7 +8,7 @@ set -euo pipefail
 # Pinned like Copilot and OMP: Cursor's installer always serves its newest build,
 # so an ACP mode or plan-message change would land as an unrelated-looking lane
 # failure. Bump deliberately; the package URL is the one Cursor's installer reads.
-CURSOR_CLI_VERSION="${CURSOR_CLI_VERSION:-2026.09.28-64d2043}"
+CURSOR_CLI_VERSION="${CURSOR_CLI_VERSION:-2026.12.23-045d656}"
 package_url="https://downloads.cursor.com/lab/${CURSOR_CLI_VERSION}"
 install_dir="$HOME/.cursor-agent-${CURSOR_CLI_VERSION}"
 # Only this dir joins PATH: the package root also ships its own node and rg,
@@ -55,10 +55,11 @@ case "$(uname -s)" in
     fi
     # ACP runs node directly, as the launcher would: through cmd.exe and
     # PowerShell, stopping the adapter ends only cmd.exe, and the surviving
-    # node.exe keeps its working directory locked.
+    # node.exe keeps its working directory locked. The adapter adds
+    # --trust only to its default command, so this one spells it.
     if [[ -n "${GITHUB_ENV:-}" ]]; then
       runtime="$(cygpath -w "$package_dir")"
-      printf 'CURSOR_COMMAND=%s\\node.exe %s\\index.js acp\n' "$runtime" "$runtime" >> "$GITHUB_ENV"
+      printf 'CURSOR_COMMAND=%s\\node.exe %s\\index.js --trust acp\n' "$runtime" "$runtime" >> "$GITHUB_ENV"
     fi
     ;;
   *) echo "Unsupported operating system: $(uname -s)" >&2; exit 1 ;;

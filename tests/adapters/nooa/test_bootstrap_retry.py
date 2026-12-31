@@ -14,14 +14,14 @@ from band.client.rest import AsyncRestClient
 from band.core.protocols import AgentToolsProtocol
 from band.runtime.tools import BandTool
 from band.testing.nooa import room_agent_class, room_call, scripted_llm
-from tests.adapters.nooa.conftest import BOOTSTRAP_NOTE, ROSTER_PERSON
+from tests.adapters.nooa.bootstraphistory import BOOTSTRAP_NOTE, ROSTER_PERSON
 from tests.adapters.nooa.kit import (
     ROOM_ID,
     coordinated_context,
     failing_llm,
     prompt_text,
 )
-from tests.conftest import make_message_event
+from tests.support.events import make_message_event
 
 
 class TestBootstrapRetry:

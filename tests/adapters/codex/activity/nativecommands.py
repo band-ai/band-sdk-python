@@ -6,7 +6,7 @@ import asyncio
 from typing import Any
 
 from band.integrations.codex.types import CodexRequestMethod
-from tests.adapters.codexturns import FakeCodexClient
+from tests.adapters.codex.codexturns import FakeCodexClient
 from tests.adapters.hold import Hold
 
 

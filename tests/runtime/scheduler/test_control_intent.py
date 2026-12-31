@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from band.client.streaming import DeliveryStatus
 from band.runtime.execution import ExecutionState
-from tests.runtime.conftest import Waiting
 from tests.runtime.scheduler.controlintent import DecliningControlAdapter
 from tests.runtime.scheduler.kit import DecliningAdapter, declining_room
+from tests.runtime.waiting import Waiting
 
 
 class TestControlIntent:

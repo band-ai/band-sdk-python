@@ -10,6 +10,7 @@ import pytest
 import pytest_asyncio
 
 from band.adapters.opencode import OpencodeAdapterConfig
+from band.core.types import Emit
 from band.integrations.opencode.client import HttpOpencodeClient
 from tests.adapters.opencode.helpers import ObservedOpencodeAdapter
 from tests.adapters.opencode.stopconfirmation.peer import OpencodePeer
@@ -20,8 +21,16 @@ def peer() -> OpencodePeer:
     return OpencodePeer()
 
 
+@pytest.fixture
+def emit() -> frozenset[Emit]:
+    """What the adapter narrates; a test class overrides it."""
+    return frozenset()
+
+
 @pytest_asyncio.fixture(loop_scope="function")
-async def adapter(peer: OpencodePeer) -> AsyncIterator[ObservedOpencodeAdapter]:
+async def adapter(
+    peer: OpencodePeer, emit: frozenset[Emit]
+) -> AsyncIterator[ObservedOpencodeAdapter]:
     clients: list[HttpOpencodeClient] = []
 
     def client_factory(config: OpencodeAdapterConfig) -> HttpOpencodeClient:
@@ -32,7 +41,7 @@ async def adapter(peer: OpencodePeer) -> AsyncIterator[ObservedOpencodeAdapter]:
         clients.append(client)
         return client
 
-    adapter = ObservedOpencodeAdapter(client_factory=client_factory, emit=())
+    adapter = ObservedOpencodeAdapter(client_factory=client_factory, emit=emit)
     await adapter.on_started("OpenCode", "local transport peer")
     try:
         yield adapter

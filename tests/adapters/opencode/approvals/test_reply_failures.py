@@ -44,16 +44,10 @@ class TestReplyFailures:
         asks: AskFactory,
     ) -> None:
         failures: list[str] = []
-        aborted: list[bool] = []
-
-        async def record_abort() -> None:
-            aborted.append(True)
-
         client = FailingReplyClient()
         approvals = make_room_approvals(
             client,
             fail_turn=failures.append,
-            abort_session=record_abort,
             config=OpencodeAdapterConfig(
                 approval_mode="auto_accept",
                 question_mode="auto_reject",
@@ -67,22 +61,17 @@ class TestReplyFailures:
             "OpenCode failed to reply to permission `permission-1`.",
             "OpenCode failed to reject question `question-1`.",
         ]
-        assert aborted == [True, True]
 
     async def test_failed_reply_cancels_sibling_asks(self, asks: AskFactory) -> None:
-        """A failed permission reply aborts the session, so leftover siblings
+        """A failed permission reply fails the turn, so leftover siblings
         must be dropped -- they can never be answered."""
-        aborted: list[bool] = []
-
-        async def record_abort() -> None:
-            aborted.append(True)
-
+        failures: list[str] = []
         client = FailingReplyClient()
         tools = FakeAgentTools(participants=ROOM_MEMBERS)
         approvals = make_room_approvals(
             client,
             tools=tools,
-            abort_session=record_abort,
+            fail_turn=failures.append,
         )
         await approvals.on_permission_asked(asks.permission("perm-1"))
         await approvals.on_permission_asked(
@@ -90,7 +79,7 @@ class TestReplyFailures:
         )
 
         assert await approvals.try_handle_reply("approve perm-1", "user-1")
-        assert aborted == [True]
+        assert failures == ["OpenCode failed to reply to permission `perm-1`."]
         assert not approvals.awaiting_human()
         assert await approvals.try_handle_reply("approve perm-2", "user-1")
         assert "no longer pending" in tools.messages_sent[-1]["content"]

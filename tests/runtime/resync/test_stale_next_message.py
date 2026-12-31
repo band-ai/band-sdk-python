@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from tests.runtime.conftest import wait_for_condition
 from tests.runtime.helpers import AGENT_ID
 from tests.runtime.resync.kit import ReconciledRoom
+from tests.runtime.waiting import wait_for_condition
 
 PROCESSED_BY_AGENT = {"delivery_status": {AGENT_ID: {"status": "processed"}}}
 

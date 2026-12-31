@@ -73,15 +73,20 @@ def _stored(message: PlatformMessage) -> dict[str, Any]:
 
 
 def room_input(
-    tools: FakeAgentTools, *, history: list[dict[str, Any]], bootstrap: bool
+    tools: FakeAgentTools,
+    *,
+    history: list[dict[str, Any]],
+    bootstrap: bool,
+    participants_msg: str | None = None,
+    contacts_msg: str | None = None,
 ) -> AgentInput:
     """What the runtime hands ``on_event``; history only comes on bootstrap."""
     return AgentInput(
         msg=QUESTION,
         tools=tools_protocol(tools),
         history=HistoryProvider(raw=history if bootstrap else []),
-        participants_msg=None,
-        contacts_msg=None,
+        participants_msg=participants_msg,
+        contacts_msg=contacts_msg,
         is_session_bootstrap=bootstrap,
         room_id=ROOM_ID,
     )

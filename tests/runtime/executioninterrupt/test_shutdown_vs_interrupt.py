@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 
-from band.runtime.delivery import TurnOutcome
 from band.runtime.execution import ExecutionContext
-from tests.conftest import BlockingHandler, make_message_event
+from band.runtime.execution.delivery import TurnOutcome
 from tests.runtime.executioninterrupt.kit import (
     assert_fresh_cycle_still_propagates_shutdown_cancel,
 )
 from tests.runtime.scheduler.driver import attempt_delivery
+from tests.support.blockinghandler import BlockingHandler
+from tests.support.events import make_message_event
 
 
 class TestShutdownVsInterrupt:

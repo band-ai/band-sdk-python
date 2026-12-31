@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from band.runtime.presence import RoomPresence
-from tests.runtime.conftest import admit_room
+from tests.runtime.presencekit import admit_room
 
 
 class TestPresenceReconnectOnReconnectedCallback:

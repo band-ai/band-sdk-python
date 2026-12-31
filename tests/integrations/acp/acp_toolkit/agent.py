@@ -39,6 +39,7 @@ from acp.schema import (
 )
 from mcp.types import Tool
 
+from band.adapters.cursor_acp import CURSOR_TRUST_WORKSPACE_FLAG
 from band.integrations.acp.client_profiles import (
     CURSOR_ASK_QUESTION_METHOD,
     CURSOR_CREATE_PLAN_METHOD,
@@ -144,6 +145,9 @@ class FakeACPAgent:
         self._new_session_gate: Gate | None = None
         self._close_gate: Gate | None = None
         self._new_session_error: RequestError | None = None
+        self._requires_workspace_trust = False
+        # The argv of the latest process; the harness binds it.
+        self.launch_command: tuple[str, ...] = ()
         # When set, the in-process pair makes the client's session/cancel raise
         # this error so an unsent cancel recovers through the real cancel path.
         self._cancel_error: BaseException | None = None
@@ -210,6 +214,12 @@ class FakeACPAgent:
     def fails_next_new_session(self) -> FakeACPAgent:
         """Refuse the next ``session/new``, once."""
         self._new_session_error = RequestError.internal_error({"detail": "no session"})
+        return self
+
+    def requires_workspace_trust(self) -> FakeACPAgent:
+        """Refuse ``session/new`` unless launched with ``--trust``, as Cursor
+        does in a folder nobody trusted."""
+        self._requires_workspace_trust = True
         return self
 
     def holds_next_initialize(self) -> Gate:
@@ -741,6 +751,10 @@ class FakeACPAgent:
         self.permission_responses.append(resp)
         return resp
 
+    async def elicit(self, session_id: str, message: str, mode: Any) -> Any:
+        """Ask the client to fill in a form, as OMP does for an approval."""
+        return await self._conn_for(session_id).create_elicitation(message, mode)
+
     def mcp_server(self, session_id: str, server: str) -> Any:
         """The MCP server config named ``server`` advertised for this session."""
         return advertised_server(self._mcp_servers_by_session[session_id], server)
@@ -822,6 +836,15 @@ class FakeACPAgent:
         if (error := self._new_session_error) is not None:
             self._new_session_error = None
             raise error
+        if (
+            self._requires_workspace_trust
+            and CURSOR_TRUST_WORKSPACE_FLAG not in self.launch_command
+        ):
+            raise RequestError(
+                RequestError.invalid_request().code,
+                untrusted_workspace(cwd),
+                {"workspacePath": cwd},
+            )
         sid = f"fake-session-{len(self.sessions) + 1}"
         self.sessions.append(
             {"session_id": sid, "cwd": cwd, "mcp_servers": list(mcp_servers or [])}
@@ -918,6 +941,15 @@ class FakeACPAgent:
             for action in self._script:
                 await action(self, session_id)
         return PromptResponse(stop_reason=self._stop_reason)
+
+
+def untrusted_workspace(cwd: str) -> str:
+    """Cursor's refusal of a folder nobody trusted (CLI 2026.12.23)."""
+    return (
+        f"Invalid request: Workspace Trust Required: {cwd} is not trusted. "
+        "Run 'agent' in this folder interactively to decide, or start the ACP "
+        "server with --trust, --yolo, or -f if you trust it."
+    )
 
 
 def allow_or_reject(allow_option_id: str = "allow-1") -> list[PermissionOption]:

@@ -26,9 +26,9 @@ Do this before the first line of test code:
    and extend or parametrize it rather than duplicating it. Reuse the nearest
    `conftest.py` fixtures, the package `kit.py` doubles and peers, the shipped
    fakes in `band.testing` (`FakeAgentTools`), the event factories in
-   `tests/conftest.py` (`make_message_event`, ...), the waits in
-   `tests/runtime/conftest.py` (`wait_for_condition`, `Waiting`), and the
-   shared modules in `tests/` (`paths.py`, `ports.py`, `identifiers.py`, ...).
+   `tests/support/events.py` (`make_message_event`, ...), the waits in
+   `tests/runtime/waiting.py` (`wait_for_condition`, `Waiting`), and the
+   shared modules in `tests/support/` and `tests/` (`paths.py`, `ports.py`, ...).
 3. **Pick the boundary.** Decide which real components the test drives and
    where the single double sits ([real boundary](#drive-the-real-boundary-inject-dont-patch)).
 4. **Decide what correct looks like** before running the code.
@@ -95,8 +95,8 @@ Exercise complex flows as realistic sequences, not just isolated steps.
 Where relevant, cover follow-up turns, failure and recovery, cancellation,
 restart/rehydration, concurrent rooms or agents, permissions, and cleanup.
 
-Extend useful existing tests before duplicating them. Follow `AGENTS.md` for
-synchronization and validation scope, without silently expanding the task or
+Extend useful existing tests before duplicating them. Follow `tests/AGENTS.md`
+for synchronization and `AGENTS.md` for validation scope, without silently expanding the task or
 launching unrelated suites.
 
 ## Assertions show intent, not plumbing or assumptions
@@ -153,9 +153,13 @@ When a suite outgrows one file, make it a package: `conftest.py` for
 fixtures, a plain helper module (`kit.py`, a Hypothesis `lifecycle.py`) for
 shared doubles, and one test file per concern. Keep domain fixtures in the
 package's own `conftest.py`; the root `tests/conftest.py` holds only what
-the whole suite shares. A test package's `__init__.py` is empty or holds only
-a docstring: shared types, probes and helpers go in a named helper module
-(`kit.py`, `probe.py`), never in `__init__.py`.
+the whole suite shares. A conftest holds fixtures and hooks, and nothing
+imports from it (`tests/test_conftest_imports.py`): a helper two modules need
+goes in a helper module of the package whose concern it is, where other
+packages may import it, or in `tests/support/` when no one package owns it. A
+test package's `__init__.py` is empty or holds only a docstring: shared types,
+probes and helpers go in a named helper module (`kit.py`, `probe.py`), never in
+`__init__.py`.
 
 A helper module in that package is not a collected test. Its module
 docstring names the role (kit, peer, lifecycle model). It does not define a
@@ -224,9 +228,9 @@ test claims to prove.
   Do not import fixtures through helper modules or collected test files.
 - Keep scenario actions and outcome assertions visible in tests. Helpers may
   share mechanics and named assertions; they must not choose a scenario's
-  expected outcome or hide its sequence.
+  expected outcome, branch on scenario names, or hide its sequence.
 - Do not create a runtime subclass for each payload, event, callback, or
-  expected response. Drive simple inputs and callbacks explicitly in the test.
+  expected response. Drive simple cases with real data and explicit callbacks in the test.
   Retain stateful doubles only for external behavior the test needs.
 - Test mapping and validation at their owning function with real inputs. Test
   protocol, task context, ordering, and lifecycle with the real interacting
@@ -234,7 +238,8 @@ test claims to prove.
 - Never reproduce the subject's reader, scheduler, callback-context propagation,
   retry, or cleanup implementation in a fake. Do not replace a running subject's
   methods to coordinate a test; use explicit gates or an observation seam.
-- Keep each helper module focused on one concern. Share only necessary framing,
+- Keep each helper module focused on one concern; `kit.py` is not a
+  catch-all. Share only necessary framing,
   correlation, and resource mechanics. Do not build an omnibus scenario
   simulator or move one unchanged into several files.
 - Use one enum or constant definition for closed script, command, and status
@@ -246,8 +251,9 @@ test claims to prove.
 - Assert observable decisions, delivery, state, and cleanup. Do not reassert
   fake setup flags or claim that a recorded call proves the resulting behavior.
 
-**Review gate:** inspect changed helpers and peers with their consuming tests.
-Remove duplicated setup and unnecessary simulation before extracting modules.
+**Review gate:** inspect changed helpers and peers with their consuming tests,
+as strictly as collected tests. Treat growing helper machinery as a design
+problem. Remove duplicated setup and unnecessary simulation before extracting modules.
 Reject any abstraction that hides the scenario, copies the subject, or requires
 more machinery without removing repeated mechanics. Preserve meaningful
 scenarios and verify that plausible regressions fail; passing counts and smaller
@@ -265,13 +271,13 @@ order, and beside any other test on another worker.
 - No module-level mutable state shared between tests; build it in a fixture.
 - No live network. Doubles at the transport (above) or local peers only.
 - Await or cancel every task, process, and server the test starts, including
-  on failure, before the test ends (`AGENTS.md` "Test Synchronization").
+  on failure, before the test ends (`tests/AGENTS.md` "Synchronization").
 
 ## Time is a hung-test guard, not proof
 
 Prefer time-agnostic tests. Prove ordering, concurrency, cancellation, and
 lifecycle behavior with events, gates, barriers, observable state transitions,
-and awaited completion (`AGENTS.md` "Test Synchronization").
+and awaited completion (`tests/AGENTS.md` "Synchronization").
 
 The repo's controlled clock is `looptime` (`@pytest.mark.looptime`, or a
 module `pytestmark`), which runs the event loop on virtual time. Run a test
@@ -297,10 +303,6 @@ awaits an `asyncio.Event` that is never set, not a long sleep.
 - `timeout = 0` proves "still pending at the wait". It does not prove the
   complementary branch: work that finishes before the wait succeeds. Cover
   that with a sequence that completes, not with a longer sleep.
-
-Real subprocess and network readiness stay independent of a controlled
-clock. Cleanup must account for resources created during failed or cancelled
-startup and await their confirmed release.
 
 Before advancing virtual time, await unrelated native responses already in
 flight. A peer-side receipt does not prove all client response waits finished.

@@ -10,7 +10,7 @@ import pytest
 from band.adapters.omp.turnstate import OmpTurn
 from band.core.types import Emit
 from band.integrations.omp import OMP_FORM_APPROVE
-from band.integrations.ompwire import OmpUIRequest
+from band.integrations.omp.wire import OmpUIRequest
 from band.testing.activity import ActivityRecorder
 from band.testing.fake_tools import FakeAgentTools
 from tests.adapters.omp.activitykit import (

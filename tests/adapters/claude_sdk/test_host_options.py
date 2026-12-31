@@ -31,7 +31,7 @@ async def test_dont_ask_denies_an_unlisted_native_tool_without_asking_the_room(
 
 
 FALLBACK_WARNING = (
-    "band.adapters.claude_sdk",
+    "band.adapters.claude_sdk.adapter",
     logging.WARNING,
     (
         f"Room room-1: Claude CLI runs permission mode "

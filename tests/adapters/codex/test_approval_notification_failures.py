@@ -9,17 +9,17 @@ from band.integrations.codex.types import CodexApprovalMethod
 from band.testing import (
     reported_failures,
 )
+from tests.adapters.codex.codexturns import (
+    FakeCodexClient,
+    event_request,
+    make_codex_adapter,
+    turn_completed,
+)
 from tests.adapters.codex.kit import (
     ROOM_ID,
     FailingNoticeTools,
     ToolSchemaFakeTools,
     send_bootstrap,
-)
-from tests.adapters.codexturns import (
-    FakeCodexClient,
-    event_request,
-    make_codex_adapter,
-    turn_completed,
 )
 
 

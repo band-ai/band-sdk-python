@@ -11,7 +11,6 @@ from contextlib import AsyncExitStack
 import pytest
 
 from band.platform.link import BandLink
-from tests.runtime.conftest import Waiting, wait_for_condition
 from tests.runtime.deferral.kit import (
     GatedRefusalAdapter,
     ReadinessAdapter,
@@ -28,6 +27,7 @@ from tests.runtime.helpers import (
     run_through,
     running_execution,
 )
+from tests.runtime.waiting import Waiting, wait_for_condition
 from tests.toolkit.tasks import background
 
 

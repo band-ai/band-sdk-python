@@ -8,7 +8,7 @@ from unittest.mock import patch
 from band_sdk_core import AgentTopicKind, AgentTopicStatus
 
 from band.platform.link import BandLink
-from tests.platform.conftest import cancelled_mid_await
+from tests.platform.kit import cancelled_mid_await
 
 
 class TestContactTopicRaceAndReconciliation:

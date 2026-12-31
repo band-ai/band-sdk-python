@@ -7,7 +7,7 @@ import asyncio
 import pytest
 
 from band.runtime.mailbox import NestedMailboxAsk, RoomMailbox
-from tests.conftest import eager_tasks, requires_eager_tasks
+from tests.support.eagertasks import eager_tasks, requires_eager_tasks
 
 
 class TestNestedAsk:

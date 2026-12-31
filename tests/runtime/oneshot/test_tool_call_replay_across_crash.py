@@ -10,7 +10,7 @@ from anthropic.types import ToolUseBlock
 from band.adapters.anthropic import AnthropicAdapter
 from band.runtime.custom_tools import declares_turn_effect
 from band.runtime.tools import TurnEffect
-from tests.runtime.conftest import make_link_mock, platform_msg
+from tests.runtime.linkkit import make_link_mock, platform_msg
 from tests.runtime.oneshot.kit import SendEmailInput, make_invoker, msg_body
 
 # ---------------------------------------------------------------------------

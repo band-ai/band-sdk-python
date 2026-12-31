@@ -29,7 +29,7 @@ from band.core.retention import (
     RoomRetentionConfig,
 )
 from band.core.turn_lifecycle import TURN_SETTLE_GRACE_S
-from band.runtime.sessionresume import SessionSeed
+from band.runtime.sessionresume import OwedUpdates, SessionSeed
 from band.workspaces import RoomWorkspaces
 
 try:
@@ -134,7 +134,8 @@ class ClaudeRoomSession:
     conversation the next process resumes; final disposal erases it, and the
     crash policy (``recover(forget_session=True)``) drops it once the crashed
     process is closed. ``seed`` says whether the running conversation already
-    holds the room's context.
+    holds the room's context, and ``updates`` what no completed prompt has
+    carried yet.
     """
 
     def __init__(
@@ -143,6 +144,7 @@ class ClaudeRoomSession:
         self.room_id = room_id
         self.session_id: str | None = None
         self.seed = SessionSeed()
+        self.updates = OwedUpdates()
         self.client: ClaudeSDKClient | None = None
         self.transport: Transport | None = None
         self._manager = manager
