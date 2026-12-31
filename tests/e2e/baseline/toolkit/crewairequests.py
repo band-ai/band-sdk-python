@@ -44,7 +44,7 @@ async def activity_model_requests(
                 args = ActivityLookupInput.model_validate_json(call.function.arguments)
             except ValidationError:
                 continue
-            if args.private_note == work.note:
+            if args.private_note == work[args.key].note:
                 calls.append(ToolCall(work.tool.name, args.model_dump(), call.id))
 
     crewai_event_bus.on(LLMCallCompletedEvent)(record)

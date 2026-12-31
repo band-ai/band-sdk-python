@@ -35,6 +35,8 @@ class ActivityLookupInput(BaseModel):
 
 @dataclass
 class Invocation:
+    # Unique per operation, so a model cannot run one it was not yet asked for.
+    note: str = field(default_factory=lambda: uuid4().hex)
     repeats: int = 0
     started: bool = False
     cancelled: bool = False
@@ -55,7 +57,6 @@ class ActivityWork:
     ) -> None:
         self._client, self._base_url = client, base_url
         self.deadline_s = deadline_s
-        self.note = uuid4().hex
         self.operations = {key: Invocation() for key in Operation}
         self.tool = ToolSpec(ActivityLookupInput, self.execute)
 
@@ -64,9 +65,9 @@ class ActivityWork:
 
     async def execute(self, args: BaseModel) -> str:
         request = cast(ActivityLookupInput, args)
-        if request.private_note != self.note:
-            raise ValueError("The operation requires its current private note")
         work = self.operations[request.key]
+        if request.private_note != work.note:
+            raise ValueError("The operation requires its current private note")
         if work.started:
             work.repeats += 1
             raise repeated_invocation(request.key)
@@ -84,8 +85,11 @@ class ActivityWork:
         finally:
             work.settled.set()
 
+    def request(self, key: Operation) -> ActivityLookupInput:
+        return ActivityLookupInput(key=key, private_note=self[key].note)
+
     def instruction(self, key: Operation) -> str:
-        return f"Call {self.tool.name} now with key={key.value} and private_note={self.note}. Report only its fresh result to this room."
+        return f"Call {self.tool.name} now with key={key.value} and private_note={self[key].note}. Report only its fresh result to this room."
 
     async def entered(self, key: Operation) -> None:
         async with asyncio.timeout(self.deadline_s):
@@ -122,7 +126,7 @@ class ActivityWork:
                 for call in events
                 if call.name == self.tool.name
                 and call.args.get("key") == key.value
-                and call.args.get("private_note") == self.note
+                and call.args.get("private_note") == self[key].note
             ]
 
         call_ids = matching_ids(calls)

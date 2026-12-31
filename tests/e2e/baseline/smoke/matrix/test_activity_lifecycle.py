@@ -149,7 +149,7 @@ class TestActivityLifecycle:
                 left_calls = await left.tool_calls(sender_id=identity.id)
                 right_calls = await right.tool_calls(sender_id=identity.id)
                 observed.assert_private(
-                    work.note,
+                    *(invocation.note for invocation in work.operations.values()),
                     *(invocation.result for invocation in work.operations.values()),
                 )
             work.assert_model_repeats(

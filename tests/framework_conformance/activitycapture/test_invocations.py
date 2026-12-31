@@ -20,7 +20,7 @@ class TestActivityInvocations:
         self, held_lookup: tuple[ActivityWork, HeldLookupPeer]
     ) -> None:
         work, peer = held_lookup
-        request = ActivityLookupInput(key=Operation.A, private_note=work.note)
+        request = work.request(Operation.A)
         first = asyncio.create_task(work.execute(request))
         try:
             await peer.entered.wait()
@@ -38,6 +38,24 @@ class TestActivityInvocations:
             work[Operation.A].release.set()
             await first
 
+    async def test_one_operations_note_cannot_run_another(
+        self, held_lookup: tuple[ActivityWork, HeldLookupPeer]
+    ) -> None:
+        work, peer = held_lookup
+        peer.release.set()
+        work[Operation.B].release.set()
+
+        with pytest.raises(ValueError, match="requires its current private note"):
+            await work.execute(
+                ActivityLookupInput(
+                    key=Operation.B, private_note=work[Operation.A].note
+                )
+            )
+
+        own = work.request(Operation.B)
+        assert await work.execute(own) == work[Operation.B].result
+        assert peer.requests == [LOOKUP_PATH]
+
     async def test_cleanup_joins_an_invocation_still_fetching_its_result(
         self, held_lookup: tuple[ActivityWork, HeldLookupPeer]
     ) -> None:
@@ -49,9 +67,7 @@ class TestActivityInvocations:
                 closing.set()
             closed.set()
 
-        invocation = asyncio.create_task(
-            work.execute(ActivityLookupInput(key=Operation.A, private_note=work.note))
-        )
+        invocation = asyncio.create_task(work.execute(work.request(Operation.A)))
         cleanup: asyncio.Task[None] | None = None
         try:
             await peer.entered.wait()

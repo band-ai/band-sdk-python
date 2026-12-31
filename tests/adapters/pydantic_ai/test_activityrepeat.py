@@ -28,7 +28,7 @@ class TestActivityRepeat:
     ) -> None:
         work, peer = activity_work
         work[Operation.C].release.set()
-        lookup = {"key": Operation.C.value, "private_note": work.note}
+        lookup = {"key": Operation.C.value, "private_note": work[Operation.C].note}
         message = user_message(work.instruction(Operation.C))
         adapter = PydanticAIAdapter(
             llm=_streamed_tool_calls(
