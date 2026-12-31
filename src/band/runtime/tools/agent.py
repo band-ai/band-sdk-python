@@ -179,6 +179,11 @@ def available_mention_handles(
     ]
 
 
+def usable_identity(agent_id: str | None) -> str | None:
+    """The ID, or ``None`` when blank, since a blank ID excludes nobody."""
+    return agent_id if agent_id and agent_id.strip() else None
+
+
 # How every send refuses an empty mention list (the platform requires one).
 MISSING_MENTIONS_ERROR = "At least one mention is required"
 
@@ -371,7 +376,7 @@ class AgentTools(AgentToolsProtocol):
 
     async def _get_sender_id(self) -> str | None:
         """Resolve identity for operations that require verified self-exclusion."""
-        return self.agent_id
+        return usable_identity(self.agent_id)
 
     @property
     def participants(self) -> list[dict[str, Any]]:

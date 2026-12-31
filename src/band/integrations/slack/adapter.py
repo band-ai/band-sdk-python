@@ -63,6 +63,7 @@ from band.runtime.startup import (
     dispose_framework,
 )
 from band.runtime.tools import AgentTools, ToolCallOutcome, TurnEffect
+from band.runtime.tools.agent import usable_identity
 from band.runtime.tools.schema import is_failed_tool_output
 
 if TYPE_CHECKING:
@@ -190,8 +191,7 @@ class SlackTeeingTools(AgentTools):
             request_options=DEFAULT_REQUEST_OPTIONS,
         )
         self._check_post_scope()
-        agent_id = response.data.id if response.data is not None else None
-        return agent_id if agent_id and agent_id.strip() else None
+        return usable_identity(response.data.id if response.data else None)
 
     async def _show_result(
         self, task: PlanTask, state: TaskState, error_message: str | None = None

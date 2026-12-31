@@ -20,10 +20,16 @@ from tests.integrations.slack.wrappingkit import (
 
 
 class TestBandIdentity:
-    async def test_wrapped_tools_keep_the_room_agent(self) -> None:
+    @pytest.mark.parametrize(
+        ("agent_id", "sender_id"), [("room-agent", "room-agent"), (" ", None)]
+    )
+    async def test_wrapped_tools_keep_the_room_agent(
+        self, agent_id: str, sender_id: str | None
+    ) -> None:
         brain = SlackReplyBrain()
         adapter, _, _, rest = _make_adapter(inner=brain)
-        base = AgentTools("room-1", rest, agent_id="room-agent")
+        rest.agent_api_identity.get_agent_me = AsyncMock()
+        base = AgentTools("room-1", rest, agent_id=agent_id)
         observer = AsyncMock()
         base._activity_observer = observer
         base._scope = TurnScope(control_revision=0)
@@ -40,14 +46,23 @@ class TestBandIdentity:
         )
         wrapped = brain.invocations[0]["tools"]
 
-        assert wrapped.agent_id == "room-agent"
+        assert wrapped.agent_id == agent_id
+        assert await wrapped._get_sender_id() == sender_id
+        rest.agent_api_identity.get_agent_me.assert_not_awaited()
         assert wrapped.turn is base.turn
         assert wrapped._activity_observer is observer
         assert wrapped._scope is base._scope
 
-    @pytest.mark.parametrize("agent_id", ["first-band-agent", "second-band-agent", " "])
+    @pytest.mark.parametrize(
+        ("agent_id", "sender_id"),
+        [
+            ("first-band-agent", "first-band-agent"),
+            ("second-band-agent", "second-band-agent"),
+            (" ", None),
+        ],
+    )
     async def test_slack_event_uses_the_bound_rest_identity(
-        self, agent_id: str
+        self, agent_id: str, sender_id: str | None
     ) -> None:
         brain = SlackReplyBrain()
         adapter, _, clients, rest = _make_adapter(
@@ -67,7 +82,7 @@ class TestBandIdentity:
         rest.agent_api_identity.get_agent_me.assert_not_awaited()
         rest.agent_api_messages.create_agent_chat_message.assert_not_awaited()
         clients[app.slug].chat_postMessage.assert_awaited_once()
-        assert await tools._get_sender_id() == (agent_id if agent_id.strip() else None)
+        assert await tools._get_sender_id() == sender_id
 
     async def test_slack_event_propagates_identity_read_failure(self) -> None:
         brain = SlackReplyBrain()
