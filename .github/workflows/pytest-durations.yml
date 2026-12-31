@@ -57,13 +57,15 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-packages --locked --extra dev
 
+      # Keep the `=`: as a separate word the existing file is taken for a test
+      # path, so pytest never loads tests/conftest.py, which defines these flags.
       - name: Store unit-test durations
         run: |
           uv run --all-packages pytest \
             -n 4 --dist worksteal \
             --band-store-durations --band-clean-durations \
-            --band-durations-path "$DURATIONS_PATH" \
-            --ignore=tests/e2e
+            --band-durations-path="$DURATIONS_PATH" \
+            --ignore=tests/e2e --ignore=tests/release/candidates
 
       - name: Open, update, or close the durations PR
         env:

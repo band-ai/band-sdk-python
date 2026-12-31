@@ -35,8 +35,9 @@ class TestPytestDurationsWorkflow:
             assert flag in script
         assert STORE_FLAG in script
         assert CLEAN_FLAG in script
-        assert f'{PATH_FLAG} "$DURATIONS_PATH"' in script
+        assert f'{PATH_FLAG}="$DURATIONS_PATH"' in script
         assert "--ignore=tests/e2e" in script
+        assert "--ignore=tests/release/candidates" in script
         assert "-n0" not in script
         assert "--splits" not in script
 
