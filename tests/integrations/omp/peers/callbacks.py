@@ -8,6 +8,7 @@ from typing import cast
 from pydantic import JsonValue
 
 from band.integrations.omp.wire import (
+    OMP_ASSISTANT_ROLE,
     OmpEventType,
     OmpFrameType,
     OmpUIMethod,
@@ -27,8 +28,16 @@ SETTLED_CALLBACK_ID = "host-held"
 LATE_CALLBACK_ID = "host-late"
 
 
-def burst_message_id(number: int) -> str:
+BURST_TOOL_NAME = "bash"
+
+
+def burst_call_id(number: int) -> str:
     return f"burst-{number}"
+
+
+def burst_snapshot_text(number: int) -> str:
+    """Content of the ``number``-th snapshot a peer has streamed."""
+    return str(number)
 
 
 class CallbackPeer(RpcPeer):
@@ -53,6 +62,7 @@ class CallbackPeer(RpcPeer):
         self.scenario = scenario
         self.tool_results: set[str] = set()
         self.ui_answered = False
+        self.message_snapshots = 0
 
     def prompt(self, frame: Frame) -> None:
         self.begin_prompt(frame)
@@ -108,6 +118,8 @@ class CallbackPeer(RpcPeer):
         match frame.type:
             case PeerCommand.EVENT_BURST:
                 self.send_event_burst(frame)
+            case PeerCommand.MESSAGE_BURST:
+                self.send_message_burst(frame)
             case PeerCommand.EVENT_RESULT:
                 self.held = frame
                 self.emit_assistant_turn(COMPLETE, compacted=True)
@@ -182,11 +194,27 @@ class CallbackPeer(RpcPeer):
         for number in range(frame.count):
             send(
                 {
-                    "type": OmpEventType.MESSAGE_UPDATE,
-                    "messageId": burst_message_id(number),
-                    "message": {"role": "assistant", "content": str(number)},
+                    "type": OmpEventType.TOOL_UPDATE,
+                    "toolCallId": burst_call_id(number),
+                    "toolName": BURST_TOOL_NAME,
+                    "partialResult": str(number),
                 }
             )
+        self.respond(frame)
+
+    def send_message_burst(self, frame: Frame) -> None:
+        """Stream snapshots of one assistant message, numbered across bursts."""
+        for _ in range(frame.count):
+            send(
+                {
+                    "type": OmpEventType.MESSAGE_UPDATE,
+                    "message": {
+                        "role": OMP_ASSISTANT_ROLE,
+                        "content": burst_snapshot_text(self.message_snapshots),
+                    },
+                }
+            )
+            self.message_snapshots += 1
         self.respond(frame)
 
     def request_structured_question(self, frame: Frame) -> None:

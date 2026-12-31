@@ -38,11 +38,21 @@ class EventRecorder:
         return [event.type for event in self.events]
 
     @property
-    def update_ids(self) -> list[str | None]:
+    def tool_update_ids(self) -> list[str | None]:
         return [
-            event.messageId
+            event.toolCallId
+            for event in self.events
+            if event.type == OmpEventType.TOOL_UPDATE
+        ]
+
+    @property
+    def message_snapshots(self) -> list[str]:
+        return [
+            event.message.content
             for event in self.events
             if event.type == OmpEventType.MESSAGE_UPDATE
+            and event.message is not None
+            and isinstance(event.message.content, str)
         ]
 
     async def on_event(self, event: OmpEvent) -> None:
