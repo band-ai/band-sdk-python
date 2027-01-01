@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.0.0](https://github.com/band-ai/band-sdk-python/compare/band-mcp-v9.3.2...band-mcp-v10.0.0) (2026-12-31)
+
+
+### Documentation
+
+* slim AGENTS.md and load task rules on demand ([#1151](https://github.com/band-ai/band-sdk-python/issues/1151)) ([f4a8846](https://github.com/band-ai/band-sdk-python/commit/f4a88460a5b469e977447d7dd8f03f876d37834b))
+
 ## [9.3.2](https://github.com/band-ai/band-sdk-python/compare/band-mcp-v9.3.1...band-mcp-v9.3.2) (2026-12-29)
 
 

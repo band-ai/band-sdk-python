@@ -667,7 +667,7 @@ wheels = [
 
 [[package]]
 name = "band-mcp"
-version = "9.3.2"
+version = "10.0.0"
 source = { editable = "packages/band-mcp" }
 dependencies = [
     { name = "band-client-rest" },
@@ -690,7 +690,7 @@ requires-dist = [
 
 [[package]]
 name = "band-sdk"
-version = "9.3.2"
+version = "10.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "async-lru" },
